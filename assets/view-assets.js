@@ -2,6 +2,7 @@
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
+import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
 import { inline, markdown } from "./md.js";
 import { view, esc, money, nf, pct, tone, dateLabel, dday, distText, krwShort, usdShort, qtyText, head, subtabs, chips, bindChips, icon, MARKET_TABS } from "./ui.js";
@@ -30,6 +31,7 @@ let unitOn = false; // 지금 화면이 원/달러 고르기를 쓰는지(계좌
 let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: 기간을 바꾸면 이것만 다시 그린다
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
+let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
 
 function presetWindow(t) {
   if (win.preset === "all") return { from: t[0], to: t.at(-1) };
@@ -90,6 +92,21 @@ function rangeBox({ units = false } = {}) {
     </details>
     <div class="range-float" role="group" aria-label="스크롤 중 기간 슬라이더" hidden></div>
   </section>`;
+}
+
+function giftSettings() {
+  if (window.saFamily || !giftEvents(state.model.worth, compareKeys()).length) return "";
+  return `<details class="gift-settings">
+    <summary>상세 설정</summary>
+    <div class="gift-settings-body">
+      <span>증여 시나리오</span>
+      <div class="seg gift-mode" role="group" aria-label="증여에 따른 투자성과 계산 방식">
+        <button type="button" data-gift-mode="actual" aria-pressed="${giftMode === "actual"}">증여 반영</button>
+        <button type="button" data-gift-mode="without" aria-pressed="${giftMode === "without"}">증여하지 않았다면</button>
+      </div>
+      <p class="hint">기본은 실제 잔고입니다. 가상 모드는 증여 당시 주식을 매도하지 않고 계속 보유했다고 가정한 성과만 비교합니다. 실제 보유 종목·잔고·거래내역은 바뀌지 않습니다.</p>
+    </div>
+  </details>`;
 }
 
 function priceStatusBar() {
@@ -368,19 +385,31 @@ function paintTrends(m, t) {
     const inU = usd(), fxNow = m.fx;
     const nowU = inU ? (fxNow && now ? Object.fromEntries(Object.entries(now).map(([k, x]) => [k, x / fxNow])) : null) : now;
     const keys = Array.isArray(key) ? key : [key];
-    const verifiedLive = !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
-    const { points, marks, sum } = worthSeries(inU ? inUsd(m.worth) : m.worth, key, w, nowU, todayKST(), { verifiedLive });
+    const scenario = giftMode === "without" && !window.saFamily ? withoutGifts(m.worth, keys) : null;
+    const hypothetical = !!scenario?.worth;
+    const basis = hypothetical ? scenario.worth : m.worth;
+    // 가상 모드에는 실제 현재 평가액을 끼워 넣지 않는다. 양쪽 모두 같은 이력일에 비교한다.
+    const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
+    const source = inU ? inUsd(basis) : basis;
+    const { points, marks, sum } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
     if (!sum) { el.innerHTML = `<p class="hint">이 기간에는 평가 기록이 없습니다.</p>`; return; }
-    const legend = marks.length ? `<ul class="ln-legend">${marks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
+    const shownMarks = window.saFamily ? [] : hypothetical ? marks.filter(x => !/증여/.test(x.label)) : marks;
+    const legend = shownMarks.length ? `<ul class="ln-legend">${shownMarks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
+    const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
+    const delta = hypothetical && real ? `<p class="gift-delta">실제 증여 반영 대비 손익 <b class="fig tone-${tone(sum.pnl - real.pnl)}">${won(sum.pnl - real.pnl)}</b>${sum.rate != null && real.rate != null ? ` · 수익률 <b class="fig">${(sum.rate - real.rate >= 0 ? "+" : "") + nf(2).format(sum.rate - real.rate)}%p</b>` : ""}</p>` : "";
     el.innerHTML = `
+      ${hypothetical ? `<div class="gift-scenario-label">가상 시나리오 · 증여하지 않고 계속 보유</div>` : ""}
+      ${scenario && !hypothetical ? `<p class="hint tone-warn">증여 미반영 비교를 계산할 수 없습니다. ${esc(scenario.reason)}</p>` : ""}
       <div class="perf">
-        <div><span>투자손익</span><b class="fig tone-${tone(sum.pnl)}">${won(sum.pnl)}</b></div>
-        <div><span>투자수익률</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
+        <div><span>${hypothetical ? "가상 투자손익" : "투자손익"}</span><b class="fig tone-${tone(sum.pnl)}">${won(sum.pnl)}</b></div>
+        <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
       </div>
-      ${line(points, { fmt: inU ? usdShort : krwShort, marks, label: `${label} 평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
+      ${delta}
+      ${line(points, { fmt: inU ? usdShort : krwShort, marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
-      ${nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
+      ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
+      ${hypothetical ? `<p class="hint">가상 평가는 마지막 자산 이력까지의 종가를 사용하며, 증여 이후 주가·환율 변화만 반영합니다. 추가 배당·세금·거래 비용과 이후 매매 변경은 제외합니다. 위쪽 현재 자산과 아래 보유종목은 실제 잔고입니다.</p>` : ""}
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
       <p class="perf-baseline hint">${sum.from < w.from
         ? `선택 시작일 ${esc(rangeDate(w.from))}의 손익까지 포함하도록 전일 종가(${esc(rangeDate(sum.from))})를 기초로 계산합니다.`
@@ -391,7 +420,7 @@ function paintTrends(m, t) {
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
       </dl>
-      ${sum.realized != null ? realizedBlock(sum) : ""}`;
+      ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   bindLines(view);
 }
@@ -522,6 +551,7 @@ function worthNote(keys) {
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
 function renderGroup() {
   const fam = !!window.saFamily;
+  giftMode = "actual";
   const options = compareKeys();
   let keys = selectedKeys();
   if (!keys.length) { view.innerHTML = `<p class="none">계좌가 설정 파일(config/accounts.json)에 없습니다.</p>`; return; }
@@ -543,6 +573,7 @@ function renderGroup() {
       <div class="compare-picks">${options.map(k => `<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>
     </div>
     ${rangeBox({ units: true })}
+    ${!fam ? giftSettings() : ""}
     <div class="accounts">
       ${panelOf()}
     </div>
@@ -565,6 +596,11 @@ function renderGroup() {
       if (foot) foot.outerHTML = worthNote(keys);
       if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
     });
+  }));
+  view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
+    giftMode = button.dataset.giftMode;
+    view.querySelectorAll("[data-gift-mode]").forEach(x => x.setAttribute("aria-pressed", String(x === button)));
+    drawTrends();
   }));
   // 끝 손잡이를 옮기면 선택 계좌의 평가액·종목도 그날 것으로 변경한다.
   holds = () => {
