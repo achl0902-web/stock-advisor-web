@@ -438,6 +438,21 @@ html.family #settings-link { display: none; }
 .range { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; padding: 12px 14px 10px; border-radius: var(--r-panel); background: var(--panel); }
 .account-filter + .range { margin-bottom: -7px; border-radius: var(--r-panel) var(--r-panel) 11px 11px; }
 .range + .accounts > .account { border-radius: 11px 11px var(--r-panel) var(--r-panel); }
+.range + .gift-settings { margin-top: -7px; }
+.gift-settings { min-width: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.gift-settings > summary { display: flex; align-items: center; min-height: 44px; gap: 8px; color: var(--sub); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; }
+.gift-settings > summary::-webkit-details-marker { display: none; }
+.gift-settings > summary::before { content: "▸"; color: var(--accent); }
+.gift-settings[open] > summary::before { content: "▾"; }
+.gift-settings > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gift-settings-body { display: grid; gap: 9px; padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.gift-settings-body > span { color: var(--sub); font-size: 13px; }
+.gift-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.gift-mode button { min-width: 0; min-height: 44px; padding: 8px; font-size: 13px; white-space: normal; }
+.gift-settings-body .hint { margin: 0; }
+.gift-scenario-label { display: inline-flex; width: fit-content; max-width: 100%; padding: 5px 9px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-wash); color: var(--accent); font-size: 12px; font-weight: 700; }
+.gift-delta { margin: 0 0 10px; font-size: 13px; color: var(--sub); }
+.gift-delta b { color: var(--ink); }
 /* 스크롤 시 복제본을 만들지 않고 기존 손잡이 DOM을 고정 바 안으로 이동한다. */
 .range-portable-slot { min-width: 0; }
 .range-portable { display: grid; gap: 6px; min-width: 0; }
