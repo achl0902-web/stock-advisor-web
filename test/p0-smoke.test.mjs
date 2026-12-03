@@ -103,7 +103,7 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     state.model.alerts.items = [{ code: "main", name: "주 종목", account: "주 계좌", market: "KR", alerts: [
       { id: "p5-main", op: ">=", price: 105, msg: "목표가: 확인" },
     ] }];
-    state.model.openOrders = [{ code: "bio", name: "바이오 종목", side: "buy", account: "바이오 계좌", limit: 120, expires: "2026-12-01" }];
+    state.model.openOrders = [{ code: "bio", name: "바이오 종목", side: "buy", account: "바이오 계좌", limit: 120, expires: "2099-12-31" }];
     renderToday();
     assert.ok(root.querySelector('a[href="#/market/levels/main"]'), "오늘의 관심가에서 특정 종목 관심가로 바로 이동한다");
     assert.ok(root.querySelector('a[href="#/log/search/bio"]'), "오늘의 미체결 주문에서 해당 종목 판단 검색으로 이동한다");

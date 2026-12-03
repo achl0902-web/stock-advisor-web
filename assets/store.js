@@ -1,5 +1,6 @@
 // 화면이 쓰는 데이터 모델. 저장소 파일을 읽어 판단·계좌·시세·관심가를 한 모양으로 맞춘다.
 // 아래 순수 함수(mergeLevels·nearest·upcoming·valueAccount)는 test/store.test.mjs가 확인한다.
+import { cryptoHidden, cryptoSymbols, withoutCryptoAccounts, isCryptoRun } from "./crypto-visibility.js";
 
 export const DEC = {
   buy: { label: "매수", mark: "매수", seal: ["매", "수"], tone: "up", group: "buy" },
@@ -133,6 +134,13 @@ function absorb(m, runs) {
 
 // 계좌·관심가·시세(이름 포함). 판단 일지와 시세판 홈이 같이 쓴다. 이름은 시세판 < 알림 설정 순으로 덮어쓴다(뒤쪽이 한글 이름).
 export function levelsModel({ accounts, alerts, alertState, board }) {
+  // 비트코인 숨김이면 크립토 계좌와 코인 관심가를 화면 모델에서 뺀다(원본 파일은 그대로)
+  if (cryptoHidden()) {
+    const syms = cryptoSymbols(accounts);
+    const cryptoLabels = new Set(Object.values(accounts || {}).filter(a => a?.kind === "crypto").map(a => a.label));
+    accounts = withoutCryptoAccounts(accounts);
+    if (alerts?.items) alerts = { ...alerts, items: alerts.items.filter(it => it.market !== "CRYPTO" && !syms.has(it.code) && !cryptoLabels.has(it.account)) };
+  }
   const names = {};
   for (const [code, q] of Object.entries(board?.quotes || {})) if (q.name) names[code] = q.name;
   for (const it of alerts?.items || []) names[it.code] = it.name;
@@ -173,7 +181,6 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
   // 판단까지 간 실행만 목록에 둔다(데이터 수집만 한 실행, 궁금해서 돌린 참고용 판단은 뺀다). 파일 목록만 보면 알 수 있어 읽지 않는다.
   const finished = ids.filter(id => repo.has(`runs/${id}/final_decision.json`));
   const isRef = id => repo.has(`runs/${id}/reference.json`);
-  const doneIds = finished.filter(id => !isRef(id));
   const [accounts, alerts, alertState, scorecard, notes, openOrders, board, worth] = await Promise.all([
     repo.json("config/accounts.json"),
     repo.json("config/price_alerts.json"),
@@ -184,6 +191,10 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
     repo.board("market--snapshot.json", pickBoard),
     repo.board("networth--history.json"),
   ]);
+  // 비트코인 숨김이면 코인 판단도 기록·성적에서 뺀다
+  const syms = cryptoHidden() ? cryptoSymbols(accounts) : new Set();
+  const hiddenRun = id => cryptoHidden() && isCryptoRun(id, syms);
+  const doneIds = finished.filter(id => !isRef(id) && !hiddenRun(id));
   const first = doneIds.slice(0, count);
   let loaded = 0;
   onProgress(0, first.length);
@@ -194,8 +205,8 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
     head, doneIds, shown: first.length, collectOnly: ids.length - finished.length, refCount: finished.length - doneIds.length,
     runs: [], byId: new Map(),
     // 성적표가 아직 다시 채점되기 전이어도 참고용 판단은 성적에서 뺀다
-    scorecard: (scorecard || []).filter(s => !isRef(s.run)), byRun: Object.fromEntries((scorecard || []).map(s => [s.run, s])),
-    notes: notes || {}, openOrders: openOrders?.orders || [], worth,
+    scorecard: (scorecard || []).filter(s => !isRef(s.run) && !hiddenRun(s.run)), byRun: Object.fromEntries((scorecard || []).map(s => [s.run, s])),
+    notes: notes || {}, openOrders: (openOrders?.orders || []).filter(o => !(cryptoHidden() && (o.market === "CRYPTO" || syms.has(o.code)))), worth,
   };
   absorb(m, runs); // 최근 것부터 넣어 같은 종목이면 최근 판단의 이름이 남는다(시세는 시각으로 고른다)
   // 옛 판단의 환율은 자산 '현재' 원화 환산에 사용하지 않는다.

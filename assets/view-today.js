@@ -1,6 +1,7 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
 import { state, accountGroup, accountView, accountShort, levelItems, nearest, upcoming, quoteStatus, shownRuns, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
+import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon } from "./ui.js";
 import { strategyPanel } from "./view-home.js";
 
@@ -15,7 +16,7 @@ function wealthSummary() {
   return `<section class="panel today-wealth">
     ${head("운용 계좌", `<a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>`)}
     <div class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</div>
-    <p class="hint">주 계좌·바이오 등 운용 계좌 합계입니다. DC·코인은 자산 화면에서 별도로 선택해 더할 수 있습니다.</p>
+    <p class="hint">주 계좌·바이오 등 운용 계좌 합계입니다. ${cryptoHidden() ? "DC는" : "DC·코인은"} 자산 화면에서 별도로 선택해 더할 수 있습니다.</p>
     <div class="today-accounts">${rows.map(r => `<span>${esc(accountShort(r.key))} <b class="fig">${r.value == null ? "–" : krwShort(r.value)}</b></span>`).join("")}</div>
   </section>`;
 }
