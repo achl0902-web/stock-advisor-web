@@ -13,6 +13,7 @@ import { LineChart, TreemapChart } from "@funnest/charts-react";
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
 import { GithubBoard, readGithubConfig } from "./github-board.js";
 import { shouldAutoCollect } from "./board-refresh-policy.js";
+import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 
 var UP_COLOR = "var(--up)",
   DOWN_COLOR = "var(--down)",
@@ -92,7 +93,7 @@ function useBoardData() {
     u = React.useRef(null),
     p = React.useRef(!1),
     y = async (S) => {
-      let g = await S.json("market", "snapshot");
+      let g = boardWithoutCrypto(await S.json("market", "snapshot"));
       if (!g) {
         i("empty");
         return;
