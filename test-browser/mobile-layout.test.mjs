@@ -439,3 +439,37 @@ test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 �
     await server.close();
   }
 });
+
+
+test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 상세를 조작할 수 있다", { timeout: 90000 }, async () => {
+  const server = await serveDemo();
+  let browser;
+  try {
+    browser = await launchBrowser();
+    for (const width of [320, 375, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        await page.goto(server.url.replace("#/assets", "#/today"), { waitUntil: "networkidle" });
+        const card = page.locator(".st-fc");
+        await card.waitFor();
+        assert.equal(await card.locator(".fc-tile").count(), 3);
+        assert.match(await card.locator(".fc-tiles").innerText(), /51%[\s\S]*59%[\s\S]*82%/);
+        assert.match(await card.innerText(), /기본 모델 · 미검증/);
+        const summary = card.locator("summary");
+        assert.ok((await summary.boundingBox()).height >= 44);
+        assert.equal(await card.locator("details").evaluate(e => e.open), false);
+        await summary.click();
+        assert.equal(await card.locator("details").evaluate(e => e.open), true);
+        assert.match(await card.locator(".fc-detail-body").innerText(), /검증 격자 수/);
+        const m = await card.evaluate(e => ({
+          cardOverflow: e.scrollWidth - e.clientWidth,
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          tileOverflow: [...e.querySelectorAll(".fc-tile")].some(t => t.scrollWidth > t.clientWidth + 1)
+        }));
+        assert.ok(m.cardOverflow <= 1 && m.pageOverflow <= 1 && !m.tileOverflow, JSON.stringify({ width, ...m }));
+        await summary.click();
+        assert.equal(await card.locator("details").evaluate(e => e.open), false);
+      } finally { await page.close(); }
+    }
+  } finally { if (browser) await browser.close(); await server.close(); }
+});
