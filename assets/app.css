@@ -247,7 +247,14 @@ html.family #settings-link { display: none; }
 .fc-bottleneck { display: grid; gap: 3px; padding: 8px 10px; background: var(--raised); border-radius: 9px; min-width: 0; }
 .fc-bottleneck > span { color: var(--sub); font-size: 11px; }
 .fc-bottleneck > b { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
-.fc-gate { display: block; font-size: 11px; color: var(--sub); line-height: 1.45; overflow-wrap: anywhere; }
+.fc-gate { display: grid; gap: 4px; padding-top: 5px; margin-top: 3px; border-top: 1px solid var(--line); font-size: 11px; color: var(--sub); line-height: 1.45; overflow-wrap: anywhere; min-width: 0; }
+.fc-gate > span:first-child { font-weight: 600; color: var(--ink); }
+.fc-gate-scenario { display: grid; gap: 1px; min-width: 0; }
+.fc-gate-scenario > span { font-size: 10px; color: var(--sub); }
+.fc-gate-scenario > strong { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.fc-bottleneck .fc-gate-scenario { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px; }
+.fc-bottleneck .fc-gate-scenario > strong { font-size: 16px; }
+.fc-verify { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; }
 .fc-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .fc-heading h3, .fc-heading h4 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
 .fc-heading > span { font-size: 11px; color: var(--sub); }
