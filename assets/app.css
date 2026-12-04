@@ -237,9 +237,10 @@ html.family #settings-link { display: none; }
 .st-fc-head { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .st-fc-head small, .fc-list small { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--sub); }
 .fc-list { display: grid; gap: 4px; }
-.fc-list li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; }
+.fc-list li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; }
 .fc-list li > span:first-child { color: var(--sub); }
-.fc-list .fc-verb { color: var(--dim); font-size: 12px; }
+.fc-list .fc-verb { color: var(--dim); font-size: 12px; white-space: nowrap; }
+.st-fc-head .fc-p { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--sub); }
 .st-fc .hint { margin-top: 6px; }
 
 /* 숫자 타일 */

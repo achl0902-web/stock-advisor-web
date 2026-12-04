@@ -91,26 +91,27 @@ export function strategyPanel() {
   </section>`;
 }
 
-// 백테스터 앞날 예측(status.json forecast): 전일 종가 기준, 평범한 장이 이어지면 각 축·인플레 과열·복귀가 언제 바뀌는지.
-// 날짜는 신호일(그날 미국 종가), 보정은 과거 예측 오차 중앙값만큼 옮긴 날. 전체 표와 채점은 백테스터 페이지.
+// 백테스터 앞날 예측(status.json forecast, v2): 전일 종가 기준, 항목·상태마다 과거 성적으로 고른 모델의 확률 예측.
+// 날짜는 확률 50%를 넘는 신호일(그날 미국 종가), 범위는 25~75%. 전체 표·검증·기록은 백테스터 페이지.
 const WD = "일월화수목금토";
 const mdw = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
+const mds = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 export function forecastBlock(f, date) {
-  if (!f?.items?.length) return "";
-  const by = Object.fromEntries(f.items.map(x => [x.k, x]));
-  const when = x => `${mdw(x.date)}${x.adjDate && x.adjDate !== x.date ? `<small>보정 ${mdw(x.adjDate)}</small>` : ""}`;
-  const rg = by.regime;
-  const head = !rg ? "" : rg.date ? `${rg.now ? "이탈" : "복귀"} 예상 <b class="fig">${when(rg)}</b>`
-    : rg.now ? `${f.H}거래일 안 이탈 신호 없음` : `${f.H}거래일 안 복귀 신호 없음`;
+  if (f?.v !== 2 || !f.items?.length) return "";
+  const by = Object.fromEntries(f.items.map(x => [x.k, x])), at = (x, h) => x.cdf?.[f.ck.indexOf(h)], pc = v => v == null ? "–" : `${Math.round(v * 100)}%`;
+  const range = x => x.q1 ? `<small>${mds(x.q1)}~${x.q3 ? mds(x.q3) : `${f.H}일 뒤`}</small>` : "";
+  const rg = by.regime, verb = rg?.now ? "이탈" : "복귀";
+  const head = !rg ? "" : rg.date ? `${verb} 예상 <b class="fig">${mdw(rg.date)}</b>${range(rg)}<span class="fc-p">4주 안 ${pc(at(rg, 20))}</span>`
+    : `${f.H}거래일 안 ${verb} 확률 <b class="fig">${pc(at(rg, 60))}</b>`;
   const rows = f.items.filter(x => x.k !== "regime" && (x.now || x.date)).map(x => {
-    const verb = x.date ? (x.now ? "꺼짐" : "켜짐") : "유지";
-    const thr = x.k === "trend" && f.trend && x.date === f.trend.date ? `<small>종가 ${x.now ? "≥" : "<"} ${nf(0).format(f.trend.close)}</small>` : "";
-    return `<li><span>${esc(x.label)}</span><span class="fig">${x.date ? when(x) : ""}${thr}</span><span class="fc-verb">${verb}</span></li>`;
+    return `<li><span>${esc(x.label)}</span><span class="fig">${x.date ? mdw(x.date) : "유지 쪽"}</span><span class="fc-verb">${x.now ? "꺼짐" : "켜짐"} ${pc(at(x, 20))}</span></li>`;
   }).join("");
+  const ev = (f.events || []).slice(0, 3).map(e => `${mds(e.date)} ${esc(e.name)}`).join(" · ");
+  const tr = by.trend, thr = tr && f.trend && tr.date === f.trend.date ? ` ③ 추세는 ${mds(f.trend.date)} 나스닥100 종가 ${nf(0).format(f.trend.close)} ${tr.now ? "이상이면 꺼짐" : "미만이면 켜짐"}.` : "";
   return `<div class="st-fc">
     <p class="st-fc-head">${head}</p>
     ${rows ? `<ul class="fc-list">${rows}</ul>` : ""}
-    <p class="hint">예측${f.date && f.date !== date ? ` (${esc(f.date)} 종가)` : ""}: 하루 ±${f.s != null ? (f.s * 100).toFixed(1) : "–"}% 평범한 장이 이어진다는 가정이라 급락 같은 충격은 반영하지 않습니다.</p>
+    <p class="hint">예측${f.date && f.date !== date ? ` (${esc(f.date)} 종가)` : ""}: 항목마다 과거 성적이 가장 좋은 모델의 확률(% = 4주 안).${thr}${ev ? ` 일정 ${ev}.` : ""}</p>
   </div>`;
 }
 
