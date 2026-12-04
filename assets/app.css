@@ -265,6 +265,7 @@ html.family #settings-link { display: none; }
 .fc-axis-name > span { color: var(--ink); overflow-wrap: anywhere; }
 .fc-axis-name small, .fc-axis-prob small { font-size: 10px; color: var(--sub); line-height: 1.4; }
 .fc-axis-date { text-align: right; color: var(--sub); overflow-wrap: anywhere; }
+.fc-axis-date.has-date { color: var(--ink); font-size: 16px; font-weight: 700; }
 .fc-axis-prob { text-align: right; }
 .fc-axis-prob b { color: var(--ink); font-size: 15px; white-space: nowrap; }
 .fc-threshold { margin: 0; padding: 10px 11px; display: grid; gap: 3px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 13px; line-height: 1.45; min-width: 0; }
