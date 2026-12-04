@@ -86,33 +86,44 @@ export function strategyPanel() {
     ${head("QLD 챔피언 전략", `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`)}
     <p class="st-state">${title}</p>
     <ul class="axes" aria-label="기술 축 ${s.votes ?? 0}/4 켜짐">${axes.map((a, i) => `<li class="${s.axes?.[i] ? "on" : ""}"><i></i>${a}<span class="sr">${s.axes?.[i] ? " 켜짐" : " 꺼짐"}</span></li>`).join("")}</ul>
-    ${forecastBlock(s.forecast, s.date)}
+    ${forecastBlock(s.forecast, s.date, s)}
     <p class="hint">${esc(s.date || "")} 미국 종가 기준. 기술 축 ${s.votes ?? 0}/4 켜짐, 매크로 경보 ${s.macro != null ? Math.round(s.macro * 100) : "–"}%.</p>
   </section>`;
 }
 
 // 백테스터 앞날 예측(status.json forecast, v2): 전일 종가 기준, 항목·상태마다 과거 성적으로 고른 모델의 확률 예측.
 // 날짜는 확률 50%를 넘는 신호일(그날 미국 종가), 범위는 25~75%. 전체 표·검증·기록은 백테스터 페이지.
-const WD = "일월화수목금토";
-const mdw = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
-const mds = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
-export function forecastBlock(f, date) {
-  if (f?.v !== 2 || !f.items?.length) return "";
-  const by = Object.fromEntries(f.items.map(x => [x.k, x])), at = (x, h) => x.cdf?.[f.ck.indexOf(h)], pc = v => v == null ? "–" : `${Math.round(v * 100)}%`;
-  const range = x => x.q1 ? `<small>${mds(x.q1)}~${x.q3 ? mds(x.q3) : `${f.H}일 뒤`}</small>` : "";
+export function forecastBlock(f, date, status = {}) {
+  if (f?.v !== 2 || !Array.isArray(f.items) || !f.items.length) return "";
+  if (f.date && date && f.date !== date) return `<div class="st-fc"><p class="hint">예측 기준일 ${esc(f.date)} · 최신 전략 상태와 달라 표시하지 않습니다.</p></div>`;
+  const by = Object.fromEntries(f.items.filter(x => x && typeof x.k === "string").map(x => [x.k, x]));
+  const at = (x, h) => {
+    const i = Array.isArray(f.ck) ? f.ck.indexOf(h) : -1;
+    const v = i >= 0 ? x?.cdf?.[i] : null;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null;
+  };
+  const pc = v => v == null ? "–" : v === 1 ? "100%*" : `${Math.round(v * 100)}%`;
+  const dt = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) ? `${Number(s.slice(5,7))}/${Number(s.slice(8,10))}` : "–";
+  const H = Number.isInteger(f.H) && f.H > 0 ? f.H : 60;
+  const interval = x => x.q1 ? `${dt(x.q1)}~${x.q3 ? dt(x.q3) : `${H}거래일 초과`}` : `${H}거래일 내 25% 미도달`;
+  const validation = x => x.fallback === true ? "기본 모델 · 미검증" : typeof x.skill === "number" && Number.isFinite(x.skill) ? `기후값 대비 ${x.skill >= 0 ? "+" : ""}${Math.round(x.skill * 100)}% · 유의성 미검증` : "검증 성적 없음";
   const rg = by.regime, verb = rg?.now ? "이탈" : "복귀";
-  const head = !rg ? "" : rg.date ? `${verb} 예상 <b class="fig">${mdw(rg.date)}</b>${range(rg)}<span class="fc-p">4주 안 ${pc(at(rg, 20))}</span>`
-    : `${f.H}거래일 안 ${verb} 확률 <b class="fig">${pc(at(rg, 60))}</b>`;
-  const rows = f.items.filter(x => x.k !== "regime" && (x.now || x.date)).map(x => {
-    return `<li><span>${esc(x.label)}</span><span class="fig">${x.date ? mdw(x.date) : "유지 쪽"}</span><span class="fc-verb">${x.now ? "꺼짐" : "켜짐"} ${pc(at(x, 20))}</span></li>`;
-  }).join("");
-  const ev = (f.events || []).slice(0, 3).map(e => `${mds(e.date)} ${esc(e.name)}`).join(" · ");
-  const tr = by.trend, thr = tr && f.trend && tr.date === f.trend.date ? ` ③ 추세는 ${mds(f.trend.date)} 나스닥100 종가 ${nf(0).format(f.trend.close)} ${tr.now ? "이상이면 꺼짐" : "미만이면 켜짐"}.` : "";
-  return `<div class="st-fc">
-    <p class="st-fc-head">${head}</p>
-    ${rows ? `<ul class="fc-list">${rows}</ul>` : ""}
-    <p class="hint">예측${f.date && f.date !== date ? ` (${esc(f.date)} 종가)` : ""}: 항목마다 과거 성적이 가장 좋은 모델의 확률(% = 4주 안).${thr}${ev ? ` 일정 ${ev}.` : ""}</p>
-  </div>`;
+  const pending = status.next && status.regime && status.next !== status.regime;
+  const mismatch = rg && (status.regime === "in" || status.regime === "out") && Boolean(rg.now) !== (status.regime === "in");
+  const suppress = pending || mismatch;
+  const tile = (h) => {
+    const v = at(rg, h);
+    return `<div class="fc-tile"><span>${h}거래일</span><b class="fig">${pc(v)}</b><span class="fc-meter" aria-hidden="true"><i style="width:${v == null ? 0 : v * 100}%"></i></span></div>`;
+  };
+  const primary = !rg ? "" : suppress ? `<p class="fc-notice">${pending ? "다음 거래일 전환 신호 확정 · 국면 예측은 표시하지 않습니다." : "국면 기준 불일치 · 전환 예측은 표시하지 않습니다."}</p>` : `<div class="fc-primary"><div class="fc-heading"><h3>${rg.now ? "기술적 이탈" : "복귀"} 전망</h3><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div><div class="fc-meta"><span>중앙값</span><b class="fig">${rg.date ? dt(rg.date) : `${H}거래일 내 50% 미도달`}</b></div>${rg.date ? `<div class="fc-meta"><span>중앙 50% 범위</span><span class="fig">${interval(rg)}</span></div>` : ""}<p class="fc-validation">${esc(validation(rg))}</p>${rg.now ? `<p class="fc-note">매크로 신규 돌파는 현재 예측에 미반영</p>` : ""}</div>`;
+  const axisOrder = ["vol","crash","trend","expand","infl"];
+  const axes = axisOrder.map(k => by[k]).filter(Boolean);
+  const axisRow = x => `<li><div class="fc-axis-name"><span>${esc(x.label || x.k)}</span>${x.fallback === true ? `<small>기본 모델 · 미검증</small>` : x.skill == null ? `<small>검증 성적 없음</small>` : ""}</div><span class="fc-axis-date fig">${x.date ? dt(x.date) : "50% 미도달"}</span><span class="fc-axis-prob"><small>${x.now ? "꺼짐" : "켜짐"}</small><b class="fig">${pc(at(x,20))}</b></span></li>`;
+  const active = axes.filter(x => x.now), inactive = axes.filter(x => !x.now);
+  const tr = by.trend, thr = tr && f.trend && typeof f.trend.close === "number" && Number.isFinite(f.trend.close) && dt(f.trend.date) !== "–" ? `<p class="fc-threshold">${dt(f.trend.date)} NDX 종가 <b class="fig">${nf(0).format(f.trend.close)}</b> ${tr.now ? "이상이면 주봉 추세 해소" : "미만이면 주봉 추세 켜짐"}</p>` : "";
+  const ev = (Array.isArray(f.events) ? f.events : []).filter(e => e && dt(e.date) !== "–").slice(0, 6).map(e => `<li><span class="fig">${dt(e.date)}</span><span>${esc(e.name || "")}</span></li>`).join("");
+  const details = `<details class="fc-details"><summary>예측 상세 정보</summary><div class="fc-detail-body">${rg && !suppress ? `<div class="fc-meta"><span>40 / 60거래일</span><b class="fig">${pc(at(rg,40))} / ${pc(at(rg,60))}</b></div>${rg.candLabel ? `<div class="fc-meta"><span>선택 모델</span><span>${esc(rg.candLabel)}</span></div>` : ""}${typeof rg.mae === "number" ? `<div class="fc-meta"><span>평균 날짜 오차</span><span class="fig">${rg.mae.toFixed(1)}거래일</span></div>` : ""}${Number.isInteger(rg.skillN) ? `<div class="fc-meta"><span>검증 격자 수 (독립 아님)</span><span class="fig">${rg.skillN}</span></div>` : ""}` : ""}${typeof f.vxn === "number" ? `<div class="fc-meta"><span>VXN</span><span class="fig">${f.vxn.toFixed(1)}</span></div>` : ""}${Number.isInteger(f.nmc) ? `<div class="fc-meta"><span>시뮬레이션</span><span class="fig">${f.nmc}경로</span></div>` : ""}${inactive.length ? `<div class="fc-heading"><h4>꺼진 신호의 발생 전망</h4><span>20거래일</span></div><ul class="fc-list">${inactive.map(axisRow).join("")}</ul>` : ""}${ev ? `<div class="fc-heading"><h4>주요 일정</h4></div><ul class="fc-events">${ev}</ul>` : ""}<p class="fc-note">확률은 최초 신호 전환 기준이며 해당 시점의 보유 상태를 뜻하지 않습니다. * 100%는 시뮬레이션 표본 기준입니다.</p></div></details>`;
+  return `<div class="st-fc">${primary}${active.length ? `<div class="fc-heading"><h3>위험 신호 해소 전망</h3><span>20거래일</span></div><ul class="fc-list">${active.map(axisRow).join("")}</ul>` : `<p class="fc-note">현재 켜진 위험 신호 없음</p>`}${thr}${details}<p class="fc-note">전일 미국 종가 기준 · 참고용 예측</p></div>`;
 }
 
 function scorePanel() {
