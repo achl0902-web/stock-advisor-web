@@ -5,9 +5,16 @@ export function snapshotTracker(onRefresh) {
   let wasBusy = false;
   return ({ stamp, busy }) => {
     if (!stamp) return;
-    if (last !== null && (last !== stamp || (wasBusy && !busy))) onRefresh();
+    // The producer may publish a new stamp before its busy indicator clears.
+    // Refresh once at completion rather than twice for the same collection.
+    if (busy) {
+      wasBusy = true;
+      if (last === null) last = stamp;
+      return;
+    }
+    if (last !== null && (last !== stamp || wasBusy)) onRefresh();
     last = stamp;
-    wasBusy = busy;
+    wasBusy = false;
   };
 }
 

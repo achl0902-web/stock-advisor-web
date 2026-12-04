@@ -1,6 +1,6 @@
 // 시세판 홈 패널: 시세 띠 바로 아래에 QLD 전략, 가까운 관심가, 주요 일정(오늘 앞뒤 30일, stock-advisor reports/events.json).
 // 판단 기록은 읽지 않는다(파일 몇 개만 바로 받는다). 토큰이 없으면 아무것도 그리지 않는다(시세판이 연결 안내를 띄운다).
-// 가족 보기: 바이오·퇴직연금 관심가와 공시·ETF 일정은 뺀다.
+// 공유 모드에서는 개인용 원본을 읽지 않는다(Phase 1 접근 경계 유지).
 import { Repo, settings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
 import { observeBoardRefresh } from "./board-sync.js";
@@ -10,7 +10,6 @@ import { esc, head, dday } from "./ui.js";
 
 const el = document.getElementById("home");
 const FAMILY = !!window.saFamily;
-const MINE = new Set(["disclosure", "etf"]); // 내 계좌 일정(가족 보기에서 뺀다)
 const TAG = { fomc: "FOMC", cpi: "물가", jobs: "고용", earnings: "실적", holiday: "휴장", disclosure: "공시", etf: "ETF" };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -30,7 +29,7 @@ const fold = (label, xs, today) => xs.length ? `<details class="past"><summary>$
 function eventsPanel(doc) {
   if (!doc?.items) return "";
   const today = todayKST();
-  const items = doc.items.filter(x => !(FAMILY && MINE.has(x.kind)));
+  const items = doc.items;
   const next = items.filter(x => x.date >= today), past = items.filter(x => x.date < today).reverse();
   return `<section class="panel events">
     ${head("주요 일정", `<span class="hint">앞뒤 30일 · 한국 시각</span>`)}
@@ -53,9 +52,9 @@ async function main() {
     fetchStrategyStatus(),
   ]);
   Object.assign(state, { model: levelsModel({ accounts, alerts, alertState, board }), strategy });
-  const near = levelItems().filter(it => !(FAMILY && ["bio", "pension"].includes(it.account)));
+  const near = levelItems();
   const failed = board?.errors || [];
-  const issue = failed.length ? `<p class="alert quote-issue" role="alert">시세 수집 일부 실패${FAMILY ? "" : ` ${failed.length}건 (${esc(failed.join(", "))})`}. 일부 가격은 누락되었거나 이전 분석값일 수 있습니다.</p>` : "";
+  const issue = failed.length ? `<p class="alert quote-issue" role="alert">시세 수집 일부 실패 ${failed.length}건 (${esc(failed.join(", "))}). 일부 가격은 누락되었거나 이전 분석값일 수 있습니다.</p>` : "";
   el.innerHTML = `${issue}${strategyPanel()}${nearPanel(near, "log.html")}${eventsPanel(events)}`;
 }
 
