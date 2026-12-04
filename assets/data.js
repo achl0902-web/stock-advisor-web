@@ -15,9 +15,11 @@ export class ApiError extends Error {
 
 export const settings = {
   load() {
+    if (globalThis.window?.saFamily) return null;
     try { return JSON.parse(localStorage.getItem("sa:settings") || "null"); } catch { return null; }
   },
   save(v) {
+    if (globalThis.window?.saFamily) return;
     try { localStorage.setItem("sa:settings", JSON.stringify(v)); } catch { /* 저장소가 막힌 브라우저 */ }
   },
   clear() {
@@ -68,6 +70,7 @@ export class Repo {
   }
 
   async req(path, accept = "application/vnd.github+json") {
+    if (globalThis.window?.saFamily) throw new ApiError(403, "공유용 원본 접근 차단");
     let r;
     try {
       r = await fetch(API + path, { headers: { Authorization: `Bearer ${this.token}`, Accept: accept }, cache: "no-store" });
