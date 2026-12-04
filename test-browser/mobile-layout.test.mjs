@@ -455,6 +455,8 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         assert.equal(await card.locator(".fc-tile").count(), 3);
         assert.match(await card.locator(".fc-date-hero").innerText(), /12\/10[\s\S]*12\/8~12\/24/);
         assert.doesNotMatch(await card.innerText(), /기후값 대비/);
+        assert.match(await card.locator(".fc-bottleneck").innerText(), /단기 변동성 진정 \+24%p/);
+        assert.deepEqual(await card.locator(".fc-gate").allTextContents(), ["단기 변동성 진정 +20%p","20일선 회복 +16%p","20일선 회복 +7%p"]);
         const order = await card.evaluate(e => [".fc-date-hero", ".fc-tiles", ".fc-threshold", ".fc-list"].map(s => e.querySelector(s).getBoundingClientRect().top));
         assert.ok(order.every((v, i) => i === 0 || v > order[i - 1]), JSON.stringify(order));
         const dates = await card.locator(":scope > .fc-list .fc-axis-date").allTextContents();
