@@ -1,0 +1,28 @@
+name: audit-bundle-rebuild
+on:
+  push:
+    branches: [audit/phase-0-2-safety]
+    paths: ['src/**', 'assets/freshness.js', '.github/workflows/audit-bundle-rebuild.yml']
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/phase-0-2-safety
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build:chart
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/sise.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Rebuild chart bundle for audit branch"
+            git push origin HEAD:audit/phase-0-2-safety
+          fi

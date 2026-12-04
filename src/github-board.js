@@ -1,3 +1,4 @@
+import { applyQuoteExpiry } from "../assets/freshness.js";
 export function readGithubConfig() {
   if (globalThis.window?.saFamily) return null;
   try {
@@ -139,6 +140,6 @@ export class GithubBoard {
       ).then((a) => JSON.parse(a))),
         i.catch(() => this.blobs.delete(n)),
         this.blobs.set(n, i));
-    return i;
+    return t === "market" && e === "snapshot" ? i.then(x => applyQuoteExpiry(x, this.now())) : i;
   }
 }

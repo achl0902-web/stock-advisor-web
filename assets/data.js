@@ -1,3 +1,4 @@
+import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다.
 // 토큰은 이 기기 브라우저(localStorage)에만 두고 api.github.com 말고는 어디에도 보내지 않는다.
 // 파일 내용은 blob sha 기준으로 캐시한다. sha가 같으면 내용도 같으므로 다시 받지 않는다.
@@ -167,7 +168,9 @@ export class Repo {
       const base = `/repos/${this.owner}/${this.repo}`;
       this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => this.req(`${base}/git/trees/${br.commit.sha}`));
       const f = (await this.boardTree).tree.find(e => e.path === file);
-      return f ? pick(JSON.parse(await this.blob(f.sha))) : null;
+      if (!f) return null;
+      const doc = JSON.parse(await this.blob(f.sha));
+      return pick(file === "market--snapshot.json" ? applyQuoteExpiry(doc) : doc);
     } catch { return null; }
   }
 }
@@ -176,6 +179,6 @@ export class Repo {
 export async function fetchStrategyStatus() {
   try {
     const r = await fetch("https://raw.githubusercontent.com/achl0902-web/back-testing/main/qld/data/status.json", { cache: "no-store" });
-    return r.ok ? r.json() : null;
-  } catch { return null; }
+    return statusForDisplay(r.ok ? await r.json() : null);
+  } catch { return statusForDisplay(null); }
 }

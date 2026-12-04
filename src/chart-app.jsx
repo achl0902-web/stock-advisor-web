@@ -106,7 +106,7 @@ function useBoardData() {
       if (!g || p.current) return;
       ((p.current = !0), o(""));
       try {
-        if ((l("불러오는 중"), (await g.refresh()) || !u.current)) await y(g);
+        l("불러오는 중"); await g.refresh(); await y(g);
         if (S || shouldAutoCollect(u.current)) {
           if (
             (l("새 시세 수집 중"),
