@@ -107,7 +107,7 @@ export function forecastBlock(f, date, status = {}) {
   const H = Number.isInteger(f.H) && f.H > 0 ? f.H : 60;
   const interval = x => x.q1 ? `${dt(x.q1)}~${x.q3 ? dt(x.q3) : `${H}거래일 초과`}` : `${H}거래일 내 25% 미도달`;
   const validation = x => x.fallback === true ? "기본 모델 · 미검증" : typeof x.skill === "number" && Number.isFinite(x.skill) ? `기후값 대비 ${x.skill >= 0 ? "+" : ""}${Math.round(x.skill * 100)}% · 유의성 미검증` : "검증 성적 없음";
-  const rg = by.regime, verb = rg?.now ? "이탈" : "복귀";
+  const rg = by.regime;
   const pending = status.next && status.regime && status.next !== status.regime;
   const mismatch = rg && (status.regime === "in" || status.regime === "out") && Boolean(rg.now) !== (status.regime === "in");
   const suppress = pending || mismatch;
@@ -123,7 +123,7 @@ export function forecastBlock(f, date, status = {}) {
   const tr = by.trend, thr = tr && f.trend && typeof f.trend.close === "number" && Number.isFinite(f.trend.close) && dt(f.trend.date) !== "–" ? `<p class="fc-threshold">${dt(f.trend.date)} NDX 종가 <b class="fig">${nf(0).format(f.trend.close)}</b> ${tr.now ? "이상이면 주봉 추세 해소" : "미만이면 주봉 추세 켜짐"}</p>` : "";
   const ev = (Array.isArray(f.events) ? f.events : []).filter(e => e && dt(e.date) !== "–").slice(0, 6).map(e => `<li><span class="fig">${dt(e.date)}</span><span>${esc(e.name || "")}</span></li>`).join("");
   const details = `<details class="fc-details"><summary>예측 상세 정보</summary><div class="fc-detail-body">${rg && !suppress ? `<div class="fc-meta"><span>40 / 60거래일</span><b class="fig">${pc(at(rg,40))} / ${pc(at(rg,60))}</b></div>${rg.candLabel ? `<div class="fc-meta"><span>선택 모델</span><span>${esc(rg.candLabel)}</span></div>` : ""}${typeof rg.mae === "number" ? `<div class="fc-meta"><span>평균 날짜 오차</span><span class="fig">${rg.mae.toFixed(1)}거래일</span></div>` : ""}${Number.isInteger(rg.skillN) ? `<div class="fc-meta"><span>검증 격자 수 (독립 아님)</span><span class="fig">${rg.skillN}</span></div>` : ""}` : ""}${typeof f.vxn === "number" ? `<div class="fc-meta"><span>VXN</span><span class="fig">${f.vxn.toFixed(1)}</span></div>` : ""}${Number.isInteger(f.nmc) ? `<div class="fc-meta"><span>시뮬레이션</span><span class="fig">${f.nmc}경로</span></div>` : ""}${inactive.length ? `<div class="fc-heading"><h4>꺼진 신호의 발생 전망</h4><span>20거래일</span></div><ul class="fc-list">${inactive.map(axisRow).join("")}</ul>` : ""}${ev ? `<div class="fc-heading"><h4>주요 일정</h4></div><ul class="fc-events">${ev}</ul>` : ""}<p class="fc-note">확률은 최초 신호 전환 기준이며 해당 시점의 보유 상태를 뜻하지 않습니다. * 100%는 시뮬레이션 표본 기준입니다.</p></div></details>`;
-  return `<div class="st-fc">${primary}${active.length ? `<div class="fc-heading"><h3>위험 신호 해소 전망</h3><span>20거래일</span></div><ul class="fc-list">${active.map(axisRow).join("")}</ul>` : `<p class="fc-note">현재 켜진 위험 신호 없음</p>`}${thr}${details}<p class="fc-note">전일 미국 종가 기준 · 참고용 예측</p></div>`;
+  return `<div class="st-fc">${primary}${active.length ? `<div class="fc-heading"><h3>위험 신호 해소 전망</h3><span>20거래일</span></div><ul class="fc-list">${active.map(axisRow).join("")}</ul>` : `<p class="fc-note">현재 켜진 위험 신호 없음</p>`}${thr}${details}<p class="fc-note">전일 미국 종가 기준 · 참고용 예측${axes.some(x => at(x,20) === 1) || (!suppress && rg && [5,10,20].some(h => at(rg,h) === 1)) ? " · *100%는 표본 기준" : ""}</p></div>`;
 }
 
 function scorePanel() {
