@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
@@ -45,4 +46,12 @@ test("표시 모델과 다른 검증 성적은 숨기며 shadow를 읽지 않는
   assert.doesNotMatch(render(f),/\+10.1%/);
   const old={...f,model:"fsim-2.1",bottleneck:null,items:[{...f.items[0],candLabel:"기존",verify:null}],shadow:{...fixture(),display:false}};
   assert.doesNotMatch(render(old),/혼합 A\/B|확인 구간 · 1995~2009/);
+});
+
+test("actual pinned producer snapshot: displayed base CDF and model diagnostic, not shadow",()=>{
+ const s=JSON.parse(readFileSync(new URL("./fixtures/qld-status-20261204.json",import.meta.url),"utf8"));
+ const h=forecastBlock(s.forecast,s.date,s);
+ assert.match(h,/22%/);assert.match(h,/51%/);assert.match(h,/75%/);
+ assert.match(h,/36.6% → 62.6%/);
+ assert.doesNotMatch(h,/M3 혼합 병목 별도 미검증/);
 });

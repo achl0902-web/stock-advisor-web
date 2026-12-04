@@ -424,6 +424,9 @@ test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 �
     browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const base = new URL(server.url);
+    const requests=[];
+    await page.route("https://api.github.com/**",route=>{requests.push(route.request().url());return route.abort();});
+    await page.addInitScript(()=>{localStorage.setItem("sa:settings",JSON.stringify({owner:"fake",repo:"fake",token:"test-only"}));});
     await page.goto(`${base.origin}/log.html?view=family#/settings`, { waitUntil: "networkidle" });
     await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.", { exact: false }).waitFor();
     assert.equal(await page.locator('#settings-link').count(), 0);
@@ -434,6 +437,10 @@ test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 �
     assert.equal(await page.locator('#setup-form').count(), 0);
     assert.equal(await page.locator('#settings-link').count(), 0);
     assert.equal(await page.locator('#view a[href*="view=all"]').count(), 0);
+    await page.goto(`${base.origin}/index.html?view=family#market`, {waitUntil:"networkidle"});
+    await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+    assert.equal(requests.length,0,"no private API request from either family entry point");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("sa:settings")),null);
   } finally {
     await browser?.close();
     await server.close();

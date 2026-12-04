@@ -152,7 +152,8 @@ async function boot() {
   if (booting) return booting;
   const cfg = settings.load();
   document.body.classList.toggle("no-token", !cfg?.token);
-  if (!cfg?.token) { if (FAMILY) shareUnavailable(); else { setSync("연결 안 됨", "off"); renderSetup(); } return; }
+  if (FAMILY) { shareUnavailable(); return; }
+  if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
   state.repo = new Repo(cfg);
   const first = !state.model;
   if (first) view.innerHTML = `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">저장소를 읽는 중…</p></div>`;

@@ -42,7 +42,7 @@ function eventsPanel(doc) {
 
 async function main() {
   const cfg = settings.load();
-  if (!el || !cfg?.token) return;
+  if (!el || FAMILY || !cfg?.token) return;
   const repo = new Repo(cfg);
   const [events, accounts, alerts, alertState, board, strategy] = await Promise.all([
     repo.raw("reports/events.json"),

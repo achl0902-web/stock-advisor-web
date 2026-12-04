@@ -1,3 +1,4 @@
+import { applyQuoteExpiry } from "../assets/freshness.js";
 // 수집 시각은 종가 날짜가 아니다. 휴장 중 페이지를 열 때마다 40초짜리
 // GitHub Actions를 돌리지 않되, 정규장·코인 가격은 필요한 주기로 갱신한다.
 const HOUR = 60 * 60 * 1000;
@@ -18,6 +19,7 @@ export function shouldAutoCollect(snapshot, now = new Date()) {
   if (!snapshot?.asof) return false;
   const age = now.getTime() - Date.parse(snapshot.asof);
   if (!Number.isFinite(age) || age < 0) return false;
+  if (age >= 10 * 60 * 1000 && applyQuoteExpiry(snapshot, now.getTime())?.stale_quotes?.some(q => q.reason === "expiry")) return true;
   const kr = localClock(now, "Asia/Seoul"), us = localClock(now, "America/New_York");
   const krOpen = isWeekday(kr) && kr.minute >= 9 * 60 && kr.minute <= 16 * 60;
   const usOpen = isWeekday(us) && us.minute >= 9 * 60 + 30 && us.minute <= 17 * 60;

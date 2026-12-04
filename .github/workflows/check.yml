@@ -4,13 +4,17 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pages: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.pages_mode.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,3 +38,41 @@ jobs:
           if-no-files-found: ignore
       - name: 재생성한 차트 번들이 저장소의 배포본과 같은지 확인
         run: git diff --exit-code -- assets/sise.js
+      - name: Check Pages publishing source
+        id: pages_mode
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [ "$mode" = workflow ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Pages source is still branch-based. Switch Settings > Pages > Source to GitHub Actions to enforce the deployment gate."
+          fi
+      - name: Assemble public site only
+        if: steps.pages_mode.outputs.enabled == 'true'
+        run: |
+          mkdir _site
+          cp index.html log.html sise.html preview-demo.html .nojekyll _site/
+          cp -r assets _site/
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages_mode.outputs.enabled == 'true'
+        with:
+          path: _site
+  deploy:
+    needs: test
+    if: needs.test.outputs.deploy == 'true'
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gated-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

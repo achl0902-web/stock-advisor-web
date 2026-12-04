@@ -1,4 +1,6 @@
+import { applyQuoteExpiry } from "../assets/freshness.js";
 export function readGithubConfig() {
+  if (globalThis.window?.saFamily) return null;
   try {
     let t = JSON.parse(localStorage.getItem("sa:settings") || "null");
     return t?.token && t?.owner && t?.repo ? t : null;
@@ -24,6 +26,7 @@ export class GithubBoard {
     this.sleep = sleep;
   }
   async req(t, e = "application/vnd.github+json", n = {}) {
+    if (globalThis.window?.saFamily) throw new GithubBoardError(403, "공유용 원본 접근 차단");
     let i;
     try {
       i = await fetch("https://api.github.com" + t, {
@@ -137,6 +140,6 @@ export class GithubBoard {
       ).then((a) => JSON.parse(a))),
         i.catch(() => this.blobs.delete(n)),
         this.blobs.set(n, i));
-    return i;
+    return t === "market" && e === "snapshot" ? i.then(x => applyQuoteExpiry(x, this.now())) : i;
   }
 }

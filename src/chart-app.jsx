@@ -106,7 +106,7 @@ function useBoardData() {
       if (!g || p.current) return;
       ((p.current = !0), o(""));
       try {
-        if ((l("불러오는 중"), (await g.refresh()) || !u.current)) await y(g);
+        l("불러오는 중"); await g.refresh(); await y(g);
         if (S || shouldAutoCollect(u.current)) {
           if (
             (l("새 시세 수집 중"),
@@ -803,8 +803,9 @@ function StockBoardApp() {
             }),
           e === "offline" &&
             jsx("p", { children: i || "시장 데이터를 불러오지 못했어요." }),
-          e === "setup" &&
-            jsxs("p", {
+          e === "setup" && (window.saFamily
+            ? jsx("p", {children: "공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 토큰을 전달하지 마세요."})
+            : jsxs("p", {
               children: [
                 "판단 일지와 같은 GitHub 토큰으로 시세를 읽어요. ",
                 jsx("a", {
@@ -813,7 +814,7 @@ function StockBoardApp() {
                 }),
                 "에서 토큰을 먼저 넣어 주세요.",
               ],
-            }),
+            })),
         ],
       }),
     });

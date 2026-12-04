@@ -9,9 +9,16 @@ window.saHideCrypto = true;
   try {
     var v = new URLSearchParams(location.search).get("view");
     if (v === "family") localStorage.setItem("sa:view", "family");
-    window.saFamily = localStorage.getItem("sa:view") === "family";
+    window.saFamily = v === "family" || localStorage.getItem("sa:view") === "family";
   } catch (e) { window.saFamily = new URLSearchParams(location.search).get("view") === "family"; }
-  if (window.saFamily) document.documentElement.classList.add("family");
+  if (window.saFamily) {
+    document.documentElement.classList.add("family");
+    // Personal credentials and cached private blobs must not remain on a shared device.
+    try {
+      localStorage.removeItem("sa:settings");
+      Object.keys(localStorage).filter(k => /^sa:(blob:|b2:|b3:)/.test(k)).forEach(k => localStorage.removeItem(k));
+    } catch (e) { /* every private entry point also rejects family mode */ }
+  }
 })();
 (function () {
   var el = document.getElementById("tabbar");

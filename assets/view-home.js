@@ -77,14 +77,15 @@ function datesPanel(items) {
 export function strategyPanel() {
   const s = state.strategy;
   if (!s) return "";
+  if (s.unavailable) return `<section class="panel strategy">${head("참고용 QLD·SGOV 전략")}<p class="fc-notice">전략 상태를 확인할 수 없습니다. 기존 신호를 최신으로 간주하지 마세요.</p></section>`;
   const out = s.regime === "out";
   const leaving = s.regime === "in" && s.next === "out";
   const returning = out && s.next === "in";
   const title = leaving ? "다음 거래일 이탈 예정" : returning ? "다음 거래일 복귀 예정" : out ? "이탈 중 (SGOV 대기)" : "QLD 보유 유지";
   const axes = ["변동성", "급락", "주봉 추세", "급팽창"];
   return `<section class="panel strategy ${out || leaving ? "is-out" : ""}">
-    ${head("QLD 챔피언 전략", `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`)}
-    <p class="st-state">${title}</p>
+    ${head("참고용 QLD·SGOV 전략", `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`)}
+    <p class="st-state">${s.stale ? "마지막 확인 상태 · " : "가상 전략 · "}${title}</p><p class="hint">실계좌 보유 및 매매 지시와 별도${s.stale ? " · 최신 종가 미확인" : ""}</p>
     <ul class="axes" aria-label="기술 축 ${s.votes ?? 0}/4 켜짐">${axes.map((a, i) => `<li class="${s.axes?.[i] ? "on" : ""}"><i></i>${a}<span class="sr">${s.axes?.[i] ? " 켜짐" : " 꺼짐"}</span></li>`).join("")}</ul>
     ${forecastBlock(s.forecast, s.date, s)}
     <p class="hint">${esc(s.date || "")} 미국 종가 기준. 기술 축 ${s.votes ?? 0}/4 켜짐, 매크로 경보 ${s.macro != null ? Math.round(s.macro * 100) : "–"}%.</p>

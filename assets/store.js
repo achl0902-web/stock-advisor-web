@@ -146,7 +146,12 @@ export function levelsModel({ accounts, alerts, alertState, board }) {
   for (const it of alerts?.items || []) names[it.code] = it.name;
   const quotes = {};
   const checked = alertState?.checked_at ? new Date(alertState.checked_at) : null;
-  for (const [code, q] of Object.entries(alertState?.quotes || {})) putQuote(quotes, code, { price: q?.price, at: checked, currency: "KRW" });
+  const marketByCode = new Map((alerts?.items || []).map(it => [it.code,it.market]));
+  for (const [code, q] of Object.entries(alertState?.quotes || {})) {
+    const market = marketByCode.get(code);
+    const currency = market === "US" ? "USD" : board?.quotes?.[code]?.currency || "KRW";
+    putQuote(quotes, code, { price: q?.price, at: checked, currency, source: "alert", verified: false });
+  }
   const boardAt = board?.asof ? new Date(board.asof) : null;
   for (const [code, q] of Object.entries(board?.quotes || {})) putQuote(quotes, code, { ...q, at: boardAt });
   // 알림 시세·옛 판단 시세가 더 최근에 수집됐더라도, 검증 실패한 종가를
