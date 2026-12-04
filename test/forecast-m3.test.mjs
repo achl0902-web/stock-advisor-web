@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forecastBlock } from "../assets/view-home.js";
+import { JSDOM } from "jsdom";
+const dom = new JSDOM('<div id="view"></div>', {url:"https://example.test/"});
+globalThis.document = dom.window.document;
+globalThis.window = dom.window;
+const { forecastBlock } = await import("../assets/view-home.js");
 
 const keys = ["votes","ma20","calm","infl"];
 const gain = (v,i) => ({votes:v,ma20:0,calm:0,infl:i});
