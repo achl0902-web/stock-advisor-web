@@ -455,21 +455,24 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         assert.equal(await card.locator(".fc-tile").count(), 3);
         assert.match(await card.locator(".fc-date-hero").innerText(), /12\/10[\s\S]*12\/8~12\/24/);
         assert.doesNotMatch(await card.innerText(), /기후값 대비/);
-        assert.match(await card.locator(".fc-bottleneck").innerText(), /단기 변동성 진정 \+24%p/);
-        assert.deepEqual(await card.locator(".fc-gate").allTextContents(), ["단기 변동성 진정 +20%p","20일선 회복 +16%p","20일선 회복 +7%p"]);
+        assert.match(await card.locator(".fc-bottleneck").innerText(), /모형 진단[\s\S]*단기 변동성 미진정[\s\S]*40% → 64%/);
+        assert.deepEqual(await card.locator(".fc-gate-scenario strong").allTextContents(), ["40% → 64%","51% → 71%","59% → 75%","82% → 89%"]);
         const order = await card.evaluate(e => [".fc-date-hero", ".fc-tiles", ".fc-threshold", ".fc-list"].map(s => e.querySelector(s).getBoundingClientRect().top));
         assert.ok(order.every((v, i) => i === 0 || v > order[i - 1]), JSON.stringify(order));
         const dates = await card.locator(":scope > .fc-list .fc-axis-date").allTextContents();
         assert.deepEqual(dates, ["12/4", "12/4", "12/7", "12/22"]);
         assert.match(await card.locator(".fc-threshold").innerText(), /27,109[\s\S]*주봉 추세 해소/);
         assert.match(await card.locator(".fc-tiles").innerText(), /51%[\s\S]*59%[\s\S]*82%/);
-        assert.match(await card.innerText(), /기본 모델 · 미검증/);
+        assert.match(await card.innerText(), /예측 우위 확인 · 기본 모델/);
+        assert.match(await card.innerText(), /예측 우위 미확인/);
         const summary = card.locator("summary");
         assert.ok((await summary.boundingBox()).height >= 44);
         assert.equal(await card.locator("details").evaluate(e => e.open), false);
         await summary.click();
         assert.equal(await card.locator("details").evaluate(e => e.open), true);
         assert.match(await card.locator(".fc-detail-body").innerText(), /검증 격자 수/);
+        assert.match(await card.locator(".fc-detail-body").innerText(), /강화 기준 대비 검증/);
+        assert.match(await card.locator(".fc-detail-body").innerText(), /61% \/ 39%/);
         const m = await card.evaluate(e => ({
           cardOverflow: e.scrollWidth - e.clientWidth,
           pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
