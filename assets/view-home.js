@@ -111,11 +111,23 @@ export function forecastBlock(f, date, status = {}) {
   const pending = status.next && status.regime && status.next !== status.regime;
   const mismatch = rg && (status.regime === "in" || status.regime === "out") && Boolean(rg.now) !== (status.regime === "in");
   const suppress = pending || mismatch;
+  const bott = !suppress && rg && !rg.now && f.bottleneck?.method === "single-gate-waiver-v1" ? f.bottleneck : null;
+  const gateNames = { votes: "위험 축 2개 이상", ma20: "20일선 회복", calm: "단기 변동성 진정", infl: "인플레 과열 해소" };
+  const blocker = (row) => {
+    if (!row || !Number.isInteger(row.n) || row.n <= 0 || !Array.isArray(row.leaders)) return "";
+    const keys = row.leaders.filter(k => Object.hasOwn(gateNames,k) && Number.isFinite(row.gain?.[k]) && row.gain[k] > 0 && row.gain[k] <= row.n);
+    if (!keys.length) return "단일 병목 없음";
+    return keys.map(k => gateNames[k]).join(" · ") + " +" + Math.round(row.gain[keys[0]] / row.n * 100) + "%p";
+  };
+  const before = bott?.before;
+  const beforeLabel = blocker(before);
+  const bottMain = beforeLabel && before?.date ? `<div class="fc-bottleneck"><span>${dt(before.date)}까지 복귀를 늦추는 주요 조건</span><b>${esc(beforeLabel)}</b></div>` : "";
   const tile = (h) => {
     const v = at(rg, h);
-    return `<div class="fc-tile"><span>${h}거래일</span><b class="fig">${pc(v)}</b><span class="fc-meter" aria-hidden="true"><i style="width:${v == null ? 0 : v * 100}%"></i></span></div>`;
+    const why = blocker(bott?.horizons?.find(x => x.h === h));
+    return `<div class="fc-tile"><span>${h}거래일</span><b class="fig">${pc(v)}</b><span class="fc-meter" aria-hidden="true"><i style="width:${v == null ? 0 : v * 100}%"></i></span>${why ? `<small class="fc-gate">${esc(why)}</small>` : ""}</div>`;
   };
-  const primary = !rg ? "" : suppress ? `<p class="fc-notice">${pending ? "다음 거래일 전환 신호 확정 · 국면 예측은 표시하지 않습니다." : "국면 기준 불일치 · 전환 예측은 표시하지 않습니다."}</p>` : `<div class="fc-primary"><div class="fc-heading"><h3>${rg.now ? "기술적 이탈" : "복귀"} 전망</h3>${rg.fallback === true ? '<span>기본 모델 · 미검증</span>' : ""}</div><div class="fc-date-hero"><div class="fc-date-main"><span>예상 신호일 · 중앙값</span><b class="fig ${rg.date ? "" : "fc-date-none"}">${rg.date ? dt(rg.date) : `${H}거래일 내 50% 미도달`}</b></div><div class="fc-date-range"><span>예상 범위 · 중앙 50%</span><b class="fig">${interval(rg)}</b></div></div><div class="fc-heading"><h4>거래일별 전망</h4><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div>${rg.now ? `<p class="fc-note">매크로 신규 돌파는 현재 예측에 미반영</p>` : ""}</div>`;
+  const primary = !rg ? "" : suppress ? `<p class="fc-notice">${pending ? "다음 거래일 전환 신호 확정 · 국면 예측은 표시하지 않습니다." : "국면 기준 불일치 · 전환 예측은 표시하지 않습니다."}</p>` : `<div class="fc-primary"><div class="fc-heading"><h3>${rg.now ? "기술적 이탈" : "복귀"} 전망</h3>${rg.fallback === true ? '<span>기본 모델 · 미검증</span>' : ""}</div><div class="fc-date-hero"><div class="fc-date-main"><span>예상 신호일 · 중앙값</span><b class="fig ${rg.date ? "" : "fc-date-none"}">${rg.date ? dt(rg.date) : `${H}거래일 내 50% 미도달`}</b></div><div class="fc-date-range"><span>예상 범위 · 중앙 50%</span><b class="fig">${interval(rg)}</b></div></div>${bottMain}<div class="fc-heading"><h4>거래일별 전망</h4><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div>${bott ? `<p class="fc-note">병목: 해당 조건 하나만 제외했을 때 복귀 확률 증가분. 복합 제약은 별도이며 매매 규칙은 유지.</p>` : ""}${rg.now ? `<p class="fc-note">매크로 신규 돌파는 현재 예측에 미반영</p>` : ""}</div>`;
   const axisOrder = ["vol","crash","trend","expand","infl"];
   const axes = axisOrder.map(k => by[k]).filter(Boolean);
   const axisRow = x => `<li><div class="fc-axis-name"><span>${esc(x.k === "trend" ? "③ 주봉 추세" : x.label || x.k)}</span>${x.fallback === true ? `<small>기본 모델 · 미검증</small>` : x.skill == null ? `<small>검증 성적 없음</small>` : ""}</div><span class="fc-axis-date fig ${x.date ? "has-date" : ""}">${x.date ? dt(x.date) : "50% 미도달"}</span><span class="fc-axis-prob"><small>${x.now ? "꺼짐" : "켜짐"}</small><b class="fig">${pc(at(x,20))}</b></span></li>`;
