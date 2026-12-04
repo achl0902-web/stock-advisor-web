@@ -86,8 +86,32 @@ export function strategyPanel() {
     ${head("QLD 챔피언 전략", `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`)}
     <p class="st-state">${title}</p>
     <ul class="axes" aria-label="기술 축 ${s.votes ?? 0}/4 켜짐">${axes.map((a, i) => `<li class="${s.axes?.[i] ? "on" : ""}"><i></i>${a}<span class="sr">${s.axes?.[i] ? " 켜짐" : " 꺼짐"}</span></li>`).join("")}</ul>
+    ${forecastBlock(s.forecast, s.date)}
     <p class="hint">${esc(s.date || "")} 미국 종가 기준. 기술 축 ${s.votes ?? 0}/4 켜짐, 매크로 경보 ${s.macro != null ? Math.round(s.macro * 100) : "–"}%.</p>
   </section>`;
+}
+
+// 백테스터 앞날 예측(status.json forecast): 전일 종가 기준, 평범한 장이 이어지면 각 축·인플레 과열·복귀가 언제 바뀌는지.
+// 날짜는 신호일(그날 미국 종가), 보정은 과거 예측 오차 중앙값만큼 옮긴 날. 전체 표와 채점은 백테스터 페이지.
+const WD = "일월화수목금토";
+const mdw = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
+export function forecastBlock(f, date) {
+  if (!f?.items?.length) return "";
+  const by = Object.fromEntries(f.items.map(x => [x.k, x]));
+  const when = x => `${mdw(x.date)}${x.adjDate && x.adjDate !== x.date ? `<small>보정 ${mdw(x.adjDate)}</small>` : ""}`;
+  const rg = by.regime;
+  const head = !rg ? "" : rg.date ? `${rg.now ? "이탈" : "복귀"} 예상 <b class="fig">${when(rg)}</b>`
+    : rg.now ? `${f.H}거래일 안 이탈 신호 없음` : `${f.H}거래일 안 복귀 신호 없음`;
+  const rows = f.items.filter(x => x.k !== "regime" && (x.now || x.date)).map(x => {
+    const verb = x.date ? (x.now ? "꺼짐" : "켜짐") : "유지";
+    const thr = x.k === "trend" && f.trend && x.date === f.trend.date ? `<small>종가 ${x.now ? "≥" : "<"} ${nf(0).format(f.trend.close)}</small>` : "";
+    return `<li><span>${esc(x.label)}</span><span class="fig">${x.date ? when(x) : ""}${thr}</span><span class="fc-verb">${verb}</span></li>`;
+  }).join("");
+  return `<div class="st-fc">
+    <p class="st-fc-head">${head}</p>
+    ${rows ? `<ul class="fc-list">${rows}</ul>` : ""}
+    <p class="hint">예측${f.date && f.date !== date ? ` (${esc(f.date)} 종가)` : ""}: 하루 ±${f.s != null ? (f.s * 100).toFixed(1) : "–"}% 평범한 장이 이어진다는 가정이라 급락 같은 충격은 반영하지 않습니다.</p>
+  </div>`;
 }
 
 function scorePanel() {
