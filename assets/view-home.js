@@ -86,8 +86,33 @@ export function strategyPanel() {
     ${head("QLD 챔피언 전략", `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`)}
     <p class="st-state">${title}</p>
     <ul class="axes" aria-label="기술 축 ${s.votes ?? 0}/4 켜짐">${axes.map((a, i) => `<li class="${s.axes?.[i] ? "on" : ""}"><i></i>${a}<span class="sr">${s.axes?.[i] ? " 켜짐" : " 꺼짐"}</span></li>`).join("")}</ul>
+    ${forecastBlock(s.forecast, s.date)}
     <p class="hint">${esc(s.date || "")} 미국 종가 기준. 기술 축 ${s.votes ?? 0}/4 켜짐, 매크로 경보 ${s.macro != null ? Math.round(s.macro * 100) : "–"}%.</p>
   </section>`;
+}
+
+// 백테스터 앞날 예측(status.json forecast, v2): 전일 종가 기준, 항목·상태마다 과거 성적으로 고른 모델의 확률 예측.
+// 날짜는 확률 50%를 넘는 신호일(그날 미국 종가), 범위는 25~75%. 전체 표·검증·기록은 백테스터 페이지.
+const WD = "일월화수목금토";
+const mdw = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
+const mds = s => { const d = new Date(`${s}T00:00:00Z`); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+export function forecastBlock(f, date) {
+  if (f?.v !== 2 || !f.items?.length) return "";
+  const by = Object.fromEntries(f.items.map(x => [x.k, x])), at = (x, h) => x.cdf?.[f.ck.indexOf(h)], pc = v => v == null ? "–" : `${Math.round(v * 100)}%`;
+  const range = x => x.q1 ? `<small>${mds(x.q1)}~${x.q3 ? mds(x.q3) : `${f.H}일 뒤`}</small>` : "";
+  const rg = by.regime, verb = rg?.now ? "이탈" : "복귀";
+  const head = !rg ? "" : rg.date ? `${verb} 예상 <b class="fig">${mdw(rg.date)}</b>${range(rg)}<span class="fc-p">4주 안 ${pc(at(rg, 20))}</span>`
+    : `${f.H}거래일 안 ${verb} 확률 <b class="fig">${pc(at(rg, 60))}</b>`;
+  const rows = f.items.filter(x => x.k !== "regime" && (x.now || x.date)).map(x => {
+    return `<li><span>${esc(x.label)}</span><span class="fig">${x.date ? mdw(x.date) : "유지 쪽"}</span><span class="fc-verb">${x.now ? "꺼짐" : "켜짐"} ${pc(at(x, 20))}</span></li>`;
+  }).join("");
+  const ev = (f.events || []).slice(0, 3).map(e => `${mds(e.date)} ${esc(e.name)}`).join(" · ");
+  const tr = by.trend, thr = tr && f.trend && tr.date === f.trend.date ? ` ③ 추세는 ${mds(f.trend.date)} 나스닥100 종가 ${nf(0).format(f.trend.close)} ${tr.now ? "이상이면 꺼짐" : "미만이면 켜짐"}.` : "";
+  return `<div class="st-fc">
+    <p class="st-fc-head">${head}</p>
+    ${rows ? `<ul class="fc-list">${rows}</ul>` : ""}
+    <p class="hint">예측${f.date && f.date !== date ? ` (${esc(f.date)} 종가)` : ""}: 항목마다 과거 성적이 가장 좋은 모델의 확률(% = 4주 안).${thr}${ev ? ` 일정 ${ev}.` : ""}</p>
+  </div>`;
 }
 
 function scorePanel() {
