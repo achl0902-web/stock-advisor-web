@@ -111,24 +111,61 @@ export function forecastBlock(f, date, status = {}) {
   const pending = status.next && status.regime && status.next !== status.regime;
   const mismatch = rg && (status.regime === "in" || status.regime === "out") && Boolean(rg.now) !== (status.regime === "in");
   const suppress = pending || mismatch;
-  const verifyText = x => {
+  const isM3 = f.model === "fsim-3.0-m3";
+  const verifyOf = x => {
     const v = x?.verify;
+    if (!v || (v.model && v.model !== f.model) || (isM3 && v.model !== f.model)) return null;
+    return v;
+  };
+  const verifyText = x => {
+    const v = verifyOf(x);
     if (!v || v.metric !== "rps" || !Number.isInteger(v.n) || v.n <= 0) return "검증 자료 없음";
     const intervals = [v.ciB1?.episode, v.ciB1?.block];
     if (!intervals.every(a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) && a[0] <= a[1])) return "검증 자료 부족";
+    if (isM3) return "확인 구간 별도 검증";
     if (v.beatsB1 === true && intervals.every(a => a[0] > 0)) return "예측 우위 확인";
     if (intervals.every(a => a[1] < 0)) return "기준보다 열위";
     return "예측 우위 미확인";
   };
-  const bott = !suppress && rg && !rg.now && f.bottleneck?.method === "single-gate-waiver-v1" ? f.bottleneck : null;
+  const rawBott = !suppress && rg && !rg.now && f.bottleneck?.method === "single-gate-waiver-v1" ? f.bottleneck : null;
+  const basis = rawBott?.basis;
+  const keysOfGate = ["votes", "ma20", "calm", "infl"];
+  const tol = 1e-8;
+  const near = (a,b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b) <= tol;
+  const weightsOf = xs => {
+    const out = new Map();
+    if (!Array.isArray(xs) || !xs.length || xs.some(x => typeof x?.cand !== "string" || !Number.isFinite(x.w) || x.w < 0 || x.w > 1) || !near(xs.reduce((s,x)=>s+x.w,0),1)) return null;
+    for (const x of xs) if (x.w > tol) out.set(x.cand,(out.get(x.cand)||0)+x.w);
+    return out;
+  };
+  const validBasis = () => {
+    if (!basis) return !isM3;  // older fsim-2.1 payload
+    if (basis.model !== f.model || !["single","M3-mix"].includes(basis.method)) return false;
+    const bw = weightsOf(basis.components), iw = weightsOf(isM3 ? rg?.mix?.components : [{cand:rg?.cand,w:1}]);
+    if (!bw || !iw || bw.size !== iw.size || [...bw].some(([k,w])=>!near(w,iw.get(k)))) return false;
+    if ((basis.method === "single") !== (bw.size === 1)) return false;
+    return true;
+  };
+  const bott = rawBott && validBasis() ? rawBott : null;
   const gateNames = { votes: "위험 축 2개 이상", ma20: "20일선 미회복", calm: "단기 변동성 미진정", infl: "인플레 과열" };
   const blocker = (row, expected) => {
-    if (!row || !Number.isInteger(row.n) || row.n <= 0 || !Number.isInteger(row.count) || row.count < 0 || row.count > row.n || !Array.isArray(row.leaders)) return null;
-    const base = row.count / row.n;
-    if (expected != null && Math.abs(base - expected) > .00500001) return null;
-    const keys = row.leaders.filter(k => Object.hasOwn(gateNames,k) && Number.isFinite(row.gain?.[k]) && row.gain[k] > 0 && row.gain[k] <= row.n - row.count);
-    if (!keys.length) return { label: "단일 병목 없음", base, after: null };
-    return { label: keys.map(k => gateNames[k]).join(" · "), base, after: (row.count + row.gain[keys[0]]) / row.n };
+    if (!row || !Number.isInteger(row.n) || row.n <= 0 || !Number.isFinite(row.count) || row.count < -tol || row.count > row.n + tol || !Array.isArray(row.leaders)) return null;
+    const base = Math.max(0, Math.min(1,row.count / row.n));
+    if (expected != null && Math.abs(base - expected) > (basis ? tol : .00500001)) return null;
+    if (keysOfGate.some(k => !Number.isFinite(row.gain?.[k]) || row.gain[k] < -tol || row.gain[k] / row.n > 1-base+tol)) return null;
+    if (basis) {
+      const br = row === bott?.before ? basis.before : basis.horizons?.find(x=>x.h===row.h);
+      if (!br || br.h !== row.h || !near(br.p0,base) || keysOfGate.some(k=>!near(br.gain?.[k],row.gain[k]/row.n))) return null;
+      const crs = basis.components.map(c=>({w:c.w,r:row === bott?.before ? c.before : c.horizons?.find(x=>x.h===row.h)}));
+      if (crs.some(({r})=>!r || r.h!==row.h || !Number.isFinite(r.p0) || r.p0<0 || r.p0>1 || keysOfGate.some(k=>!Number.isFinite(r.gain?.[k]) || r.gain[k]<0 || r.p0+r.gain[k]>1+tol))) return null;
+      if (!near(crs.reduce((s,c)=>s+c.w*c.r.p0,0),base) || keysOfGate.some(k=>!near(crs.reduce((s,c)=>s+c.w*c.r.gain[k],0),row.gain[k]/row.n))) return null;
+      if (row !== bott?.before && isM3 && crs.some(({r},i)=>!near(r.p0,rg.mix.components.find(x=>x.cand===basis.components[i].cand)?.cdf?.[f.ck.indexOf(row.h)]))) return null;
+    }
+    const max = Math.max(...keysOfGate.map(k=>row.gain[k]));
+    const keys = max > tol ? keysOfGate.filter(k=>Math.abs(row.gain[k]-max)<=tol) : [];
+    if (new Set(row.leaders).size!==keys.length || keys.some(k=>!row.leaders.includes(k)) || row.leaders.some(k=>!keys.includes(k))) return null;
+    if (!keys.length) return { label: "단일 조건 완화 효과 없음", base, after: null };
+    return { label: keys.map(k => gateNames[k]).join(" · "), base, after: Math.min(1,base+max/row.n) };
   };
   const before = bott?.before;
   const beforeInfo = blocker(before);
@@ -140,23 +177,23 @@ export function forecastBlock(f, date, status = {}) {
     const info = v == null ? null : blocker(bott?.horizons?.find(x => x.h === h), v);
     return `<div class="fc-tile"><span>${h}거래일</span><b class="fig">${pc(v)}</b><span class="fc-meter" aria-hidden="true"><i style="width:${v == null ? 0 : v * 100}%"></i></span>${info ? `<div class="fc-gate"><span>${esc(info.label)}</span>${scenario(info)}</div>` : ""}</div>`;
   };
-  const primary = !rg ? "" : suppress ? `<p class="fc-notice">${pending ? "다음 거래일 전환 신호 확정 · 국면 예측은 표시하지 않습니다." : "국면 기준 불일치 · 전환 예측은 표시하지 않습니다."}</p>` : `<div class="fc-primary"><div class="fc-heading"><h3>${rg.now ? "기술적 이탈" : "복귀"} 전망</h3><span>${esc(verifyText(rg))}${rg.fallback === true ? " · 기본 모델" : ""}</span></div><div class="fc-date-hero"><div class="fc-date-main"><span>예상 신호일 · 중앙값</span><b class="fig ${rg.date ? "" : "fc-date-none"}">${rg.date ? dt(rg.date) : `${H}거래일 내 50% 미도달`}</b></div><div class="fc-date-range"><span>예상 범위 · 중앙 50%</span><b class="fig">${interval(rg)}</b></div></div>${bottMain}<div class="fc-heading"><h4>거래일별 전망</h4><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div>${bott ? `<p class="fc-note">모형 진단: 조건 하나만 제외한 가상 확률입니다. 실제 해소 시 확률을 보장하지 않으며 매매 규칙은 그대로입니다.</p>` : ""}${rg.now ? `<p class="fc-note">매크로 신규 돌파는 현재 예측에 미반영</p>` : ""}</div>`;
+  const primary = !rg ? "" : suppress ? `<p class="fc-notice">${pending ? "다음 거래일 전환 신호 확정 · 국면 예측은 표시하지 않습니다." : "국면 기준 불일치 · 전환 예측은 표시하지 않습니다."}</p>` : `<div class="fc-primary"><div class="fc-heading"><h3>${rg.now ? "기술적 이탈" : "복귀"} 전망</h3><span>${esc(verifyText(rg))}${rg.fallback === true ? (isM3 ? " · 기본 모델 혼합" : " · 기본 모델") : ""}</span></div><div class="fc-date-hero"><div class="fc-date-main"><span>예상 신호일 · 중앙값</span><b class="fig ${rg.date ? "" : "fc-date-none"}">${rg.date ? dt(rg.date) : `${H}거래일 내 50% 미도달`}</b></div><div class="fc-date-range"><span>예상 범위 · 중앙 50%</span><b class="fig">${interval(rg)}</b></div></div>${bottMain}<div class="fc-heading"><h4>거래일별 전망</h4><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div>${bott ? `<p class="fc-note">모형 진단: 조건 하나만 제외한 가상 확률입니다. 실제 해소 시 확률을 보장하지 않으며 매매 규칙은 그대로입니다.</p>` : ""}${rg.now ? `<p class="fc-note">매크로 신규 돌파는 현재 예측에 미반영</p>` : ""}</div>`;
   const axisOrder = ["vol","crash","trend","expand","infl"];
   const axes = axisOrder.map(k => by[k]).filter(Boolean);
-  const axisRow = x => `<li><div class="fc-axis-name"><span>${esc(x.k === "trend" ? "③ 주봉 추세" : x.label || x.k)}</span><small>${esc(verifyText(x))}${x.fallback === true ? " · 기본 모델" : ""}</small></div><span class="fc-axis-date fig ${x.date ? "has-date" : ""}">${x.date ? dt(x.date) : "50% 미도달"}</span><span class="fc-axis-prob"><small>${x.now ? "꺼짐" : "켜짐"}</small><b class="fig">${pc(at(x,20))}</b></span></li>`;
+  const axisRow = x => `<li><div class="fc-axis-name"><span>${esc(x.k === "trend" ? "③ 주봉 추세" : x.label || x.k)}</span><small>${esc(verifyText(x))}${x.fallback === true ? (isM3 ? " · 기본 모델 혼합" : " · 기본 모델") : ""}</small></div><span class="fc-axis-date fig ${x.date ? "has-date" : ""}">${x.date ? dt(x.date) : "50% 미도달"}</span><span class="fc-axis-prob"><small>${x.now ? "꺼짐" : "켜짐"}</small><b class="fig">${pc(at(x,20))}</b></span></li>`;
   const active = axes.filter(x => x.now).sort((a,b) => (a.date || "9999-12-31").localeCompare(b.date || "9999-12-31")), inactive = axes.filter(x => !x.now);
   const tr = by.trend, thr = tr && f.trend && typeof f.trend.close === "number" && Number.isFinite(f.trend.close) && dt(f.trend.date) !== "–" ? `<div class="fc-threshold"><span>${dt(f.trend.date)} 나스닥100 종가 기준</span><div><b class="fig">${nf(0).format(f.trend.close)}</b> ${tr.now ? "이상이면 주봉 추세 해소" : "미만이면 주봉 추세 켜짐"}</div></div>` : "";
   const ev = (Array.isArray(f.events) ? f.events : []).filter(e => e && dt(e.date) !== "–").slice(0, 6).map(e => `<li><span class="fig">${dt(e.date)}</span><span>${esc(e.name || "")}</span></li>`).join("");
   const verifyDetail = x => {
-    const v = x?.verify;
+    const v = verifyOf(x);
     if (!v || v.metric !== "rps" || !Number.isInteger(v.n) || v.n <= 0) return "";
     const pp = a => Number.isFinite(a) ? (a > 0 ? "+" : "") + (a * 100).toFixed(1) + "%" : "–";
     const ci = a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) ? `[${pp(a[0])}, ${pp(a[1])}]` : "–";
-    return `<div class="fc-verify"><div class="fc-heading"><h4>강화 기준 대비 검증 (RPS)</h4></div><div class="fc-meta"><span>개선율</span><b class="fig">${pp(v.vsB1)}</b></div><div class="fc-meta"><span>95% 구간 · 사건</span><span class="fig">${ci(v.ciB1?.episode)}</span></div><div class="fc-meta"><span>95% 구간 · 블록</span><span class="fig">${ci(v.ciB1?.block)}</span></div><div class="fc-meta"><span>평가 시점 / 사건</span><span class="fig">${v.n} / ${Number.isInteger(v.episodes) ? v.episodes : "–"}</span></div><p class="fc-note">${esc(verifyText(x))} · 과거 유사 국면 기준과 비교</p></div>`;
+    return `<div class="fc-verify"><div class="fc-heading"><h4>강화 기준 대비 검증 (RPS)</h4>${isM3 ? '<span>개발 구간 · 2010~</span>' : ""}</div><div class="fc-meta"><span>개선율</span><b class="fig">${pp(v.vsB1)}</b></div><div class="fc-meta"><span>95% 구간 · 사건</span><span class="fig">${ci(v.ciB1?.episode)}</span></div><div class="fc-meta"><span>95% 구간 · 블록</span><span class="fig">${ci(v.ciB1?.block)}</span></div><div class="fc-meta"><span>평가 시점 / 사건</span><span class="fig">${v.n} / ${Number.isInteger(v.episodes) ? v.episodes : "–"}</span></div><p class="fc-note">${esc(verifyText(x))} · 과거 유사 국면 기준과 비교</p>${isM3 ? `<p class="fc-note">개발 구간 성적은 모델 선택에 사용되어 낙관적일 수 있습니다.</p>${v.base && Number.isFinite(v.base.vsB1) ? `<div class="fc-meta"><span>기존 방식 · 동일 표본</span><span class="fig">${pp(v.base.vsB1)}</span></div>` : ""}${v.confirm && Number.isFinite(v.confirm.vsB1) && Number.isFinite(v.confirm.baseVsB1) ? `<div class="fc-heading"><h4>확인 구간 · 1995~2009</h4></div><div class="fc-meta"><span>M3 / 기존 방식</span><span class="fig">${pp(v.confirm.vsB1)} / ${pp(v.confirm.baseVsB1)}</span></div><div class="fc-meta"><span>확인 사건</span><span class="fig">${Number.isInteger(v.confirm.episodes)?v.confirm.episodes:"–"}</span></div><p class="fc-note">모델 선택 방식의 과거 확인 성적이며 미래 검증은 아닙니다.</p>` : '<p class="fc-note">확인 구간 검증 자료 없음</p>'}` : ""}</div>`;
   };
   const validity = bott?.validity;
-  const validityDetail = validity?.label === "diagnostic" || validity?.label === "predictive" ? `<div class="fc-verify"><div class="fc-heading"><h4>병목 과거 검증</h4><span>${validity.label === "diagnostic" ? "모형 진단" : "예측 검증"}</span></div>${Number.isFinite(validity.top1?.hit) && Number.isFinite(validity.top1?.base) ? `<div class="fc-meta"><span>반사실 1순위 / 기준</span><span class="fig">${pc(validity.top1.hit)} / ${pc(validity.top1.base)}</span></div>` : ""}${Number.isFinite(validity.lastGate?.hit) && Number.isFinite(validity.lastGate?.base) ? `<div class="fc-meta"><span>마지막 해소 / 기준</span><span class="fig">${pc(validity.lastGate.hit)} / ${pc(validity.lastGate.base)}</span></div>` : ""}${Number.isInteger(validity.episodes) ? `<div class="fc-meta"><span>이탈 사건</span><span class="fig">${validity.episodes}개</span></div>` : ""}<p class="fc-note">실제 마지막 해소 조건을 확정하는 정보가 아닙니다.</p></div>` : bott ? '<p class="fc-note">병목 과거 검증 상세는 데이터 제공 후 표시됩니다.</p>' : "";
-  const details = `<details class="fc-details"><summary>예측 상세 정보</summary><div class="fc-detail-body">${rg && !suppress ? `<div class="fc-meta"><span>40 / 60거래일</span><b class="fig">${pc(at(rg,40))} / ${pc(at(rg,60))}</b></div>${rg.candLabel ? `<div class="fc-meta"><span>선택 모델</span><span>${esc(rg.candLabel)}</span></div>` : ""}${typeof rg.mae === "number" ? `<div class="fc-meta"><span>평균 날짜 오차</span><span class="fig">${rg.mae.toFixed(1)}거래일</span></div>` : ""}${Number.isInteger(rg.skillN) ? `<div class="fc-meta"><span>검증 격자 수 (독립 아님)</span><span class="fig">${rg.skillN}</span></div>` : ""}` : ""}${typeof f.vxn === "number" ? `<div class="fc-meta"><span>VXN</span><span class="fig">${f.vxn.toFixed(1)}</span></div>` : ""}${typeof status.rv20 === "number" && Number.isFinite(status.rv20) ? `<div class="fc-meta"><span>20일 실현 변동성</span><span class="fig">${(status.rv20 * 100).toFixed(1)}%</span></div>` : ""}${Number.isInteger(f.nmc) ? `<div class="fc-meta"><span>시뮬레이션</span><span class="fig">${f.nmc}경로</span></div>` : ""}${rg && !suppress ? verifyDetail(rg) : ""}${validityDetail}${inactive.length ? `<div class="fc-heading"><h4>꺼진 신호의 발생 전망</h4><span>20거래일</span></div><ul class="fc-list">${inactive.map(axisRow).join("")}</ul>` : ""}${ev ? `<div class="fc-heading"><h4>주요 일정</h4></div><ul class="fc-events">${ev}</ul>` : ""}<p class="fc-note">확률은 최초 신호 전환 기준이며 해당 시점의 보유 상태를 뜻하지 않습니다. * 100%는 시뮬레이션 표본 기준입니다.</p></div></details>`;
+  const validityDetail = validity?.label === "diagnostic" || validity?.label === "predictive" ? `<div class="fc-verify"><div class="fc-heading"><h4>병목 과거 검증</h4><span>${validity.label === "diagnostic" ? "모형 진단" : "예측 검증"}</span></div>${Number.isFinite(validity.top1?.hit) && Number.isFinite(validity.top1?.base) ? `<div class="fc-meta"><span>반사실 1순위 / 기준</span><span class="fig">${pc(validity.top1.hit)} / ${pc(validity.top1.base)}</span></div>` : ""}${Number.isFinite(validity.lastGate?.hit) && Number.isFinite(validity.lastGate?.base) ? `<div class="fc-meta"><span>마지막 해소 / 기준</span><span class="fig">${pc(validity.lastGate.hit)} / ${pc(validity.lastGate.base)}</span></div>` : ""}${Number.isInteger(validity.episodes) ? `<div class="fc-meta"><span>이탈 사건</span><span class="fig">${validity.episodes}개</span></div>` : ""}<p class="fc-note">${validity.evaluatedModel ? `검증 모델: ${esc(validity.evaluatedModel)}${Number.isInteger(validity.nmc) ? " · 시점당 "+validity.nmc+"경로" : ""}` : "기존 모델 과거 검증"}${isM3 && validity.evaluatedModel !== f.model ? " · M3 혼합 병목 별도 미검증" : ""}. 실제 마지막 해소 조건을 확정하는 정보가 아닙니다.</p></div>` : bott ? '<p class="fc-note">병목 과거 검증 상세는 데이터 제공 후 표시됩니다.</p>' : "";
+  const details = `<details class="fc-details"><summary>예측 상세 정보</summary><div class="fc-detail-body">${rg && !suppress ? `<div class="fc-meta"><span>40 / 60거래일</span><b class="fig">${pc(at(rg,40))} / ${pc(at(rg,60))}</b></div>${rg.candLabel ? `<div class="fc-meta"><span>${isM3 ? "혼합 모델" : "선택 모델"}</span><span>${esc(rg.candLabel)}</span></div>` : ""}${typeof rg.mae === "number" ? `<div class="fc-meta"><span>평균 날짜 오차</span><span class="fig">${rg.mae.toFixed(1)}거래일</span></div>` : ""}${Number.isInteger(rg.skillN) ? `<div class="fc-meta"><span>검증 격자 수 (독립 아님)</span><span class="fig">${rg.skillN}</span></div>` : ""}` : ""}${typeof f.vxn === "number" ? `<div class="fc-meta"><span>VXN</span><span class="fig">${f.vxn.toFixed(1)}</span></div>` : ""}${typeof status.rv20 === "number" && Number.isFinite(status.rv20) ? `<div class="fc-meta"><span>20일 실현 변동성</span><span class="fig">${(status.rv20 * 100).toFixed(1)}%</span></div>` : ""}${Number.isInteger(f.nmc) ? `<div class="fc-meta"><span>시뮬레이션</span><span class="fig">${f.nmc}경로</span></div>` : ""}${rg && !suppress ? verifyDetail(rg) : ""}${validityDetail}${inactive.length ? `<div class="fc-heading"><h4>꺼진 신호의 발생 전망</h4><span>20거래일</span></div><ul class="fc-list">${inactive.map(axisRow).join("")}</ul>` : ""}${ev ? `<div class="fc-heading"><h4>주요 일정</h4></div><ul class="fc-events">${ev}</ul>` : ""}<p class="fc-note">확률은 최초 신호 전환 기준이며 해당 시점의 보유 상태를 뜻하지 않습니다. * 100%는 시뮬레이션 표본 기준입니다.</p></div></details>`;
   return `<div class="st-fc">${primary}${thr}${active.length ? `<div class="fc-heading"><h3>위험 신호별 해소 전망</h3><span>예상일 · 20거래일 확률</span></div><ul class="fc-list">${active.map(axisRow).join("")}</ul>` : `<p class="fc-note">현재 켜진 위험 신호 없음</p>`}${details}<p class="fc-note">전일 미국 종가 기준 · 참고용 예측${axes.some(x => at(x,20) === 1) || (!suppress && rg && [5,10,20].some(h => at(rg,h) === 1)) ? " · *100%는 표본 기준" : ""}</p></div>`;
 }
 
