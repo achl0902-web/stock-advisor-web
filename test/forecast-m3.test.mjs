@@ -55,3 +55,17 @@ test("actual pinned producer snapshot: displayed base CDF and model diagnostic, 
  assert.match(h,/36.6% → 62.6%/);
  assert.doesNotMatch(h,/M3 혼합 병목 별도 미검증/);
 });
+
+test("gate dates require matching model and are separate from the diagnostic",()=>{
+ const s=JSON.parse(readFileSync(new URL("./fixtures/qld-status-20261204.json",import.meta.url),"utf8")),f=s.forecast,rg=f.items.find(x=>x.k==="regime");
+ rg.tradeDate="2026-12-21";rg.p=10;
+ f.reentryGates={model:f.model,method:"first-gate-fulfillment-v1",date:f.date,nmc:f.nmc,components:[{cand:rg.cand,w:1}],items:Object.fromEntries(["votes","ma20","calm","infl"].map(k=>[k,{current:k==="infl",p:5,date:"2026-12-11",cdf:[.6,.7,.8,.95,1]}]))};
+ dom.window.document.body.innerHTML=forecastBlock(f,s.date,s);
+ assert.match(document.querySelector(".fc-gate-list").textContent,/위험 축 1개 이하[\s\S]*12\/11/);
+ assert.match(document.querySelector(".fc-trade").textContent,/12\/21 미국 종가/);
+ assert.equal(document.querySelector(".fc-bottleneck").closest("details").open,false);
+ assert.equal(document.querySelector(".fc-tiles").closest("details").open,false);
+ f.reentryGates.model="wrong";
+ assert.doesNotMatch(forecastBlock(f,s.date,s),/class="fc-gate-list"/);
+ assert.doesNotMatch(forecastBlock(f,s.date,{...s,stale:true}),/12\/21|fc-gate-list/);
+});
