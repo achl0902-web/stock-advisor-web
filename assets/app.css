@@ -713,3 +713,14 @@ details.rung { display: block; }
   .ln-path { stroke: CanvasText; }
   .seg [aria-current="page"], .seg [aria-pressed="true"], .chip[aria-pressed="true"], .compare-pick[aria-pressed="true"], .rung.now { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
+
+/* Phase 4: dates on the primary view; diagnostic probability comparisons in details. */
+.fc-trade { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+.fc-trade span { color:var(--sub); }
+.fc-trade b { color:var(--ink); }
+.fc-gate-list { display:grid; min-width:0; }
+.fc-gate-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,0.9fr); gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.fc-gate-list li>div { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; font-size:13px; }
+.fc-gate-list li>div:last-child { text-align:right; }
+.fc-gate-list small { color:var(--sub); font-size:11px; }
+.fc-date-main small { font-size:12px; }
