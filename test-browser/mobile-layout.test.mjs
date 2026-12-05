@@ -470,6 +470,8 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         const order = await card.evaluate(e => [".fc-date-hero", ".fc-gate-list", ".fc-threshold", ".fc-list"].map(s => e.querySelector(s).getBoundingClientRect().top));
         assert.ok(order.every((v, i) => i === 0 || v > order[i - 1]), JSON.stringify(order));
         const dates = await card.locator(":scope > .fc-list .fc-axis-date").allTextContents();
+        const align = await card.evaluate(e => [...e.querySelectorAll(".fc-risk-list li")].map(li => ({cols:getComputedStyle(li).gridTemplateColumns.split(/\s+/).length, right:Math.abs(li.getBoundingClientRect().right-li.querySelector(".fc-axis-date").getBoundingClientRect().right), overflow:li.scrollWidth-li.clientWidth}))); 
+        assert.ok(align.every(x=>x.cols===2&&x.right<=1&&x.overflow<=1),JSON.stringify({width,align}));
         assert.deepEqual(dates, ["12/4", "12/7", "12/22", "해소 불필요"]);
         assert.match(await card.locator(".fc-threshold").innerText(), /27,109[\s\S]*주봉 추세 해소/);
         assert.match(await card.innerText(), /인플레 과열 전망[\s\S]*해소 예상일/);

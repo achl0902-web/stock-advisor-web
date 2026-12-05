@@ -69,3 +69,14 @@ test("gate dates require matching model and are separate from the diagnostic",()
  assert.doesNotMatch(forecastBlock(f,s.date,s),/class="fc-gate-list"/);
  assert.doesNotMatch(forecastBlock(f,s.date,{...s,stale:true}),/12\/21|fc-gate-list/);
 });
+
+test("actual published snapshot after Phase 4 projection repair renders dates and days without synthetic gate data",()=>{
+ const s=JSON.parse(readFileSync(new URL("./fixtures/qld-status-20261204-published.json",import.meta.url),"utf8"));
+ dom.window.document.body.innerHTML=forecastBlock(s.forecast,s.date,s);
+ const list=document.querySelector(".fc-gate-list");
+ assert.ok(list);assert.match(list.textContent,/위험 축 1개 이하[\s\S]*12\/11[\s\S]*5거래일/);
+ assert.match(document.querySelector(".fc-trade").textContent,/12\/21 미국 종가/);
+ assert.deepEqual([...document.querySelectorAll(".fc-risk-list .fc-axis-date")].map(x=>x.textContent),["12/7","12/11","12/22","해소 불필요"]);
+ assert.deepEqual([...document.querySelectorAll(".fc-risk-list .fc-risk-value small")].map(x=>x.textContent),["1거래일","5거래일","12거래일"]);
+ assert.equal(document.querySelector(".fc-bottleneck").closest("details").open,false);
+});

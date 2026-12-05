@@ -724,3 +724,13 @@ details.rung { display: block; }
 .fc-gate-list li>div:last-child { text-align:right; }
 .fc-gate-list small { color:var(--sub); font-size:11px; }
 .fc-date-main small { font-size:12px; }
+
+/* Date-first rows use two columns; the detailed probability table keeps three. */
+.fc-risk-list li, .fc-gate-list li { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items:center; gap:8px; }
+.fc-risk-value { display:grid; justify-items:end; text-align:right; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.fc-risk-value small { color:var(--sub); font-size:11px; line-height:1.4; }
+.fc-risk-list .fc-axis-date, .fc-gate-list li>div:last-child>b, .fc-trade .fc-risk-value>b { font-size:16px; font-weight:700; }
+.fc-risk-list .fc-axis-date:not(.has-date) { font-size:12px; font-weight:400; }
+.fc-gate-list { margin:0; padding:0; list-style:none; }
+.fc-gate-list li>div:last-child { justify-items:end; }
+.fc-trade .fc-risk-value { margin-left:auto; }
