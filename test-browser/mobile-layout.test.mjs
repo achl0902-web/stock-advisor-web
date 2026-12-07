@@ -570,6 +570,7 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
     await personal.locator(".range-custom[open]").waitFor();
     await personal.evaluate(()=>{
       localStorage.setItem("sa:b3:synthetic-secret","PRIVATE_CANARY_BLOB");
+      localStorage.setItem("board:last","PRIVATE_CANARY_SYMBOL");
       sessionStorage.setItem("sa:synthetic-private","PRIVATE_CANARY_SESSION");
     });
     const shared=await context.newPage();
