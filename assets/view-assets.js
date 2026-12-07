@@ -45,10 +45,25 @@ function presetWindow(t) {
 function sliderBox(t, w) {
   const at = d => rangePercent(t.indexOf(d), t.length);
   return `<div class="slider" data-active-end="${activeRangeEnd}" role="group" aria-label="시작일과 종료일 범위 슬라이더" style="--a:${at(w.from)}%;--b:${at(w.to)}%">
+      ${overviewPath(t)}
       <span class="slider-track" aria-hidden="true"><i></i></span>
       <input type="range" data-end="from" min="0" max="${t.length - 1}" value="${t.indexOf(w.from)}" aria-label="기간 시작일" aria-valuetext="${esc(spokenDate(w.from))}" ${t.length < 2 ? "disabled" : ""}>
       <input type="range" data-end="to" min="0" max="${t.length - 1}" value="${t.indexOf(w.to)}" aria-label="기간 종료일" aria-valuetext="${esc(spokenDate(w.to))}" ${t.length < 2 ? "disabled" : ""}>
     </div>`;
+}
+
+// 시간 띠(F안): 기간 손잡이 뒤에 선택 계좌의 전체 평가액 흐름을 옅게 깔아, 어느 구간을 고르는지 모양으로 보이게 한다.
+// 장식이 아니라 위치 정보이므로 낭독기에는 숨긴다(기간은 손잡이의 aria-valuetext가 말한다). 가상 시나리오와 무관한 실제 이력.
+function overviewPath(t) {
+  const v = state.model.worth?.v || {}, keys = selectedKeys().filter(k => Array.isArray(v[k]));
+  if (!keys.length || t.length < 2) return "";
+  const sum = t.map((_, i) => { let x = 0, ok = false; for (const k of keys) if (Number.isFinite(v[k][i])) { x += v[k][i]; ok = true; } return ok ? x : null; });
+  const vals = sum.filter(x => x != null);
+  if (vals.length < 2) return "";
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  let d = "", pen = false;
+  sum.forEach((x, i) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + (i / (t.length - 1) * 1000).toFixed(1) + " " + (36 - (x - lo) / span * 32).toFixed(1); pen = true; });
+  return `<svg class="slider-overview" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 }
 
 function handlePicker() {
