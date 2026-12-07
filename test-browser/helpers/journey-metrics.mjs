@@ -40,10 +40,12 @@ export async function attachJourneyMetrics(context,row,origin) {
     addEventListener("pagehide",scroll);
     addEventListener("focusin",event=>{
       lastFocus=event.target;
-      const r=lastFocus.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+      const r=lastFocus.getBoundingClientRect(); let x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+      const slider=lastFocus.matches?.(".slider input[type=range]")&&lastFocus.closest(".slider");
+      if(slider){const t=slider.querySelector(".slider-track").getBoundingClientRect();x=t.left+t.width*(+lastFocus.value-+lastFocus.min)/Math.max(1,+lastFocus.max-+lastFocus.min);y=t.top+t.height/2;}
       if(r.width>0&&r.height>0&&x>=0&&x<innerWidth&&y>=0&&y<innerHeight){
         const h=document.elementFromPoint(x,y);
-        if(h&&h!==lastFocus&&!lastFocus.contains(h)&&!h.contains(lastFocus)){counts.occludedFocuses++;emit()}
+        if(h&&h!==lastFocus&&!lastFocus.contains(h)&&!h.contains(lastFocus)&&!(slider&&slider.contains(h))){counts.occludedFocuses++;emit()}
       }
     },true);
     new MutationObserver(()=>{
@@ -63,5 +65,13 @@ export async function initialTarget(locator){
   return locator.evaluate(e=>{
     const r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,h=document.elementFromPoint(x,y);
     return {status:"MEASURED",inViewport:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,hit:!!h&&(h===e||e.contains(h)),rect:[r.x,r.y,r.width,r.height]};
+  });
+}
+export async function rangeTarget(locator){
+  return locator.evaluate(e=>{
+    const box=e.closest(".slider"),track=box.querySelector(".slider-track").getBoundingClientRect(),r=e.getBoundingClientRect();
+    const x=track.left+(track.right-track.left)*(+e.value-+e.min)/Math.max(1,+e.max-+e.min),y=track.top+track.height/2;
+    const h=document.elementFromPoint(x,y);
+    return {x,y,inViewport:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,hit:!!h&&box.contains(h),focus:document.activeElement===e,rect:[r.x,r.y,r.width,r.height],hitClass:h?.className||""};
   });
 }

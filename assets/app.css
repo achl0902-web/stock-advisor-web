@@ -517,11 +517,12 @@ html.family #settings-link { display: none; }
 /* 스크롤 시 복제본을 만들지 않고 기존 손잡이 DOM을 고정 바 안으로 이동한다. */
 .range-portable-slot { min-width: 0; }
 .range-portable { display: grid; gap: 6px; min-width: 0; }
-.range-float { position: fixed; z-index: 19; top: calc(56px + env(safe-area-inset-top, 0px)); display: block; min-width: 0; max-width: 100vw; padding: 5px 10px 8px; border: 1px solid var(--line-strong); border-radius: 0 0 15px 15px; background: color-mix(in srgb, var(--panel) 95%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 12px 26px -10px rgba(0, 0, 0, .7); }
+.range-float { position: fixed; z-index: 19; top: calc(56px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100vw; max-height: max(100px, calc(100dvh - 140px - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior-y: contain; padding: 5px 10px 8px; border: 1px solid var(--line-strong); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--panel) 97%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .range-float[hidden] { display: none; }
 .range-float .range-portable { gap: 2px; }
 .range-float .range-handles { gap: 6px; }
 .range-float .range-handles button { padding: 4px 8px; font-size: 12px; }
+@media (max-height: 450px) { .range-float { gap: 2px; padding-block: 3px; } .range-float .range-portable { gap: 0; } }
 /* 다시 그릴 때 스크롤 보정은 화면 코드가 직접 한다(브라우저 보정과 겹치지 않게) */
 html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-inset-top, 0px)); scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 24px); }
 .range .seg { background: var(--raised); }
@@ -744,7 +745,6 @@ details.rung { display: block; }
 .fc-trade .fc-risk-value { margin-left:auto; }
 
 /* F Phase 3: one account control, moved only on explicit disclosure. */
-.range-float { max-height: max(100px, calc(100dvh - 140px - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior-y: contain; }
 .float-account-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .float-account-button[hidden], .float-account-slot[hidden] { display: none; }
 .float-account-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
@@ -796,12 +796,10 @@ details.rung { display: block; }
 .asset-compare-table th:nth-child(2) { width: 42%; }
 .asset-compare-table thead { color: var(--sub); font-size: 13px; }
 .asset-workspace .gift-settings { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
-.range-float { background: color-mix(in srgb,var(--panel) 97%,transparent); }
-.range-float:not([hidden]) { display:flex; flex-direction:column; gap:6px; }
 .range-float .float-account-button { order:-1; flex:none; background:var(--panel); }
 .range-float .range-portable[hidden] { display:none; }
-.range-float .float-account-slot:not([hidden]) { overflow-y:auto; min-height:0; }
-.range-float .range-portable { min-height:0; }
+.range-float .float-account-slot:not([hidden]) { min-height: 0; }
+.range-float .range-portable { flex: none; min-height: 0; }
 .range-float .float-account-button[aria-expanded="true"] { color: var(--accent); }
 @media (prefers-reduced-transparency: reduce) {
   .range-float { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -906,7 +904,6 @@ details.rung { display: block; }
 .asset-workspace .asset-header { padding-bottom: 4px; }
 .asset-controls .range-top .seg { border: 1px solid var(--line-strong); background: transparent; }
 .asset-workspace .asset-holdings, .asset-workspace .asset-detail { margin-top: 12px; padding-top: 12px; }
-.range-float { border-radius: 0 0 8px 8px; }
 @media (max-width: 430px) {
   .today-list li > a, .today-list .today-order { gap: 8px; }
   .today-result { max-width: min(138px, 42vw); }
