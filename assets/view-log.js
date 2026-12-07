@@ -39,6 +39,7 @@ function renderRunResults() {
 
 // 기록 첫 문장(F안 P6): 채점 결과를 건수로 말한다. 비율만 크게 쓰지 않고, 적중은 성과가 아니므로 상승·하락색을 쓰지 않는다.
 function logSentence() {
+  if (!Array.isArray(state.model?.scorecard)) return "";
   const ss = scoreSummary("now");
   if (!ss.hitD) return `<p class="log-sentence">아직 채점된 판단이 없어요</p>`;
   const small = ss.hitD < 10;
