@@ -75,21 +75,21 @@ function rangeBox({ units = false } = {}) {
           ${sliderBox(t, w)}
           ${handlePicker()}
         </div></div>
-        <details class="range-fine">
+        <div class="range-detail-options"><details class="range-fine">
           <summary>정밀 조정 · 날짜 직접 선택</summary>
           <div class="range-fine-controls">
+            <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
+              ${datePicker("from", "시작일", w.from, t[0], t.at(-1))}
+              ${datePicker("to", "종료일", w.to, t[0], t.at(-1))}
+            </div>
             <div class="range-step-mode" role="group" aria-label="날짜 미세 조정 단위"><span>날짜 미세 조정</span>
               ${[1, 7].map(days => `<button type="button" data-step-days="${days}" aria-pressed="${rangeStepDays === days}">${days}일씩</button>`).join("")}
             </div>
             <div class="range-steps" role="group" aria-label="시작일과 종료일 미세 조정">
               ${[["from", "시작일"], ["to", "종료일"]].map(([end, label]) => `<div class="range-step-pair" role="group" aria-label="${label} 조정"><span>${label}</span><button type="button" data-step-end="${end}" data-step="-1" aria-label="${label} ${rangeStepDays}일 전">−${rangeStepDays}일</button><button type="button" data-step-end="${end}" data-step="1" aria-label="${label} ${rangeStepDays}일 후">+${rangeStepDays}일</button></div>`).join("")}
             </div>
-            <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
-              ${datePicker("from", "시작일", w.from, t[0], t.at(-1))}
-              ${datePicker("to", "종료일", w.to, t[0], t.at(-1))}
-            </div>
           </div>
-        </details>
+        </details>${giftSettings()}</div>
       </div>
     </details>
     <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
@@ -402,7 +402,7 @@ function trend(key, now, label, controls) {
       <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
       <div data-compare-body></div>
     </details>
-    <div class="asset-controls">${controls}${giftSettings()}</div>
+    <div class="asset-controls">${controls}</div>
     <div data-trend-chart></div>
   </div>`;
 }
