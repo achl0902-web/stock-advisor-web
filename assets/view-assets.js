@@ -59,6 +59,7 @@ function handlePicker() {
 
 function rangeBox({ units = false } = {}) {
   unitOn = units && !!inUsd(state.model.worth);
+  if (!unitOn) unit = "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
   const w = presetWindow(t);
@@ -90,13 +91,13 @@ function rangeBox({ units = false } = {}) {
         </details>
       </div>
     </details>
-    <div class="range-float" role="group" aria-label="스크롤 중 기간 슬라이더" hidden></div>
+    <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
   </section>`;
 }
 
 function giftSettings() {
   if (window.saFamily || !giftEvents(state.model.worth, compareKeys()).length) return "";
-  return `<details class="gift-settings">
+  return `<details class="gift-settings" ${giftMode === "without" ? "open" : ""}>
     <summary>상세 설정</summary>
     <div class="gift-settings-body">
       <span>증여 시나리오</span>
@@ -159,7 +160,43 @@ function bindRange() {
   const slot = bar.querySelector(".range-portable-slot");
   const portable = slot.querySelector(".range-portable");
   const floating = bar.querySelector(".range-float");
-  let pinned = false;
+  const filter = view.querySelector(".account-filter");
+  const filterButton = floating.querySelector("[data-float-accounts]");
+  const filterTarget = floating.querySelector(".float-account-slot");
+  const filterSlot = document.createElement("div");
+  filterSlot.hidden = true;
+  if (filter) filter.before(filterSlot);
+  else filterButton.hidden = true;
+  let pinned = false, filterOpen = false;
+  function movePreservingFocus(node, target, prepend = false) {
+    const active = node.contains(document.activeElement) ? document.activeElement : null;
+    if (prepend) target.prepend(node); else target.append(node);
+    if (active?.isConnected) active.focus({ preventScroll: true });
+  }
+  function toggleAccounts(open) {
+    if (!filter) return;
+    const active = filter.contains(document.activeElement);
+    if (open) {
+      filterSlot.style.height = filter.getBoundingClientRect().height + "px";
+      filterSlot.hidden = false;
+      filterTarget.hidden = false;
+      movePreservingFocus(filter, filterTarget);
+    } else {
+      filterSlot.after(filter);
+      filterSlot.hidden = true;
+      filterSlot.style.height = "";
+      filterTarget.hidden = true;
+      if (active && pinned) filterButton.focus({preventScroll:true});
+    }
+    filterOpen = open;
+    filterButton.setAttribute("aria-expanded",String(open));
+  }
+  filterButton.addEventListener("click",()=>toggleAccounts(!filterOpen));
+  floating.addEventListener("keydown",e=>{
+    if (e.key === "Escape" && filterOpen) {
+      e.preventDefault(); toggleAccounts(false); filterButton.focus({preventScroll:true});
+    }
+  });
   const updatePosition = () => {
     if (!bar.isConnected) {
       removeEventListener("scroll", rangeScrollHandler);
@@ -172,12 +209,15 @@ function bindRange() {
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
-        floating.append(portable);
         floating.hidden = false;
+        movePreservingFocus(portable, floating, true);
       } else {
-        slot.append(portable);
+        const focusedFloatControl = document.activeElement === filterButton || filter?.contains(document.activeElement) && filterOpen;
+        if (filterOpen) toggleAccounts(false);
+        movePreservingFocus(portable, slot);
         slot.style.height = "";
         floating.hidden = true;
+        if (focusedFloatControl) filter?.querySelector("button")?.focus({preventScroll:true});
       }
       pinned = shouldPin;
     }
@@ -231,7 +271,7 @@ function bindRange() {
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
   let raf = 0;
-  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawTrends); };
+  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.isConnected && state.model) drawTrends(); }); };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
     rangeStepDays = Number(button.dataset.stepDays);
@@ -523,7 +563,40 @@ const colorOf = k => SERIES[accountKeys(state.model.accounts).indexOf(k) % SERIE
 const compared = new Set();
 let comparedReady = false;
 let comparedFamily = null;
-const COMPARE_ORDER = ["main", "bio", "pension", "crypto"];
+// One in-memory selection. Only a deliberate market navigation writes a one-shot
+// same-tab handoff; new entries and browser reloads start with actual/default values.
+const HANDOFF = "sa:asset-handoff:v1";
+function storeMarketHandoff() {
+  if (window.saFamily || !comparedReady) return;
+  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode})); } catch {}
+}
+document.addEventListener("click", e => {
+  if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]')) storeMarketHandoff();
+});
+function restoreMarketHandoff(options) {
+  if (comparedReady || window.saFamily) return;
+  try {
+    const raw = sessionStorage.getItem(HANDOFF);
+    sessionStorage.removeItem(HANDOFF);
+    if (!raw || performance.getEntriesByType("navigation")[0]?.type === "reload") return;
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved.keys) || !saved.keys.some(k=>options.includes(k))) return;
+    compared.clear();
+    for (const k of saved.keys) if (options.includes(k)) compared.add(k);
+    comparedReady = true;
+    comparedFamily = false;
+    const p = saved.win?.preset;
+    if (PERIODS.some(([k])=>k===p)) Object.assign(win,{preset:p,from:null,to:null});
+    else if (p === null && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.to || ""))
+      Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
+    unit = saved.unit === "USD" ? "USD" : "KRW";
+    giftMode = saved.giftMode === "without" ? "without" : "actual";
+  } catch {}
+}
+export function resetAssetScenario() {
+  giftMode = "actual";
+  try { sessionStorage.removeItem(HANDOFF); } catch {}
+}
 function compareKeys() {
   const keys = accountKeys(state.model.accounts);
   if (window.saFamily) return keys.filter(k => k === "main" || k === "crypto");
@@ -561,8 +634,9 @@ function worthNote(keys) {
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
 function renderGroup() {
   const fam = !!window.saFamily;
-  giftMode = "actual";
   const options = compareKeys();
+  restoreMarketHandoff(options);
+  if (fam || !giftEvents(state.model.worth, options).length) giftMode = "actual";
   let keys = selectedKeys();
   if (!keys.length) { view.innerHTML = `<p class="none">계좌가 설정 파일(config/accounts.json)에 없습니다.</p>`; return; }
   const color = Object.fromEntries(options.map(k => [k, colorOf(k)]));
