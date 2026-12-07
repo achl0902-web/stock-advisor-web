@@ -75,7 +75,7 @@ const cases=[
     await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
   }},
   {id:"J06",title:"QLD 복귀 전망 기준일",run:async({p,o})=>{
-    await p.goto(o+"/log.html#/today");
+    await p.goto(o+"/index.html#market"); // F안 P5: 참고용 QLD 전략은 시장 화면 첫머리
     await p.locator(".st-fc").waitFor();
     assert.match(await p.locator(".strategy").innerText(),/2026-12-02 미국 종가 기준/);
     assert.match(await p.locator(".fc-date-main").innerText(),/12\/10/);

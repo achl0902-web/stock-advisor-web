@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/strategy.css">
 <style>
 /* Layout: terminal grid. Tape across the top; chart owns the left, watchlist + my price ladder on the right; heatmap spans below. Phones stack chart → tabs. */
 /* 색·글꼴·아래 탭은 assets/tokens.css(판단 일지와 공용). 여기서는 차트 라이브러리 변수만 그 토큰에 잇는다. */
@@ -297,9 +298,11 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 </style>
 </head>
 <body>
+<section id="market-brief" aria-label="시장 상태와 참고용 QLD 전략"></section>
 <div id="root"></div>
 <nav id="tabbar" class="tabbar" aria-label="화면" data-current="sise"></nav>
 <script src="assets/nav.js"></script>
 <script src="assets/sise.js"></script>
+<script type="module" src="assets/market-brief.js"></script>
 </body>
 </html>

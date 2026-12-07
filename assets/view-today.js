@@ -3,7 +3,6 @@ import { state, accountGroup, accountView, accountShort, levelItems, nearest, up
 import { mergedView } from "./portfolio-merge.js";
 import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon } from "./ui.js";
-import { strategyPanel } from "./view-home.js";
 
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
@@ -75,7 +74,7 @@ export function renderToday() {
     <div class="today-heading"><h1>오늘</h1></div>
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
     <div class="today-overview">${actionSummary()}</div>
-    <div class="today-primary">${strategyPanel()}</div>
+    <a class="today-market-link" href="./index.html#market">참고용 QLD 전략과 시장 상태는 시장 화면에서 봐요</a>
     <div class="today-secondary">${judgmentSummary()}
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
