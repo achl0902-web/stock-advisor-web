@@ -827,7 +827,15 @@ details.rung { display: block; }
 .asset-controls .range-custom-controls { gap:4px; }
 .asset-controls .range-portable { gap:2px; }
 .asset-controls .range-summary { gap:4px 6px; }
-.asset-controls .range-custom[open] .range-summary .range-dates { visibility:hidden; position:absolute; }
 .asset-controls .range-custom[open] .range-summary { min-height:44px; }
 .asset-workspace [data-trend-chart]:not(:empty) { padding-top:10px; margin-top:8px; }
 .asset-controls .gift-settings { margin:0; }
+
+.range-detail-options { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:0 8px; min-width:0; }
+.range-detail-options > :only-child { grid-column:1/-1; }
+.range-detail-options:has(> details[open]) { grid-template-columns:minmax(0,1fr); }
+.range-detail-options .gift-settings { border-bottom:0; }
+.range-detail-options .gift-settings > summary { overflow-wrap:anywhere; }
+@media(max-width:360px) {
+  .range-detail-options { grid-template-columns:minmax(0,1fr); }
+}
