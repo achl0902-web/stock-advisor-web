@@ -193,10 +193,15 @@ function bindRange() {
     filterOpen = open;
     filterButton.setAttribute("aria-expanded",String(open));
   }
-  filterButton.addEventListener("click",()=>toggleAccounts(!filterOpen));
+  filterButton.addEventListener("click",()=>{
+    toggleAccounts(!filterOpen);
+    updatePosition();
+  });
   floating.addEventListener("keydown",e=>{
     if (e.key === "Escape" && filterOpen) {
-      e.preventDefault(); toggleAccounts(false); filterButton.focus({preventScroll:true});
+      e.preventDefault(); toggleAccounts(false); updatePosition();
+      if (!floating.hidden) filterButton.focus({preventScroll:true});
+      else filter?.querySelector("button")?.focus({preventScroll:true});
     }
   });
   const updatePosition = () => {
@@ -209,7 +214,9 @@ function bindRange() {
     }
     const r = bar.getBoundingClientRect();
     const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
-    const shouldPin = detail.open && r.width > 0 && window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom);
+    // While the disclosed account control is being used, changing holdings can
+    // shrink the page and move the scroll boundary. Do not move a live control.
+    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
