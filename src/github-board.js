@@ -1,6 +1,14 @@
 import { applyQuoteExpiry } from "../assets/freshness.js";
+// 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
+const SHARE = { owner: "achl0902-web", repo: "stock-advisor-share" };
+const isShare = c => !!c?.share && c.owner === SHARE.owner && c.repo === SHARE.repo;
 export function readGithubConfig() {
-  if (globalThis.window?.saFamily) return null;
+  if (globalThis.window?.saFamily) {
+    try {
+      const v = JSON.parse(localStorage.getItem("sa:share") || "null");
+      return v?.token ? { ...SHARE, token: v.token, share: true } : null;
+    } catch { return null; }
+  }
   try {
     let t = JSON.parse(localStorage.getItem("sa:settings") || "null");
     return t?.token && t?.owner && t?.repo ? t : null;
@@ -26,7 +34,9 @@ export class GithubBoard {
     this.sleep = sleep;
   }
   async req(t, e = "application/vnd.github+json", n = {}) {
-    if (globalThis.window?.saFamily) throw new GithubBoardError(403, "공유용 원본 접근 차단");
+    // 가족 보기: 공유 저장소 읽기만 허용. 수집 실행(POST 등)과 원본 저장소 요청은 막는다.
+    if (globalThis.window?.saFamily && (!isShare(this.cfg) || (n.method && n.method !== "GET")))
+      throw new GithubBoardError(403, "공유용 원본 접근 차단");
     let i;
     try {
       i = await fetch("https://api.github.com" + t, {
