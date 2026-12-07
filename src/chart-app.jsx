@@ -24,6 +24,8 @@ var UP_COLOR = "var(--up)",
     }),
   formatQuotePrice = (t, e) =>
     formatNumber(e, t.country === "KR" && t.kind !== "macro" ? 0 : pricePrecision(t)),
+  // 미국 연장장 구분: 2026-12-07부터 밤 세션(증권사 '주간거래')도 온다
+  sessionLabel = (s) => (s === "pre" ? "장전" : s === "overnight" ? "주간거래" : "장후"),
   $n = (t) => `${t > 0 ? "+" : ""}${t.toFixed(2)}%`,
   changeClass = (t) => (t > 0 ? "is-up" : t < 0 ? "is-down" : "is-flat"),
   quoteUnit = (t) =>
@@ -415,7 +417,7 @@ function Watchlist({ reg: t, active: e, pick: n }) {
                           jsx("small", {
                             className: "extended-note",
                             title: `${r.extended.close_date} 종가 대비 · ${r.extended.asof}`,
-                            children: `${r.extended.session === "pre" ? "장전" : "장후"} ${formatQuotePrice(r, r.extended.last)} (${$n(r.extended.vs_close_pct)})`,
+                            children: `${sessionLabel(r.extended.session)} ${formatQuotePrice(r, r.extended.last)} (${$n(r.extended.vs_close_pct)})`,
                           }),
                       ],
                     }),
@@ -507,7 +509,7 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
                 jsx("small", {
                   className: "extended-note",
                   title: `${t.extended.close_date} 종가 대비 · ${t.extended.asof}`,
-                  children: `${t.extended.session === "pre" ? "장전" : "장후"} ${quoteUnit(t) === "$" ? "$" : ""}${formatQuotePrice(t, t.extended.last)} (${$n(t.extended.vs_close_pct)})`,
+                  children: `${sessionLabel(t.extended.session)} ${quoteUnit(t) === "$" ? "$" : ""}${formatQuotePrice(t, t.extended.last)} (${$n(t.extended.vs_close_pct)})`,
                 }),
             ],
           }),
@@ -775,7 +777,7 @@ function SelectedQuote({item, snapshot}) {
       jsxs("div",{className:"selected-price",children:[
         jsx("b",{children:valid?(unit==="$"?"$":"")+formatQuotePrice(item,item.last)+(unit==="원"?"원":item.macro?.unit||""):"가격 미확인"}),
         jsx("span",{className:changeClass(item.chg),children:item.changeUnavailable||!Number.isFinite(item.chg)?"전일비 없음":$n(item.chg)}),
-        item.extended && jsx("small",{className:"sub",children:[item.extended.session==="pre"?"장전 ":"장후 ",formatQuotePrice(item,item.extended.last)," · ",formatUpdateTime(item.extended.asof)]}),
+        item.extended && jsx("small",{className:"sub",children:[sessionLabel(item.extended.session)+" ",formatQuotePrice(item,item.extended.last)," · ",formatUpdateTime(item.extended.asof)]}),
       ]}),
     ],
   });
