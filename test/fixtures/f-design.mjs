@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -33,6 +33,30 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     worth.pos.main = [[0,{"SYN-A":1000000000},0,0,{"SYN-A":80}]];
     worth.px["SYN-A"]=[0,[200,120]];
   }
+  if (missingCash) {
+    delete accounts.main.cash_krw; delete accounts.main.cash_usd;
+  }
+  if (dense) {
+    worth.px["SYN-A"]=[0,[20,40]];
+    for(let i=0;i<8;i++){
+      const symbol="SYN-EXTRA-"+i;
+      accounts.main.holdings.push(holdings(symbol)[0]);
+      worth.pos.main[0][1][symbol]=1; worth.pos.main[0][4][symbol]=8;
+      worth.cur[symbol]="KRW"; worth.px[symbol]=[0,[10,10]];
+    }
+  }
+  if (long) {
+    const n=12;
+    worth.t=Array.from({length:n},(_,i)=>new Date(Date.parse(dates[1])-(n-1-i)*86400000).toISOString().slice(0,10));
+    for(const k of Object.keys(worth.v)){
+      const [start,end]=worth.v[k], flow=worth.f[k][1];
+      worth.v[k]=Array.from({length:n},(_,i)=>i===n-1?end:start);
+      worth.f[k]=Array.from({length:n},(_,i)=>i===n-1?flow:0);
+      for(const pos of worth.pos[k]||[]) if(pos[0]===1)pos[0]=n-1;
+    }
+    for(const px of Object.values(worth.px)){const [start,end]=px[1];px[1]=Array.from({length:n},(_,i)=>i===n-1?end:start);}
+    worth.fx=Array(n).fill(1300);
+  }
   const raw = {
     "config/accounts.json": accounts,
     "config/price_alerts.json": { items: [] },
@@ -55,6 +79,10 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     raw["config/open_orders.json"] = {orders:[{code:"SYN-A",name:"Synthetic A",account:"Synthetic A",market:"KR",side:"buy",limit:110,qty:1}]};
     snap.watch.push({code:"SYN-C",name:"Synthetic C",last:60,date:dates[1]});
   }
+  if (dense) {
+    snap.watch[0].last=40;
+    for(let i=0;i<8;i++)snap.watch.push({code:"SYN-EXTRA-"+i,name:"Synthetic long holding "+i,last:10,date:dates[1]});
+  }
   snap.heat_us=[]; snap.heat_kr=[];
   snap.macro=[{sym:"KRW=X",name:"USD/KRW",last:1300,prev:1300,chg_pct:0,date:dates[1],doc:"fx"}];
   snap.history_asof=snap.asof;
@@ -67,7 +95,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     board["bars--"+row.doc+".json"]=bars;
   }
   if (stale) {
-    const row=snap.watch[0]; row.date=dates[0];
+    const row=snap.watch[0]; row.date=dates[0]; row.market="US";
     snap.stale_quotes=[{sym:row.code,date:dates[0],expected:dates[1]}];
     snap.required_quotes={[row.code]:dates[1]};
     snap.quote_valid_until={[row.code]:"2099-01-01T00:00:00Z"};
