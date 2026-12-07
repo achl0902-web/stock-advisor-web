@@ -499,3 +499,41 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
     }
   } finally { if (browser) await browser.close(); await server.close(); }
 });
+
+// Phase 0 evidence: current production rendering modules with the existing synthetic preview.
+// This is not a live authentication/market/record test. Never capture real accounts.
+test("F baseline: capture synthetic Today and Assets at seven widths", { timeout: 120_000 }, async () => {
+  const server = await serveDemo();
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
+    const dir = resolve(root, "browser-artifacts", "f-baseline", engine);
+    await mkdir(dir, { recursive: true });
+    for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 }, deviceScaleFactor: 1,
+        isMobile: width <= 430, hasTouch: width <= 430, reducedMotion: "reduce",
+      });
+      try {
+        const origin = new URL(server.url).origin;
+        await context.route("**/*", route => new URL(route.request().url()).origin === origin
+          ? route.continue() : route.abort());
+        const page = await context.newPage();
+        for (const tab of ["today", "assets"]) {
+          const url = new URL(server.url);
+          url.hash = "/" + tab;
+          await page.goto(url.href, { waitUntil: "load" });
+          await page.waitForFunction(() => document.querySelector("#view")?.children.length > 0);
+          if (tab === "assets") await page.locator(".range-custom[open]").waitFor();
+          await page.screenshot({ path: resolve(dir, tab + "-" + width + ".png"), fullPage: true });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
