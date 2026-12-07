@@ -1,7 +1,6 @@
 // 기록: 판단 목록, 추천 성적표, 판단 상세.
 import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, verdict, MORE_PAGE } from "./store.js";
 import { markdown } from "./md.js";
-import { assetScope } from "./view-assets.js";
 import { view, esc, money, nf, pct, pp, tone, dateLabel, krwShort, qtyText, seal, mark, confidence, ticket, runRow, head, subtabs, chips, bindChips, note, icon, LOG_TABS as TABS } from "./ui.js";
 
 const PREMORTEM = { skip: "생략", pass: "통과", revise: "계획 수정", block: "중단" };
@@ -13,7 +12,7 @@ let query = "";
 let scoped = false; // 자산에서 고른 계좌·기간으로 거르기(기본은 모든 판단)
 function matchedRuns() {
   const q = query.trim().toLocaleLowerCase("ko");
-  const sc = scoped ? assetScope() : null;
+  const sc = scoped ? state.assetScope?.() : null;
   return shownRuns().filter(r => {
     if (acct !== "all" && r.accountKey !== acct) return false;
     if (sc) {
@@ -57,7 +56,7 @@ function logSentence() {
 }
 
 function scopeToggle() {
-  const sc = assetScope();
+  const sc = state.assetScope?.();
   if (!sc) return "";
   return `<div class="log-scope" role="group" aria-label="판단 범위">
     <button type="button" data-scope="all" aria-pressed="${!scoped}">모든 판단</button>

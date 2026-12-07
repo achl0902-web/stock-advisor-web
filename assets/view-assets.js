@@ -669,6 +669,7 @@ export function assetScope() {
   const preset = PERIODS.find(([k]) => k === win.preset)?.[1];
   return { keys, from: w?.from || null, to: w?.to || null, label: `${keys.map(accountShort).join("·")} · ${preset || (w ? `${w.from}~${w.to}` : "전체 기간")}` };
 }
+state.assetScope = assetScope; // 기록 화면이 자산 모듈을 직접 불러오지 않고 쓰도록 공용 상태에 연결
 
 const colorOf = k => SERIES[accountKeys(state.model.accounts).indexOf(k) % SERIES.length]; // 같은 계좌는 어느 탭에서나 같은 색
 
