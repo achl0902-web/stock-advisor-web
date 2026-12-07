@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false, fullRoutes = false, negativeCash = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false, fullRoutes = false, negativeCash = false, rtFx = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -121,6 +121,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
   }
   snap.heat_us=[]; snap.heat_kr=[];
   snap.macro=[{sym:"KRW=X",name:"USD/KRW",last:1300,prev:1300,chg_pct:0,date:dates[1],doc:"fx",spark:[1300,1300]}];
+  if(rtFx){worth.fx=worth.t.map(()=>1000);snap.macro[0].last=2000;}
   snap.history_asof=snap.asof;
   for (const row of snap.watch) {
     row.yf=row.code; row.market="KR"; row.doc=row.code; row.prev=row.last-10;
