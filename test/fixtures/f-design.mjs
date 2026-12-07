@@ -84,7 +84,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     for(let i=0;i<8;i++)snap.watch.push({code:"SYN-EXTRA-"+i,name:"Synthetic long holding "+i,last:10,date:dates[1]});
   }
   snap.heat_us=[]; snap.heat_kr=[];
-  snap.macro=[{sym:"KRW=X",name:"USD/KRW",last:1300,prev:1300,chg_pct:0,date:dates[1],doc:"fx"}];
+  snap.macro=[{sym:"KRW=X",name:"USD/KRW",last:1300,prev:1300,chg_pct:0,date:dates[1],doc:"fx",spark:[1300,1300]}];
   snap.history_asof=snap.asof;
   for (const row of snap.watch) {
     row.yf=row.code; row.market="KR"; row.doc=row.code; row.prev=row.last-10;
