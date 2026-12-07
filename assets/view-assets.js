@@ -124,7 +124,7 @@ function priceStatusBar() {
     ? `<span>시세 수집 실패 ${failed.length}건</span>`
     : `<details><summary>시세 수집 실패 ${failed.length}건</summary><p>${esc(failed.join(", "))}</p></details>`) : "";
   const fx = state.model.fxStale ? `<span>환율 종가가 지연되어 달러 자산의 현재 원화 환산을 보류했습니다.</span>` : "";
-  return `<aside class="price-status ${status.level}" role="status"><span>시세판 ${at}${age} · 종목별 가격일은 보유 목록에서 확인</span>${stale}${errors}${fx}</aside>`;
+  return `<aside class="price-status ${status.level}" role="status"><span>시세판 ${at}${age} </span>${stale}${errors}${fx}</aside>`;
 }
 
 const TOP = 64; // 위 막대 높이(56) + 여유
@@ -380,6 +380,9 @@ function bindRange() {
 // 움직이지 않도록, 화면 맨 위에 걸친 칸 하나를 기준으로 잡아 두었다가 그만큼 스크롤을 되돌린다.
 // 아이폰 사파리는 이 보정을 브라우저가 해 주지 않는다.
 function keepPlace(redraw) {
+  // A focused control remains mounted; avoid compensating scroll for changes
+  // above it while the user is actively manipulating the range or scope.
+  if(document.activeElement?.closest(".asset-controls,.range-float")) { redraw(); return; }
   const marks = [...view.querySelectorAll("[data-trend], [data-trend] + *, .range")];
   const below = marks.map(el => [el, el.getBoundingClientRect().top]).filter(([, y]) => y >= TOP);
   const pick = below.length ? below.reduce((p, q) => q[1] < p[1] ? q : p) : null;
@@ -588,8 +591,7 @@ function assetHeader(v, keys) {
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
   const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
   const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
-  return `<h2 class="asset-scope">${esc(title)}</h2>
-    ${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}
+  return `<div class="asset-scope-line"><h2 class="asset-scope">${esc(title)}</h2>${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}</div>
     <p class="asset-basis">${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</p>
     <b class="fig total"><span data-total>${amt(v.total,v.fx)}</span></b>`;
 }
