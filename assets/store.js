@@ -279,19 +279,22 @@ export function accountKeys(accounts) {
 export function valueAccount(a, quotes, fx, snapshot, { requireVerified = false } = {}) {
   const rows = a.holdings.map(h => {
     const q = quotes[h.symbol] || null;
-    const usable = q && !q.invalid && (!requireVerified || q.verified);
-    const k = h.currency === "USD" ? fx : 1;
+    const usable = q && Number.isFinite(q.price) && q.price > 0 && !q.invalid && (!requireVerified || q.verified);
+    const k = h.currency === "USD" ? (Number.isFinite(fx) && fx > 0 ? fx : null) : 1;
     return {
       h, q,
-      value: !h.qty ? 0 : usable && q.price != null && k ? h.qty * q.price * k : null,
-      pl: usable && q.price && h.avg_price ? (q.price / h.avg_price - 1) * 100 : null,
+      value: h.qty === 0 ? 0 : usable && k && Number.isFinite(h.qty * q.price * k) && Number.isFinite(h.qty) ? h.qty * q.price * k : null,
+      pl: usable && Number.isFinite(h.avg_price) && h.avg_price > 0 ? (q.price / h.avg_price - 1) * 100 : null,
     };
   });
-  const cashMissingFx = !!a.cash_usd && !fx;
-  const live = rows.every(r => r.value != null) && !cashMissingFx;
-  // 환율이 없는 달러 현금은 원화 0원처럼 합산하지 않는다.
-  const cash = cashMissingFx ? null : (a.cash_krw || 0) + (a.cash_usd || 0) * (fx || 0);
-  const total = live ? rows.reduce((s, r) => s + r.value, 0) + cash : snapshot?.total_krw ?? null;
+  const validFx = Number.isFinite(fx) && fx > 0;
+  const cashMissingFx = !!a.cash_usd && !validFx;
+  // Optional omitted currency balances retain the existing zero convention.
+  const cashValue = (a.cash_krw ?? 0) + (a.cash_usd ?? 0) * (validFx ? fx : 0);
+  const cash = cashMissingFx || !Number.isFinite(a.cash_krw ?? 0) || !Number.isFinite(a.cash_usd ?? 0) || !Number.isFinite(cashValue) ? null : cashValue;
+  const calculated = rows.every(r => Number.isFinite(r.value)) && cash != null ? rows.reduce((s, r) => s + r.value, 0) + cash : null;
+  const live = Number.isFinite(calculated);
+  const total = live ? calculated : Number.isFinite(snapshot?.total_krw) ? snapshot.total_krw : null;
   for (const r of rows) {
     r.weight = live && total ? r.value / total * 100 : snapshot?.holdings?.find(x => x.symbol === r.h.symbol)?.weight_pct ?? null;
   }
@@ -316,27 +319,35 @@ export function viewOn(key, i) {
   const cfg = m.accounts[key] || { label: w.labels?.[key] || key, holdings: [] };
   let p = null;
   for (const r of rows) { if (r[0] <= i) p = r; else break; }
-  let fx = null;
-  for (let j = i; j >= 0 && fx == null; j--) fx = w.fx?.[j] || null;
+  let fx = null, fxDate = null;
+  for (let j = i; j >= 0 && fx == null; j--) {
+    const x = w.fx?.[j];
+    if (Number.isFinite(x) && x > 0) { fx = x; fxDate = w.t[j]; }
+  }
   const price = s => {
     const e = w.px?.[s];
-    if (!e) return null;
-    for (let j = i - e[0]; j >= 0 && j < e[1].length; j--) if (e[1][j] != null) return e[1][j]; // 그날 종가가 없으면 앞 날
+    if (!e || !Array.isArray(e[1])) return null;
+    for (let j = Math.min(i - e[0], e[1].length - 1); j >= 0; j--) {
+      const x = e[1][j];
+      if (Number.isFinite(x) && x > 0) return { price: x, barDate: w.t[e[0] + j] || null };
+    }
     return null;
   };
   const order = s => { const k = (cfg.holdings || []).findIndex(h => String(h.symbol) === s); return k < 0 ? 1e9 : k; };
   const out = Object.entries(p?.[1] || {}).sort((x, y) => order(x[0]) - order(y[0])).map(([s, qty]) => {
     const conf = (cfg.holdings || []).find(h => String(h.symbol) === s) || {};
     const currency = w.cur?.[s] || conf.currency || (/^\d/.test(s) ? "KRW" : "USD");
-    const px = price(s), k = currency === "USD" ? fx : 1;
+    const q = price(s), px = q?.price, k = currency === "USD" ? fx : 1;
     const avg = p[4]?.[s] ?? null; // 그날 평단(거래내역 이동평균, 설정 이력의 평단, 받기만 한 코인은 받은 날 종가)
-    return { h: { ...conf, symbol: s, qty, currency, avg_price: avg }, q: px != null ? { price: px } : null, value: px != null && k ? qty * px * k : null, pl: px != null && avg ? (px / avg - 1) * 100 : null };
+    return { h: { ...conf, symbol: s, qty, currency, avg_price: avg }, q, value: px != null && k && Number.isFinite(qty * px * k) ? qty * px * k : null, pl: px != null && Number.isFinite(avg) && avg > 0 ? (px / avg - 1) * 100 : null };
   });
   const cashMissingFx = !!p?.[3] && !fx;
-  const cash = !p ? 0 : cashMissingFx ? null : p[2] + (p[3] ? p[3] * fx : 0);
-  const total = !p ? null : cash != null && out.every(r => r.value != null) ? cash + out.reduce((t, r) => t + r.value, 0) : (w.v?.[key]?.[i] ?? null);
+  const cashValue = p ? p[2] + (p[3] ? p[3] * fx : 0) : 0;
+  const cash = cashMissingFx || !Number.isFinite(cashValue) ? null : cashValue;
+  const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
+  const total = !p ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
   out.forEach(r => { r.weight = total && r.value != null ? r.value / total * 100 : null; });
-  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx };
+  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx, fxDate };
 }
 
 /* ---------- 평가액 추이 (board-data networth--history.json, 시세판을 열 때마다 다시 계산) ----------
@@ -371,9 +382,11 @@ export function livePositionsMatch(worth, accounts, keys) {
 export function inUsd(worth) {
   if (!worth?.fx?.some(x => x)) return null;
   if (usdMemo.has(worth)) return usdMemo.get(worth);
-  let last = worth.fx.find(x => x);
-  const fx = worth.fx.map(x => (last = x || last));
-  const conv = o => Object.fromEntries(Object.entries(o || {}).map(([k, a]) => [k, a.map((x, i) => x == null ? null : x / fx[i])]));
+  let last = null;
+  const fx = worth.t.map((_, i) => { const x = worth.fx[i]; if (Number.isFinite(x) && x > 0) last = x; return last; });
+  const conv = o => Object.fromEntries(Object.entries(o || {}).map(([k, a]) => [k, a.map((x, i) => Number.isFinite(x) && fx[i] ? x / fx[i] : null)]));
+  // Missing leading FX cannot turn an existing account into a fictitious new one.
+  if (Object.values(worth.v || {}).some(a => a.some((x, i) => Number.isFinite(x) && !fx[i]))) return null;
   const out = { ...worth, v: conv(worth.v), f: conv(worth.f), realized: worth.realized_usd, income: worth.income_usd };
   usdMemo.set(worth, out);
   return out;
@@ -382,9 +395,14 @@ export function inUsd(worth) {
 export function worthSeries(worth, key, win = {}, now = null, today = todayKST(), { verifiedLive = false } = {}) {
   const empty = { points: [], marks: [], sum: null };
   if (!worth?.t?.length) return empty;
-  const keys = Array.isArray(key) ? key.filter(k => worth.v[k]) : key === "all" ? Object.keys(worth.v) : [key];
-  const first = Object.fromEntries(keys.map(k => [k, (worth.v[k] || []).findIndex(v => v != null)]));
+  const keys = Array.isArray(key) ? [...new Set(key)] : key === "all" ? Object.keys(worth.v || {}) : [key];
+  // Never present a subset as the return of the selected scope. Leading nulls
+  // within an existing series still represent the existing new-account policy.
+  const missing = keys.filter(k => !Array.isArray(worth.v?.[k]) || !worth.v[k].some(Number.isFinite));
+  if (!keys.length || missing.length) return { ...empty, missing };
+  const first = Object.fromEntries(keys.map(k => [k, worth.v[k].findIndex(Number.isFinite)]));
   const end = win.to || worth.t.at(-1);
+  if (win.from && (win.from > end || win.from > worth.t.at(-1))) return empty;
   // 기간을 움직일 때 수년 치 모든 날짜의 객체를 매번 생성하지 않는다.
   // 시작일 직전 종가 한 건은 기초 평가액 계산을 위해 유지한다.
   const startAt = win.from ? Math.max(0, worth.t.findIndex(t => t >= win.from) - 1) : 0;
@@ -394,9 +412,11 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
     const by = {}, fl = {};
     for (const k of keys) {
       if (first[k] < 0 || i < first[k]) continue; // 아직 설정에 없던 계좌
-      by[k] = worth.v[k][i];
+      by[k] = Number.isFinite(worth.v[k][i]) ? worth.v[k][i] : null;
       // 처음 생긴 날은 그날 평가액 전부가 들어온 돈(그날 거래내역 입출금은 그 안에 있다)
-      fl[k] = i === first[k] ? (worth.v[k][i] ?? 0) : (worth.f?.[k]?.[i] || 0);
+      const flow = worth.f?.[k]?.[i];
+      if (flow != null && !Number.isFinite(flow)) return { ...empty, invalid: true };
+      fl[k] = i === first[k] ? worth.v[k][i] : (flow ?? 0);
     }
     rows.push({ t, by, fl });
   }
@@ -413,7 +433,7 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
     else rows.push({ t: "지금", by, fl: {} });
   }
   // 생긴 계좌 중 하나라도 그날 값이 비면 그날 합계도 비운다
-  const total = by => { const v = Object.values(by); return v.length && v.every(x => x != null) ? v.reduce((a, b) => a + b, 0) : null; };
+  const total = by => { const v = Object.values(by); const sum = v.reduce((a, b) => a + b, 0); return v.length && v.every(Number.isFinite) && Number.isFinite(sum) ? sum : null; };
   const i0 = rows.findIndex(r => total(r.by) != null);
   if (i0 < 0) return empty;
   const base = total(rows[i0].by);
@@ -425,7 +445,9 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   const i1 = points.length - 1 - [...points].reverse().findIndex(p => p.v != null);
   const flows = points[i1].p - base, endV = points[i1].v;
   const pnl = endV - base - flows, principal = base + flows;
-  const sum = { from: points[i0].t, to: points[i1].t, base, end: endV, flows, principal, pnl, rate: principal > 0 ? pnl / principal * 100 : null };
+  if (![base, endV, flows, principal, pnl].every(Number.isFinite)) return { ...empty, invalid: true };
+  const rate = principal > 0 ? pnl / principal * 100 : null;
+  const sum = { from: points[i0].t, to: points[i1].t, base, end: endV, flows, principal, pnl, rate: Number.isFinite(rate) ? rate : null };
   // 실현손익·배당·이자: 기초 다음 날부터 기말까지(거래내역이 있는 계좌만). 나머지는 아직 팔지 않은 평가손익의 변화
   const upto = sum.to === "지금" ? today : sum.to;
   const inWin = d => d > sum.from && d <= upto;
