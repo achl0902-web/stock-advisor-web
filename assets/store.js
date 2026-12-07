@@ -406,6 +406,14 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   // 기간을 움직일 때 수년 치 모든 날짜의 객체를 매번 생성하지 않는다.
   // 시작일 직전 종가 한 건은 기초 평가액 계산을 위해 유지한다.
   const startAt = win.from ? Math.max(0, worth.t.findIndex(t => t >= win.from) - 1) : 0;
+  // Where positions prove the account already existed, leading missing
+  // valuations are data loss, not evidence of an account opening.
+  const incomplete = keys.filter(k => {
+    const positionStart = worth.pos?.[k]?.[0]?.[0];
+    return Number.isInteger(positionStart) && positionStart < first[k] &&
+      first[k] > startAt && worth.t[Math.max(positionStart,startAt)] <= end;
+  });
+  if (incomplete.length) return { ...empty, missing: incomplete };
   let rows = [];
   for (let i = startAt; i < worth.t.length && worth.t[i] <= end; i++) {
     const t = worth.t[i];
@@ -455,11 +463,16 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   if (known.length) {
     const sells = known.flatMap(k => worth.realized[k].filter(([d]) => inWin(d)).map(([d, sym, v]) => ({ d, sym, v, k })));
     const income = known.flatMap(k => worth.income?.[k] || []).filter(([d]) => inWin(d));
-    sum.realized = sells.reduce((a, x) => a + x.v, 0);
-    sum.income = income.reduce((a, [, , v]) => a + v, 0);
-    sum.unrealized = pnl - sum.realized - sum.income;
-    sum.sells = sells.sort((a, b) => b.d.localeCompare(a.d));
-    sum.partial = known.length < keys.length; // 거래내역이 없는 계좌가 섞임
+    const realized = sells.reduce((a, x) => a + x.v, 0);
+    const dividends = income.reduce((a, [, , v]) => a + v, 0);
+    if (sells.every(x=>Number.isFinite(x.v)) && income.every(x=>Number.isFinite(x[2])) &&
+        [realized, dividends, pnl-realized-dividends].every(Number.isFinite)) {
+      sum.realized = realized;
+      sum.income = dividends;
+      sum.unrealized = pnl - realized - dividends;
+      sum.sells = sells.sort((a, b) => b.d.localeCompare(a.d));
+      sum.partial = known.length < keys.length; // 거래내역이 없는 계좌가 섞임
+    } else sum.breakdownInvalid = true;
   }
   const chartDays = new Set(points.map(p => p.t));
   const marks = (worth.events ? keys.flatMap(k => (worth.events[k] || []).map(e => ({ t: e.d, label: e.label }))) : [])
