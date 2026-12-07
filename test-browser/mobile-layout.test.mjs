@@ -785,6 +785,7 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
         assert.equal(await compare.getAttribute("open"),null);
         await compare.locator("summary").click();
         const rows=compare.locator("tbody tr");
+        await rows.nth(2).waitFor(); // details toggle is dispatched asynchronously by browsers
         assert.equal(await rows.count(),3);
         const actualRows=await rows.allTextContents();
         assert.match(actualRows[0],/50[.,]00%/);
