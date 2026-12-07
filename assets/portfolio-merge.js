@@ -18,10 +18,10 @@ export function mergedView(views) {
   const total = !mixedBasis && views.every(v => v.total != null)
     ? views.reduce((sum, v) => sum + v.total, 0) : null;
   const cashMissingFx = views.some(v => v.cashMissingFx);
-  const compositionUnavailable = mixedBasis || views.some(v=>v.compositionUnavailable || (!v.live && !v.on) || !Number.isFinite(v.total) || !Number.isFinite(v.cash) || v.rows.some(r=>!Number.isFinite(r.value)) || Math.abs(v.cash+v.rows.reduce((s,r)=>s+r.value,0)-v.total)>1);
+  const compositionUnavailable = mixedBasis || views.some(v=>v.compositionUnavailable || (!v.live && !v.on) || !Number.isFinite(v.total) || !Number.isFinite(v.cash) || v.rows.some(r=>!Number.isFinite(r.value)) || Math.abs(v.cash+v.rows.reduce((s,r)=>s+r.value,0)-v.total)>(v.on && Number.isFinite(v.roundingBound) ? v.roundingBound : 1));
   const cash = compositionUnavailable || views.some(v => v.cash == null)
     ? null : views.reduce((sum, v) => sum + v.cash, 0);
-  const rows = [...by.values()].map(({ h, q, value, cost }) => {
+  const rows = (mixedBasis ? [] : [...by.values()]).map(({ h, q, value, cost }) => {
     h.avg_price = cost != null && h.qty ? cost / h.qty : null;
     return {
       h, q, value,
@@ -33,6 +33,7 @@ export function mergedView(views) {
   const a = { label: "전체 계좌", holdings: rows.map(r => r.h), cash_krw: sum("cash_krw"), cash_usd: sum("cash_usd") };
   return {
     key: "all", a, rows, cash, cashMissingFx, total, mixedBasis, compositionUnavailable,
+    compositionApproximate: !compositionUnavailable && views.some(v=>v.compositionApproximate),
     live: views.every(v => v.live), cashPct: cash != null && total ? cash / total * 100 : null,
     snap: null, on: views.find(v => v.on)?.on,
     historyMissing: views.some(v=>v.historyMissing),
