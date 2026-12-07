@@ -6,7 +6,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
-import {attachJourneyMetrics} from "./helpers/journey-metrics.mjs";
+import {attachJourneyMetrics,measuredBack,initialTarget} from "./helpers/journey-metrics.mjs";
 import {installChartProbe,verifySymbol,verifyPast,verifyZoom,verifyLatest} from "./helpers/chart-oracle.mjs";
 const paths={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".range-custom[open]"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
 const text=async(p,s)=>(await p.locator(s).first().innerText()).trim();
@@ -43,7 +43,7 @@ const cases=[
 ["A24","market","짧은 가로 화면에서 레일의 차트 가림",{width:1024,height:390},async p=>{assert.ok(await p.evaluate(()=>{let r=document.querySelector("#tabbar").getBoundingClientRect(),s=document.querySelector(".stage").getBoundingClientRect();return r.right<=s.left||r.left>=s.right||r.bottom<=s.top||r.top>=s.bottom}))}],
 ["A25","log","20건 초과 기록에서 이전 판단 검색",{f3Records:true},async p=>{await p.locator("#run-search").fill("SYN-OLD");assert.equal(await p.locator(".rr").count(),0);assert.match(await text(p,"#run-search-summary"),/전체 25건.*불러온 20건.*0건/);await p.locator("#more-runs").click();await p.locator(".rr").waitFor();assert.match(await text(p,".rr"),/Synthetic old judgment/);assert.match(await text(p,"#run-search-summary"),/전체 25건.*불러온 25건.*1건/)}],
 ["A26","log","다른 계좌 선택시 목록 내용 실제 변화",{f3Records:true},async p=>{const before=await p.locator(".rr").allTextContents();assert.ok(before.some(x=>x.includes("Synthetic A"))&&before.some(x=>x.includes("Synthetic B")));await p.locator('[data-chip=pension]').click();const after=await p.locator(".rr").allTextContents();assert.ok(after.length>0&&after.length<before.length);assert.ok(after.every(x=>x.includes("Synthetic B")));await p.locator('[data-chip=all]').click();assert.deepEqual(await p.locator(".rr").allTextContents(),before)}],
-["A27","log","정확한 검색 후 상세에서 뒤로 검색 문맥 복원",{},async p=>{await p.locator("#run-search").fill("SYN-A");await p.locator(".rr").first().click();await p.locator(".run").waitFor();await p.goBack();await p.locator("#run-search").waitFor();assert.equal(await p.locator("#run-search").inputValue(),"SYN-A")}],
+["A27","log","정확한 검색 후 상세에서 뒤로 검색 문맥 복원",{},async (p,row)=>{await p.locator("#run-search").fill("SYN-A");await p.locator(".rr").first().click();await p.locator(".run").waitFor();await measuredBack(p,row);await p.locator("#run-search").waitFor();assert.equal(await p.locator("#run-search").inputValue(),"SYN-A")}],
 ["A28","log","5일 성과와 현재 성과 숫자 기준 구분",{f3Records:true},async p=>{await p.locator('a[href="#/log/score"]').click();await p.locator(".bars").waitFor();assert.match(await text(p,".bars"),/수익 [＋+]?20(?:[.,]0+)?%/);await p.locator("[data-h=5]").click();assert.match(await text(p,".bars"),/수익 [＋+]?8(?:[.,]0+)?%/);assert.match(await text(p,".bars"),/5일 경과/);await p.locator("[data-h=now]").click();assert.match(await text(p,".bars"),/수익 [＋+]?20(?:[.,]0+)?%/)}],
 ["A29","log","검색 무결과에 전체 및 로드 범위 표시",{},async p=>{await p.locator("#run-search").fill("NO-MATCH");assert.equal(await p.locator(".rr").count(),0);assert.match(await text(p,"#run-search-summary"),/전체 1건.*불러온 1건.*0건/)}],
 ["A30","log","검색 입력 후 포커스 및 입력 내용 유지",{width:320},async p=>{const l=p.locator("#run-search");await l.focus();await p.keyboard.type("SYN-A");assert.equal(await l.inputValue(),"SYN-A");assert.ok(await l.evaluate(e=>e===document.activeElement));assert.match(await text(p,"#run-results"),/Synthetic A/)}]
@@ -56,7 +56,7 @@ test("independent F2R 30 diagnostic journeys",{timeout:600000},async()=>{
  try{await mockProduction(ctx,o,{expanded:true,fullRoutes:true,fixedTime:"2026-12-07T03:00:00Z",...options});
  if(["A18","A19","A20","A21"].includes(id))await installChartProbe(ctx,o);const flush=await attachJourneyMetrics(ctx,r,o);
  const p=await ctx.newPage();await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));
- await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});const outcome=await fn(p);Object.assign(r,outcome||{status:"PASS"});
+ await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});if(id==="A01")r.initialTarget=await initialTarget(p.locator(".today-wealth a"));const outcome=await fn(p,r);Object.assign(r,outcome||{status:"PASS"});
  await flush(p);await p.screenshot({path:resolve(dir,id+".png"),fullPage:true,timeout:8000});
  }catch(e){r.status="FAIL";r.error=String(e).slice(0,700)}finally{await ctx.close();rows.push(r)}
  }}finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
