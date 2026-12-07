@@ -30,7 +30,7 @@ export async function mockProduction(context, origin, options = {}) {
     if (u.origin !== "https://api.github.com") return route.abort();
     const path = u.pathname.replace(/^\/repos\/synthetic\/synthetic\//,"");
     seen.push({path, method:route.request().method()});
-    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"*"};
+    const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
     const reply = (status, json) => route.fulfill({status,json,headers});
     if (fail && path.startsWith(fail.path)) {
