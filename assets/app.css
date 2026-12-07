@@ -795,7 +795,9 @@ details.rung { display: block; }
 .asset-compare-table th:nth-child(2) { width: 42%; }
 .asset-compare-table thead { color: var(--sub); font-size: 13px; }
 .asset-workspace .gift-settings { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
-.asset-workspace .range-float { background: color-mix(in srgb,var(--panel) 97%,transparent); }
+.range-float { background: color-mix(in srgb,var(--panel) 97%,transparent); }
+.range-float .float-account-button { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.range-float .float-account-button[aria-expanded="true"] { color: var(--accent); }
 @media (prefers-reduced-transparency: reduce) {
-  .asset-workspace .range-float { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .range-float { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
