@@ -537,3 +537,61 @@ test("F baseline: capture synthetic Today and Assets at seven widths", { timeout
     await server.close();
   }
 });
+
+// Real entry points, not preview-demo. This exercises auth, Repo, cache, loaders, routes and DOM.
+test("F0B production API harness: J01/J07/J11/J12/J20, independent oracle", { timeout: 120_000 }, async () => {
+  const { mockProduction } = await import("./helpers/mock-production.mjs");
+  const server = await serveDemo();
+  let browser;
+  try {
+    browser = await launchBrowser();
+    for (const width of [320,375,390,430,768,1024,1440]) {
+      const context = await browser.newContext({viewport:{width,height:844},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
+      try {
+        const origin = new URL(server.url).origin;
+        const mock = await mockProduction(context,origin);
+        const page = await context.newPage();
+        await page.goto(origin+"/log.html#/assets");
+        await page.locator(".range-custom[open]").waitFor({timeout:10000});
+        await page.locator("[data-compare-key=pension]").click();
+        const perf = page.locator(".perf");
+        assert.match(await perf.innerText(), /10[.,]00\s*%/);
+        assert.match(await perf.innerText(), /30원/);
+        assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+        await page.locator("[data-unit=USD]").click();
+        assert.match(await perf.innerText(), /10[.,]00\s*%/);
+        const from = page.locator('.slider input[data-end=from]');
+        await from.focus(); await page.keyboard.press("ArrowRight");
+        assert.match(await from.getAttribute("aria-valuetext"),/2일/);
+        assert.ok(mock.seen.some(x=>x.path==="contents/config/accounts.json"));
+        assert.ok(mock.seen.some(x=>x.path==="git/trees/board-head"));
+        assert.deepEqual(mock.unexpected,[]);
+        const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
+        const dir = resolve(root,"browser-artifacts","f-baseline",engine);
+        await mkdir(dir,{recursive:true});
+        await page.screenshot({path:resolve(dir,"production-assets-"+width+".png"),fullPage:true});
+      } finally { await context.close(); }
+    }
+  } finally { await browser?.close(); await server.close(); }
+});
+
+test("F0B J19/R26: direct family URLs never use a private API or display token input", { timeout: 60000 }, async () => {
+  const {mockProduction} = await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    const context=await browser.newContext();
+    const origin=new URL(server.url).origin;
+    const mock=await mockProduction(context,origin);
+    const page=await context.newPage();
+    for(const path of ["/log.html?view=family#/settings","/log.html?view=all#/log","/index.html?view=family#market","/log.html#/assets"]){
+      await page.goto(origin+path);
+      await page.waitForLoadState("networkidle");
+      assert.equal(await page.locator('input[name=token]').count(),0);
+      assert.equal(await page.evaluate(()=>localStorage.getItem("sa:settings")),null);
+      assert.doesNotMatch(await page.locator("body").innerText(),/PRIVATE_CANARY_TOKEN|Synthetic A|Synthetic B/);
+    }
+    assert.deepEqual(mock.seen,[]);
+    await context.close();
+  } finally {await browser?.close();await server.close();}
+});
