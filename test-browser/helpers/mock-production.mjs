@@ -1,0 +1,44 @@
+// Only synthetic requests. No request is ever forwarded to GitHub.
+import { fixtureFiles, dates } from "../../test/fixtures/f-design.mjs";
+export async function mockProduction(context, origin, options = {}) {
+  const { raw, board } = fixtureFiles(options);
+  const bySha = new Map();
+  const tree = (files, prefix) => Object.keys(files).map((path, i) => {
+    const sha = prefix + "-" + i;
+    bySha.set(sha, files[path]);
+    return { path, sha, type: "blob" };
+  });
+  const mainTree = tree(raw, "main"), boardTree = tree(board, "board");
+  const seen = [], unexpected = [];
+  let fail = null;
+  await context.addInitScript(({ origin, connected }) => {
+    if (location.origin === origin && connected && !sessionStorage.getItem("synthetic-initialized")) {
+      localStorage.setItem("sa:settings", JSON.stringify({owner:"synthetic",repo:"synthetic",token:"PRIVATE_CANARY_TOKEN"}));
+      sessionStorage.setItem("synthetic-initialized","1");
+    }
+  }, { origin, connected: options.connected !== false });
+  await context.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    if (u.origin === origin) return route.continue();
+    if (u.origin === "https://raw.githubusercontent.com") {
+      return route.fulfill({status:200,json:{date:dates[1],regime:"out",next:"out",axes:[true,false,true,true],votes:3,fresh:{valid_until:"2099-01-01",data_last:dates[1]}},headers:{"access-control-allow-origin":"*"}});
+    }
+    if (u.origin !== "https://api.github.com") return route.abort();
+    const path = u.pathname.replace(/^\/repos\/synthetic\/synthetic\//,"");
+    seen.push({path, method:route.request().method()});
+    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"*"};
+    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
+    const reply = (status, json) => route.fulfill({status,json,headers});
+    if (fail && path.startsWith(fail.path)) { const x = fail; fail = null; return x.abort ? route.abort() : reply(x.status,{message:"synthetic fault"}); }
+    if (path === "commits") return reply(200,[{sha:"main-head",commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
+    if (path === "branches/board-data") return reply(200,{commit:{sha:"board-head"}});
+    if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
+    if (path === "git/trees/board-head") return reply(200,{tree:boardTree});
+    if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
+    if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) return reply(200,bySha.get(path.slice(10)));
+    if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:1});
+    unexpected.push(path);
+    return reply(404,{message:"synthetic missing"});
+  });
+  return {seen,unexpected,failNext: value => {fail=value;}};
+}
