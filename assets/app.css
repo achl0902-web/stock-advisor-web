@@ -751,3 +751,51 @@ details.rung { display: block; }
 .float-account-slot .account-filter { padding: 4px 0; background: transparent; }
 .float-account-slot .compare-picks { margin-top: 4px; }
 .float-account-slot .compare-pick { min-height: 44px; }
+
+
+/* F asset workspace: one content surface; navigation/controls are the only floating layer.
+   Keep the holdings container query off ancestors of the fixed range controls. */
+.accounts .asset-workspace { container: none; min-width: 0; padding: clamp(14px,3vw,24px); }
+.asset-workspace .asset-header { display: grid; gap: 4px; margin: 0 0 12px; }
+.asset-header .asset-scope { font-size: 17px; line-height: 1.4; font-weight: 650; }
+.asset-header .account-selection { margin: 0; color: var(--sub); font-size: 14px; font-weight: 500; }
+.asset-basis,.asset-period-label { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
+.asset-workspace .asset-header > .total { display: block; margin: 2px 0 0; font-size: clamp(32px,8vw,46px); line-height: 1.2; letter-spacing: -.035em; white-space: normal; overflow-wrap: anywhere; }
+.asset-header [data-total] { display: block; min-width: 0; }
+.asset-workspace .perf { margin: 5px 0 0; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.asset-workspace .perf b { font-size: clamp(19px,5.5vw,28px); white-space: normal; overflow-wrap: anywhere; }
+.asset-workspace .perf > div:last-child { justify-items: end; text-align: right; }
+.asset-workspace .perf > div:last-child b { font-size: clamp(19px,5.5vw,28px); }
+.asset-workspace .price-status { border-top: 1px solid var(--line); border-radius: 0; background: transparent; padding: 8px 0; margin: 12px 0 0; font-size: 13px; }
+.asset-workspace .price-status:is(.old,.missing,.error) { color: var(--warn); }
+.asset-controls { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; min-width: 0; }
+.asset-controls .account-filter { background: none; padding: 0; }
+.asset-workspace .compare-pick { border-radius: 8px; background: transparent; color: var(--sub); }
+.asset-workspace .compare-pick[aria-pressed="true"] { color: var(--ink); background: var(--accent-wash); box-shadow: none; }
+.asset-workspace .compare-pick[aria-pressed="false"] { opacity: 1; }
+.asset-controls .range { background: none; padding: 12px 0 0; margin: 0; border-radius: 0; }
+.asset-controls .range-top .seg { background: var(--raised); border-radius: 10px; }
+.asset-controls .seg button { border-radius: 7px; }
+.asset-controls .range-custom-controls { border-top: 0; padding-top: 0; }
+.asset-workspace .gift-scenario-label { border: 0; border-radius: 0; background: none; padding: 4px 0; font-size: 13px; }
+.asset-section-title { color: var(--ink); font-weight: 650; font-size: 16px; line-height: 1.4; margin: 0 0 12px; }
+.asset-workspace [data-trend-chart]:not(:empty), .asset-holdings, .asset-detail { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; min-width: 0; }
+.asset-holdings { container: acct / inline-size; }
+.asset-workspace .asset-comparison { border-block: 1px solid var(--line); margin-top: 14px; }
+.asset-comparison > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 7px 0; font-weight: 600; cursor: pointer; list-style: none; }
+.asset-comparison > summary::-webkit-details-marker { display: none; }
+.asset-comparison > summary::before { content: "▸"; color: var(--accent); }
+.asset-comparison[open] > summary::before { content: "▾"; }
+.asset-comparison > summary span { margin-left: auto; color: var(--sub); font-size: 12px; font-weight: 500; }
+.asset-comparison > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.asset-comparison [data-compare-body] { padding: 4px 0 12px; min-width: 0; }
+.asset-compare-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 8px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.asset-compare-table th,.asset-compare-table td { text-align: right; padding: 9px 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.asset-compare-table th:first-child { text-align: left; width: 28%; }
+.asset-compare-table th:nth-child(2) { width: 42%; }
+.asset-compare-table thead { color: var(--sub); font-size: 13px; }
+.asset-workspace .gift-settings { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
+.asset-workspace .range-float { background: color-mix(in srgb,var(--panel) 97%,transparent); }
+@media (prefers-reduced-transparency: reduce) {
+  .asset-workspace .range-float { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
