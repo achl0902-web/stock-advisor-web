@@ -152,13 +152,13 @@ function shareUnavailable(message = "") {
     ${message ? note(message) : ""}
     <form id="share-form" autocomplete="off" class="share-form">
       <p class="hint">가족용 읽기 토큰을 받았다면 여기에 넣으세요. 이 토큰은 <b>주 계좌와 시장만 담긴 공유 저장소</b>만 읽고, 이 기기에만 저장됩니다.</p>
-      <label>가족용 읽기 토큰<input name="token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" required></label>
+      <label>가족용 읽기 토큰<input name="share_token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" required></label>
       <button class="btn" type="submit">공유 화면 열기</button>
     </form>
     ${had ? `<button class="btn btn-ghost" type="button" id="share-forget">이 기기에서 가족용 토큰 지우기</button>` : ""}</section>`;
   view.querySelector("#share-form").addEventListener("submit", e => {
     e.preventDefault();
-    const token = String(new FormData(e.target).get("token")).trim();
+    const token = String(new FormData(e.target).get("share_token")).trim();
     if (!token) return;
     shareSettings.save(token);
     boot();
