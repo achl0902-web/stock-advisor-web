@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -13,6 +13,12 @@ export function fixtureFiles({ missing = false, gap = false } = {}) {
     px: { "SYN-A": [0, [100, gap ? null : 120]], "SYN-B": [0, [200, 210]] },
     cur: { "SYN-A": "KRW", "SYN-B": "KRW" }, fx: [1300, 1300],
   };
+  if (gift) {
+    worth.v.main = [200,120];
+    worth.f.main = [0,-120];
+    worth.pos.main = [[0,{"SYN-A":2},0,0,{"SYN-A":80}],[1,{"SYN-A":1},0,0,{"SYN-A":80}]];
+    worth.events = {main:[{d:dates[1],label:"합성 증여",gifts:[{sym:"SYN-A",qty:1}]}]};
+  }
   const raw = {
     "config/accounts.json": accounts,
     "config/price_alerts.json": { items: [] },
