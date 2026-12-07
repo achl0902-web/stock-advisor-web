@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>E · Time Ribbon</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+/* 고유 언어: 모든 화면을 관통하는 '시간 띠'. 자산·기록·시장이 같은 시간 창을 공유하고, 띠를 끌면 세 화면이 함께 바뀐다. */
+:root{--bg:#11131A;--fg:#EDE8DE;--sub:#A39E94;--muted:#6B675F;--hair:#262833;--up:#FF8C6B;--down:#7FB2FF;--virtual:#C4A6FF;--attn:#E9B949;--focus:#E9B949;
+--chart-line:#EDE8DE;--chart-area:transparent;--chart-principal:#6B675F;--chart-cursor:#A39E94;--rs-track:transparent;--rs-fill:transparent;--rs-thumb:#E9B949;
+font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif;background:var(--bg);color:var(--fg)}
+body{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.top{display:flex;gap:22px;padding:calc(16px + env(safe-area-inset-top)) 22px 0;max-width:700px;margin:0 auto}
+.top a{font-size:15px;color:var(--muted);font-weight:600;padding:8px 0}.top a[aria-current=page]{color:var(--fg);box-shadow:inset 0 -2px 0 var(--attn)}
+main{max-width:700px;margin:0 auto;padding:0 22px}
+.when{font-size:13px;color:var(--attn);font-weight:600;letter-spacing:.02em;margin:32px 0 0}
+.mega{font-size:44px;font-weight:300;white-space:nowrap;letter-spacing:-.04em;line-height:1;margin:10px 0 12px}
+.mega b{font-weight:600}.mega small{font-size:.5em;margin-left:4px;color:var(--sub)}
+.line2{display:flex;gap:16px;font-size:17px;align-items:baseline;flex-wrap:wrap}.line2 .w{font-size:14px;color:var(--sub)}
+.chart{margin:30px 0 0}.chart .lc-svg{height:220px}
+h2{font-size:13px;font-weight:600;color:var(--sub);margin:52px 0 12px;display:flex;justify-content:space-between}
+.r{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:11px 0;box-shadow:inset 0 -1px 0 var(--hair);align-items:baseline}
+.r:last-child{box-shadow:none}.r .t{font-size:16px}.r .s{font-size:13px;color:var(--sub);grid-column:1}.r .v{font-size:16px;text-align:right}.r .s2{font-size:13px;text-align:right;color:var(--sub)}
+.stripe{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:6px 0 14px}
+.dn-wrap{width:150px;height:150px;position:relative;margin:0 auto 10px}.dn-mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:12px;color:var(--sub)}.dn-mid b{font-size:18px;color:var(--fg);font-weight:600}
+.virt{color:var(--virtual)}
+.seg{display:inline-flex;gap:14px}.seg button{font-size:14px;color:var(--muted);font-weight:600;padding:6px 0}.seg button[aria-pressed=true]{color:var(--fg);box-shadow:inset 0 -1.5px 0 var(--fg)}
+/* 시간 띠 */
+.ribbon{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(17,19,26,.92);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 -1px 0 var(--hair);padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
+.ribbon .in{max-width:700px;margin:0 auto}
+.rb-head{display:flex;white-space:nowrap;align-items:center;gap:10px;font-size:13px;color:var(--sub);margin-bottom:2px}
+.rb-head b{color:var(--fg);font-weight:600}.rb-head .pr{margin-left:auto;display:flex;gap:2px}
+.rb-head .pr button{height:30px;min-width:38px;padding:0 6px;font-size:12px;font-weight:600;color:var(--muted);border-radius:8px}
+.rb-head .pr button[aria-pressed=true]{color:var(--bg);background:var(--attn)}
+.rb{position:relative;height:56px}
+.rb svg{position:absolute;inset:0;width:100%;height:100%}
+.rb .rs{position:absolute;inset:0;height:56px}
+.rb .rs-in::-webkit-slider-runnable-track{height:56px}
+.rb .rs-in::-webkit-slider-thumb{width:12px;height:48px;margin-top:4px;border-radius:5px;background:var(--attn);box-shadow:0 0 0 2px var(--bg)}
+.rb .rs-in::-moz-range-thumb{width:16px;height:48px;border-radius:5px;background:var(--attn)}
+.rb-ov{fill:none;stroke:var(--muted);stroke-width:1.2}.rb-win{fill:rgba(233,185,73,.12);stroke:none}.rb-dim{fill:rgba(17,19,26,.55)}
+.rb-tick{stroke:var(--sub);stroke-width:1}.rb-tick.b{stroke:var(--up)}.rb-tick.s{stroke:var(--down)}
+.rb-band{fill:rgba(196,166,255,.18)}
+.calm{font-size:30px;font-weight:300;line-height:1.3;letter-spacing:-.02em;margin:30px 0 6px}.calm b{font-weight:600}
+.axis-dots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.axis-dots div{padding:12px 0 0;box-shadow:inset 0 2px 0 var(--hair);font-size:13px}.axis-dots div.on{box-shadow:inset 0 2px 0 var(--attn)}
+.axis-dots small{display:block;color:var(--sub);font-size:12px;margin-top:4px;line-height:1.4}
+input.q{width:100%;height:44px;border:0;border-bottom:1px solid var(--hair);background:none;outline:none;font-size:17px;margin-top:20px}
+.back{display:inline-block;color:var(--attn);font-size:15px;margin-top:20px}
+@media (min-width:900px){main,.top,.ribbon .in{max-width:880px}.mega{font-size:64px}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 48px}.two h2{margin-top:52px}}
+</style></head><body>
+<span class="proto-tag">시안 · 가상 데이터</span>
+<nav class="top" id="top" aria-label="주요 화면"></nav>
+<main id="view"></main>
+<section class="ribbon" id="ribbon" aria-label="시간 띠: 모든 화면이 공유하는 기간"></section>
+<script type="module">
+import * as C from "../shared/core.js";
+const {state,h,esc}=C;const $=s=>document.querySelector(s);
+const tabs=[["assets","자산"],["today","오늘"],["market","시장"],["log","기록"]];let tab="assets";
+const total=C.perf({sel:C.accounts.map(a=>a.id),s:0,e:C.LAST}).series;
+const unit=(v,cur)=>cur==="USD"?C.usd(v):Math.round(v).toLocaleString("ko-KR")+"<small>원</small>";
+const span=()=>`${C.ydate(C.dates[state.s])} — ${C.ydate(C.dates[state.e])}`;
+function ribbon(){
+  const R=$("#ribbon"); if(tab==="today"||location.hash.split("/")[2]){R.hidden=true;document.body.style.paddingBottom="40px";return;} R.hidden=false;document.body.style.paddingBottom="";
+  const W=1000,H=56,mn=Math.min(...total),mx=Math.max(...total),X=i=>i/C.LAST*W,Y=v=>H-6-(v-mn)/(mx-mn)*(H-14);
+  let extra="";
+  if(tab==="log"){ extra=C.decisions.map(d=>{const i=C.dates.indexOf(d.date);return i<0?"":`<line class="rb-tick ${d.verdict==="매수"?"b":d.verdict==="매도"?"s":""}" x1="${X(i)}" x2="${X(i)}" y1="${H-10}" y2="${H-2}"/>`;}).join(""); }
+  if(tab==="market"){ const i=C.dates.findIndex(d=>d>=C.market.qld.since); extra=`<rect class="rb-band" x="${X(i)}" y="0" width="${W-X(i)}" height="${H}"/>`+[[60,110],[230,262]].map(([a,b])=>`<rect class="rb-band" x="${X(a)}" y="0" width="${X(b)-X(a)}" height="${H}"/>`).join(""); }
+  R.innerHTML=`<div class="in"><div class="rb-head"><b class="num" id="rbSpan" style="font-size:12px">${span()}</b><span id="rbNote" class="sr">${tab==="log"?"판단 표시 · 빨강 매수 파랑 매도":tab==="market"?"보라 띠 = QLD 이탈(SGOV 대기) 구간":"전체 계좌 평가액 추이"}</span>
+    <div class="pr" role="group" aria-label="기간 빠른 선택">${C.presets.filter(p=>p.key!=="1w").map(p=>`<button data-p="${p.key}" aria-pressed="${C.presetOf(state.s,state.e)===p.key}">${p.label.replace("개월","M").replace("1년","1Y").replace("전체","All")}</button>`).join("")}</div></div>
+    <div class="rb"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${extra}<path class="rb-ov" vector-effect="non-scaling-stroke" d="${total.map((v,i)=>(i?"L":"M")+X(i).toFixed(1)+" "+Y(v).toFixed(1)).join("")}"/><rect id="dimL" class="rb-dim" x="0" y="0" height="${H}"/><rect id="dimR" class="rb-dim" y="0" height="${H}"/></svg><div id="rbrs"></div></div></div>`;
+  const dim=(s,e)=>{$("#dimL").setAttribute("width",X(s));$("#dimR").setAttribute("x",X(e));$("#dimR").setAttribute("width",W-X(e));$("#rbSpan").textContent=`${C.ydate(C.dates[s])} — ${C.ydate(C.dates[e])}`;};
+  dim(state.s,state.e);
+  C.rangeSlider($("#rbrs"),{s:state.s,e:state.e,onInput:dim,onCommit:(s,e)=>C.set({s,e})});
+  R.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>C.set({s:C.presets.find(x=>x.key===b.dataset.p).s(),e:C.LAST}));
+}
+function assets(){const p=C.perf(state),cur=state.cur,hold=C.holdings(state.sel);
+  const big=C.money(p.end,cur),cut=big.length>8?big.slice(0,big.length-8):big;
+  $("#view").innerHTML=h`<p class="when num" id="when">${span()} · ${C.accounts.filter(a=>state.sel.includes(a.id)).map(a=>a.name).join(" + ")}</p>
+    <div class="mega num" id="mega">${unit(p.end,cur)}</div>
+    <div class="line2 num" id="l2"><span class="${C.tone(p.pnl)}">${C.signed(p.pnl,cur)}</span><span class="${C.tone(p.rate)}">${C.pct(p.rate)}</span>${p.scenario==="nogift"?'<span class="w virt">증여 안 한 가정</span>':'<span class="w">투자손익 · 수익률</span>'}</div>
+    <div class="chart" id="chart"></div>
+    <h2><span>계좌</span><span class="seg" role="group" aria-label="통화"><button data-c="KRW" aria-pressed="${cur==="KRW"}">원</button><button data-c="USD" aria-pressed="${cur==="USD"}">달러</button></span></h2>
+    ${C.accounts.map(a=>{const q=C.perf({...state,sel:[a.id]});return h`<div class="r" role="checkbox" tabindex="0" aria-checked="${state.sel.includes(a.id)}" data-a="${a.id}" style="cursor:pointer;opacity:${state.sel.includes(a.id)?1:.42}"><span class="t"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${a.color};margin-right:8px"></span>${a.name}</span><span class="v num">${C.money(q.end,cur)}</span><span class="s">${state.sel.includes(a.id)?"포함 · 눌러서 제외":"제외 · 눌러서 포함"}</span><span class="s2 num ${C.tone(q.rate)}">${C.pct(q.rate)}</span></div>`;})}
+    <div class="two"><div><h2>구성</h2><div class="dn-wrap"><div id="dn"></div><div class="dn-mid"><span><b>${hold.length}</b>종목</span></div></div>
+      ${hold.slice(0,6).map(x=>`<div class="r"><span class="t">${esc(x.name)}</span><span class="v num">${(x.weight*100).toFixed(1)}%</span><span class="s num">${C.manwon(x.value)}</span><span class="s2 num ${C.tone(x.rate)}">${x.ticker==="KRW"?"":C.pct(x.rate,1)}</span></div>`).join("")}</div>
+    <div><h2>계산 근거</h2>
+      <div class="r"><span class="t">기초</span><span class="v num">${C.money(p.begin,cur)}</span><span class="s">${C.kdate(p.beginDate)} 마감</span></div>
+      <div class="r"><span class="t">순 입출금</span><span class="v num">${C.signed(p.flows,cur)}</span></div>
+      <div class="r"><span class="t">기말</span><span class="v num">${C.money(p.end,cur)}</span><span class="s">${C.kdate(C.dates[state.e])} 종가 · ${C.today.collected} 수집</span></div>
+      ${state.sel.includes("main")?`<div class="r"><span class="t">증여 시나리오</span><span class="seg" role="group" aria-label="증여 시나리오"><button data-g="real" aria-pressed="${p.scenario==="real"}">실제</button><button data-g="nogift" aria-pressed="${p.scenario==="nogift"}" class="virt">안 했다면</button></span><span class="s">${C.kdate(C.gift.date)} ${C.gift.ticker} ${C.gift.shares}주</span></div>`:""}</div></div>`;
+  const lab=C.dates.slice(state.s,state.e+1);
+  C.lineChart($("#chart"),{values:p.series,principal:p.principal,labels:lab,height:220,fmt:v=>C.money(v,cur),onScrub:i=>{$("#mega").innerHTML=unit(i==null?p.end:p.series[i],cur);$("#when").textContent=i==null?`${span()} · 선택 계좌`:`${C.dates[state.s+i]} · 원금 ${C.money(p.principal[i],cur)}`;}});
+  C.donut($("#dn"),hold,{size:150,thick:3,gap:.018,colors:["#EDE8DE","#C9C3B8","#A39E94","#7D7970","#5A574F"]});
+  document.querySelectorAll("[data-a]").forEach(r=>{const f=()=>{const id=r.dataset.a,sel=state.sel.includes(id)?state.sel.filter(x=>x!==id):[...state.sel,id];if(sel.length)C.set({sel});};r.onclick=f;r.onkeydown=e=>(e.key==="Enter"||e.key===" ")&&(e.preventDefault(),f());});
+  document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>C.set({cur:b.dataset.c}));
+  document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>C.set({scenario:b.dataset.g}));}
+function today(){const A=C.actions(),T=C.today,n=A.orders.length+A.hits.length;
+  $("#view").innerHTML=h`<p class="when">12월 7일 월요일 · ${T.asof.slice(5).replace("-","/")} 종가</p>
+    <p class="calm">${n?`오늘은 <b>${n}가지</b>를 확인하세요.`:`오늘은 <b>지켜보는 날</b>입니다.`}</p>
+    ${A.orders.map(o=>`<div class="r"><span class="t">${o.name} ${o.qty}주 ${o.kind}</span><span class="v num" style="color:var(--attn)">미체결</span><span class="s num">지정가 ${C.px(o.price,o.cur)} · ${o.placed} 주문</span></div>`).join("")}
+    ${A.hits.map(x=>`<div class="r"><span class="t">${x.name}</span><span class="v num" style="color:var(--attn)">${Math.abs((x.last/x.target-1)*100).toFixed(1)}%</span><span class="s">${x.note} ${C.px(x.target,x.cur)}</span></div>`).join("")}
+    <h2>정기 적립 <span>추가매수와 별개</span></h2>${T.regular.map(r=>`<div class="r"><span class="t">${r.name}</span><span class="v num">${C.manwon(r.amount)}</span><span class="s">${r.date} · ${r.account}</span></div>`).join("")}
+    <h2>관심 가격</h2>${T.alerts.map(x=>`<div class="r"><span class="t">${x.name}</span><span class="v num">${C.px(x.target,x.cur)}</span><span class="s">${x.note}</span><span class="s2 num">${C.pct(x.last/x.target-1,1)}</span></div>`).join("")}
+    <h2>일정</h2>${T.events.map(e=>`<div class="r"><span class="t">${e.label}</span><span class="v num">${e.date}</span></div>`).join("")}`;}
+function market(t){if(t)return stock(t);const M=C.market,on=M.risk.axes.filter(a=>a.on).length;
+  $("#view").innerHTML=h`<p class="when">${M.asof}</p><p class="calm">위험 신호 <b>${on}/4</b>.<br>QLD는 <b>SGOV에서 대기</b> 중.</p>
+    <div class="axis-dots">${M.risk.axes.map(a=>`<div class="${a.on?"on":""}">${a.k}<small class="num">${a.d}</small></div>`).join("")}</div>
+    <h2>QLD 전략 <span class="virt">가상 · 실계좌 지시 아님</span></h2>
+    <div class="r"><span class="t">${M.qld.state} · ${M.qld.hold}</span><span class="v">${M.qld.signal}</span><span class="s">${C.kdate(M.qld.since)}부터</span></div>
+    <div class="r"><span class="t">복귀 조건</span><span class="v num">${on} → 1 이하</span><span class="s">${M.qld.rule}</span></div>
+    <p class="s" style="font-size:12px;color:var(--muted)">${M.qld.forecastNote}</p>
+    <div class="two"><div><h2>지수</h2>${M.indices.map(x=>`<div class="r"><span class="t">${x.name}</span><span class="v num">${x.name==="비트코인"?C.manwon(x.v):x.v.toLocaleString("ko-KR",{maximumFractionDigits:2})}</span><span class="s"></span><span class="s2 num ${C.tone(x.chg)}">${C.pct(x.chg)}</span></div>`).join("")}</div>
+    <div><h2>관심 종목</h2>${C.watch.map(w=>`<a class="r" href="#/market/${w.ticker}"><span class="t">${w.name}</span><span class="v num">${C.px(w.px,w.cur)}</span><span class="s">${w.ticker}</span><span class="s2 num ${C.tone(w.chg)}">${C.pct(w.chg)}</span></a>`).join("")}</div></div>`;}
+function stock(t){const w=C.watch.find(x=>x.ticker===t);$("#view").innerHTML=`<a class="back" href="#/market">← 시장</a><p class="when">${w.ticker}</p><div class="mega num" id="sp">${C.px(w.px,w.cur)}</div><div class="line2"><span>${w.name}</span><span class="${C.tone(w.chg)} num">${C.pct(w.chg)}</span></div><div class="chart" id="sc"></div>`;
+  C.lineChart($("#sc"),{values:w.s,height:240,baseline:w.s[0],onScrub:i=>$("#sp").textContent=C.px(i==null?w.px:w.s[i],w.cur)});}
+let q="";
+function log(id){if(id)return decision(id);
+  const inWin=C.decisions.filter(d=>d.date>=C.dates[state.s]&&d.date<=C.dates[state.e]),g=inWin.filter(d=>d.hit!==null),hit=g.length?g.filter(d=>d.hit).length/g.length:0;
+  $("#view").innerHTML=h`<p class="when num">${span()} · 판단 ${inWin.length}건</p><p class="calm">이 기간 판단의 <b>${(hit*100).toFixed(0)}%</b>가 시장을 이겼습니다.</p><p class="s" style="color:var(--sub);font-size:14px">시간 띠를 끌면 기간 안의 판단만 남습니다. 전체 적중 ${(C.score.hit*100).toFixed(0)}% (${C.score.n}건)</p>
+    <input class="q" id="q" placeholder="종목·날짜 검색" value="${esc(q)}" aria-label="판단 검색"><div id="list"></div>`;
+  const paint=()=>{const rows=inWin.filter(x=>!q||(x.name+x.ticker+x.date).includes(q));$("#list").innerHTML=rows.slice(0,60).map(x=>`<a class="r" href="#/log/${x.id}"><span class="t">${x.name} <span style="color:var(--sub)">${x.verdict}</span></span><span class="v num ${x.excess==null?"flat":C.tone(x.excess)}">${x.excess==null?"채점 전":(x.excess>0?"+":"")+x.excess+"%p"}</span><span class="s num">${x.date} · ${x.executed?"실행":"미실행"}</span></a>`).join("")||'<p style="color:var(--sub);margin-top:20px">이 기간엔 판단이 없어요. 시간 띠를 넓혀 보세요.</p>';};
+  paint();$("#q").oninput=e=>{q=e.target.value;paint();};}
+function decision(id){const d=C.decisions.find(x=>x.id===id);$("#view").innerHTML=`<a class="back" href="#/log">← 기록</a><p class="when">${d.date} · ${C.accounts.find(a=>a.id===d.account).name}</p><p class="calm"><b>${d.name}</b> ${d.verdict}</p><div class="r"><span class="t">판단</span><span class="v">${d.reason}</span></div><div class="r"><span class="t">실행</span><span class="v">${d.executed?"체결":"안 함"}</span></div><div class="r"><span class="t">결과</span><span class="v num ${d.excess==null?"flat":C.tone(d.excess)}">${d.excess==null?"채점 전":(d.excess>0?"+":"")+d.excess+"%p"}</span></div>`;}
+function render(t,d){tab=t;$("#top").innerHTML=tabs.map(([k,l])=>`<a href="#/${k}" ${k===t?'aria-current="page"':""}>${l}</a>`).join("");({assets,today,market,log}[t]||assets)(d);ribbon();scrollTo(0,0);}
+C.router(render);C.onChange(()=>{const d=location.hash.split("/")[2];({assets,today,market,log}[tab]||assets)(d);ribbon();});
+</script></body></html>
