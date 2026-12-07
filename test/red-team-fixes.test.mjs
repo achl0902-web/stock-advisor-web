@@ -1,7 +1,7 @@
 // Inverted Red Team acceptance tests: PASS means the defect is blocked.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {worthSeries,inUsd,valueAccount} from "../assets/store.js";
+import {worthSeries,inUsd,valueAccount,state,viewOn,accountView} from "../assets/store.js";
 import {mergedView} from "../assets/portfolio-merge.js";
 import {withoutGifts} from "../assets/gift-scenario.js";
 const t=["2026-12-01","2026-12-02"];
@@ -31,4 +31,32 @@ test("RT-NEW-03 FIX: gift transformation manufactures a flow from null input",()
   assert.equal(v,null);
   assert.equal(w.f.main[1],null);
   assert.equal(worthSeries(v,"main").sum,null);
+});
+
+
+test("rounded producer values: preserve authoritative total, allow bounded reconstruction, reject unexplained differences",()=>{
+  const old=state.model;
+  try {
+    const a={label:"Synthetic",holdings:[{symbol:"S",qty:100,currency:"USD",avg_price:50}],cash_krw:0,cash_usd:0};
+    const w={t,v:{a:[10000000,10000050]},f:{a:[0,0]},fx:[1000,1000],cur:{S:"USD"},pos:{a:[[0,{S:100},0,0,{S:50}]]},px:{S:[0,[100,100]]}};
+    state.model={accounts:{a},worth:w,runs:[],quotes:{},fx:2000};
+    const past=viewOn("a",1);
+    assert.equal(past.total,10000050);
+    assert.equal(past.compositionUnavailable,false);
+    assert.equal(past.compositionApproximate,true);
+    const fallback=accountView("a");
+    assert.equal(fallback.total,10000050);
+    assert.equal(fallback.fx,1000);
+    assert.equal(fallback.rows.length,1);
+    assert.equal(mergedView([past,past]).compositionUnavailable,false);
+    assert.equal(mergedView([past,past]).total,20000100);
+    w.v.a[1]=11000000;
+    const bad=accountView("a");
+    assert.equal(bad.total,11000000);
+    assert.equal(bad.compositionUnavailable,true);
+    assert.deepEqual(bad.rows,[]);
+    const mixed=mergedView([past,{...past,on:undefined,live:true,fx:2000}]);
+    assert.equal(mixed.total,null);
+    assert.deepEqual(mixed.rows,[]);
+  } finally {state.model=old;}
 });
