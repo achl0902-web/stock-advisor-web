@@ -195,6 +195,10 @@ function bindRange() {
     }
     filterOpen = open;
     filterButton.setAttribute("aria-expanded",String(open));
+    filterButton.textContent = open ? "계좌 선택 닫기" : "계좌 선택";
+    // Only one task at a time in the constrained floating area. The original
+    // slider stays mounted; closing restores it without a second state store.
+    portable.hidden = open;
     floating.scrollTop=0;
   }
   filterButton.addEventListener("click",()=>{
@@ -223,6 +227,8 @@ function bindRange() {
     // shrink the page and move the scroll boundary. Do not move a live control.
     const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
+      const wasPinned=pinned;
+      pinned=shouldPin;
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
         floating.hidden = false;
@@ -233,9 +239,8 @@ function bindRange() {
         movePreservingFocus(portable, slot);
         slot.style.height = "";
         floating.hidden = true;
-        if (focusedFloatControl) filter?.querySelector("button")?.focus({preventScroll:true});
+        if (focusedFloatControl && wasPinned) filter?.querySelector("button")?.focus({preventScroll:true});
       }
-      pinned = shouldPin;
     }
     if (pinned) {
       // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
@@ -580,7 +585,7 @@ function assetHeader(v, keys) {
   const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
   const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
-  const basis=v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? liveBasis : "평가 기준 미확인";
+  const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? liveBasis : "평가 기준 미확인";
   return `<h2 class="asset-scope">${esc(title)}</h2>
     ${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}
     <p class="asset-basis">${esc(basis)} · 실제 평가액</p>
@@ -737,7 +742,7 @@ function renderGroup() {
     live = keys.map(accountView);
     nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
     view.querySelectorAll("[data-compare-key]").forEach(x => x.setAttribute("aria-pressed", String(compared.has(x.dataset.compareKey))));
-    keepPlace(() => {
+    const redraw = () => {
       const panel = view.querySelector(".accounts > .panel.account");
       trends[0]={key:keys,now:nowAll,label:selectedView().a.label || "선택 계좌"};
       refreshPanel(panel,selectedView(),keys);
@@ -745,7 +750,11 @@ function renderGroup() {
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
       if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
-    });
+    };
+    // A floating filter is the active task; do not compensate page scroll for
+    // changed summary/holding heights while its control is open.
+    if (button.closest(".range-float")) redraw(); else keepPlace(redraw);
+    rangeScrollHandler?.();
   }));
   view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
     giftMode = button.dataset.giftMode;
