@@ -11,7 +11,7 @@ const screens={today:["/log.html#/today",".today-page"],assets:["/log.html#/asse
 test("F2 production: 20 separate adversarial paths and cross-palette layout",{timeout:600000},async()=>{
  const server=await serveDemo(),origin=new URL(server.url).origin,b=await launchBrowser(),engine=process.env.PLAYWRIGHT_BROWSER||"chromium",dir=resolve(root,"browser-artifacts/f-baseline/f2-production",engine);
  await mkdir(dir,{recursive:true});const rows=[];
- async function open(ctx,p,screen){let [path,ready]=screens[screen];await p.goto(origin+path);await p.locator(ready).first().waitFor({timeout:12000})}
+ async function open(ctx,p,screen){let [path,ready]=screens[screen];await p.goto(origin+path);await p.locator(ready).first().waitFor({timeout:12000});if(screen==="market"){const b=p.locator(".chart-open");if(await b.count())await b.click();}/* F안: 휴대폰 차트는 열어야 보인다 */}
  const cases=[
  ["N31","today",async p=>{assert.ok(await p.locator(".today-actions").evaluate(e=>e.compareDocumentPosition(document.querySelector(".today-wealth"))&Node.DOCUMENT_POSITION_FOLLOWING))}],
  ["N32","today",async p=>{await p.locator(".today-actions a[href*=market]").first().click();await p.waitForURL(/market\/levels/)}],

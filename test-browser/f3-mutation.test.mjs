@@ -99,7 +99,7 @@ test("F3 nine mutations with paired clean control and real application oracle",{
       }
       const p=await ctx.newPage();p.setDefaultTimeout(12000);
       await p.clock.setFixedTime(new Date(fixedTime));
-      await p.goto(origin+screens[screen][0]);await p.locator(screens[screen][1]).first().waitFor();
+      await p.goto(origin+screens[screen][0]);await p.locator(screens[screen][1]).first().waitFor();if(screen==="market"){const b=p.locator(".chart-open");if(await b.count())await b.click();}/* F안: 휴대폰 차트는 열어야 보인다 */
       try{
         const evidence=await fn(p);
         return {status:mutant?"SURVIVED":"CONTROL_PASS",injected,evidence};

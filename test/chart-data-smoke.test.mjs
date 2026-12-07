@@ -64,7 +64,12 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
     assert.match(body, /QLD/);
     assert.match(body, /1종목 지연/, "최근 수집 스냅숏도 오래된 개별 종가가 있으면 완료로 표시하지 않는다");
     assert.match(body, /QLD 2026-11-25 \(필요 2026-11-27\)/);
+    // F안: 휴대폰은 차트를 닫힌 채로 시작하고, '차트 보기' 단추로 연다.
+    assert.equal(window.document.querySelector(".chart-host"), null, "모바일 첫 화면에는 차트를 띄우지 않음");
+    window.document.querySelector(".chart-open").click();
+    await new Promise(resolve => setTimeout(resolve, 150));
     assert.ok(window.document.querySelector(".chart-host"));
+    assert.ok(window.document.querySelector(".chart-close"), "열린 차트는 접을 수 있음");
     assert.equal(window.document.querySelectorAll(".quick-symbols .quick-pick").length, 2,
       "모바일에서 차트보다 위에서 종목을 선택할 수 있음");
     assert.equal(window.document.querySelectorAll(".chart-mobile-nav button").length, 5,

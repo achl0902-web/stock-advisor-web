@@ -56,7 +56,7 @@ test("independent F2R 30 diagnostic journeys",{timeout:600000},async()=>{
  try{await mockProduction(ctx,o,{expanded:true,fullRoutes:true,fixedTime:"2026-12-07T03:00:00Z",...options});
  if(["A18","A19","A20","A21"].includes(id))await installChartProbe(ctx,o);const flush=await attachJourneyMetrics(ctx,r,o);
  const p=await ctx.newPage();await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));
- await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});if(id==="A01")r.initialTarget=await initialTarget(p.locator(`#tabbar a[data-tab="assets"]`));const outcome=await fn(p,r);Object.assign(r,outcome||{status:"PASS"});
+ await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});if(screen==="market"){const b=p.locator(".chart-open");if(await b.count())await b.click();}/* F안: 휴대폰 차트는 열어야 보인다 */if(id==="A01")r.initialTarget=await initialTarget(p.locator(`#tabbar a[data-tab="assets"]`));const outcome=await fn(p,r);Object.assign(r,outcome||{status:"PASS"});
  await flush(p);await p.screenshot({path:resolve(dir,id+".png"),fullPage:true,timeout:8000});
  }catch(e){r.status="FAIL";r.error=String(e).slice(0,700)}finally{await ctx.close();rows.push(r)}
  }}finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
