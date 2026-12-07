@@ -29,6 +29,7 @@ test("F5 M15: actual records, decision detail, scorecard, ETF and legacy route a
     await p.locator("#run-search").fill("SYN-A");
     await p.locator('#run-results a[href^="#/run/"]').click();
     await p.getByText("합성 판단 본문입니다.",{exact:true}).waitFor();
+    await p.locator(".checks > summary").click();
     await p.getByText("합성 점검",{exact:true}).waitFor();
     assert.match(await p.locator(".hero").innerText(),/Synthetic A/);
     await p.locator('a.back').click();
