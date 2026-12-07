@@ -15,7 +15,7 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  ["N32","today",async p=>{await p.locator(".today-actions a[href*=market]").first().click();await p.waitForURL(/market\/levels/)}],
  ["N33","today",async p=>{await p.locator(".today-order-action").first().click();await p.locator("#run-search").waitFor();assert.ok(await p.locator("#run-search").inputValue())}],
  ["N34","today",async p=>{assert.match(await p.locator(".strategy").innerText(),/미국 종가 기준/);await p.locator(".fc-date-main").waitFor()}],
- ["N35","today",async p=>{await p.locator(".today-wealth a").click();await p.locator(".range-custom[open]").waitFor()}],
+ ["N35","today",async p=>{const a=p.locator(".today-wealth a");assert.ok(await a.evaluate(e=>{const r=e.getBoundingClientRect(),dock=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,dock?.top??innerHeight)}),"Today asset entry must be in initial mobile viewport");await a.click();await p.locator(".range-custom[open]").waitFor()}],
  ["N36","market",async p=>{const q=p.locator(".quick-pick");assert.ok(await q.count()>1);await q.nth(1).click();await p.locator(".quick-pick.is-active").waitFor()}],
  ["N37","market",async p=>{await p.getByRole("button",{name:"차트를 과거로 이동"}).click();await p.locator(".stage").waitFor()}],
  ["N38","market",async p=>{await p.getByRole("button",{name:"차트 가로축 확대"}).click();await p.locator(".stage").waitFor()}],
