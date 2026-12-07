@@ -206,8 +206,8 @@ function bindRange() {
   });
   const updatePosition = () => {
     if (!bar.isConnected) {
-      window.removeEventListener("scroll", updatePosition);
-      window.removeEventListener("resize", updatePosition);
+      bar.ownerDocument.defaultView?.removeEventListener("scroll", updatePosition);
+      bar.ownerDocument.defaultView?.removeEventListener("resize", updatePosition);
       if (rangeScrollHandler === updatePosition) rangeScrollHandler = null;
       if (rangeResizeHandler === updatePosition) rangeResizeHandler = null;
       return;
@@ -570,7 +570,7 @@ function holdBlock(v) {
 // 계좌 칸: 이름·평가액, 성과 추이, 목표, 보유종목 구성. 구성(data-hold)과 평가액(data-total)은 끝날을 옮기면 그 자리에서 바뀐다
 // (live: 성과 추이 끝에 붙일 지금 평가액은 끝날과 상관없이 지금 값)
 function assetHeader(v, keys) {
-  const title = keys.length===1 ? accountShort(keys[0]) : "선택 계좌 합계";
+  const title = keys.length===1 ? (v.a.label || accountShort(keys[0])) : "선택 계좌 합계";
   const scope=keys.map(accountShort).join(" · ");
   const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
