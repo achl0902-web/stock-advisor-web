@@ -9,7 +9,7 @@ Purpose: correctly identify actual assets, period performance, required action w
 
 - Red Team: avoid scroll compensation during focused controls; adapt account selection to one row when space permits; date entry precedes step controls; maintain visible period dates. Gift settings stay closed just below period presets and appear only with actual gift history. These placement decisions are subject to measured common-path scroll and focus checks.
 
-- Today: action and strategy before reference wealth, judgment and events. Reached and approaching price conditions must remain separate; order links retain symbol context. Desktop uses asymmetric primary/secondary columns; mobile follows the same DOM order.
+- Today: action first, then compact wealth entry before the potentially long strategy; judgment and events remain secondary. Reached and approaching price conditions must remain separate; order links retain symbol context. Desktop uses asymmetric primary/secondary columns; mobile follows the same DOM order.
 - Market: compact index tape, actual Funnest chart as primary work surface, watch and price ladder as supporting tools, heatmap as secondary analysis. Do not duplicate Today navigation. Never modify the chart engine to achieve a visual effect.
 - Journal: title, judgment/score navigation, search and account filters, chronological rows with rules instead of repeated boxes. Decision details and signed results remain visible without truncation; decorative stamp texture is not necessary.
 - Surfaces: content is flat, rules separate topics, controls use contrast-bearing boundaries; existing floating period control retained. Avoid blur on ordinary headers. Four palettes, existing paths and initial selection preserved.
