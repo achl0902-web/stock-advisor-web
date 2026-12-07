@@ -161,6 +161,9 @@ function bindRange() {
   const portable = slot.querySelector(".range-portable");
   const floating = bar.querySelector(".range-float");
   const filter = view.querySelector(".account-filter");
+  // Portal the single floating shell to the view root: WebKit can otherwise
+  // anchor fixed descendants to the nested workspace/container on reflow.
+  view.append(floating);
   const filterButton = floating.querySelector("[data-float-accounts]");
   const filterTarget = floating.querySelector(".float-account-slot");
   const filterSlot = document.createElement("div");
@@ -213,10 +216,11 @@ function bindRange() {
       return;
     }
     const r = bar.getBoundingClientRect();
+    const slotRect = slot.getBoundingClientRect();
     const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
     // While the disclosed account control is being used, changing holdings can
     // shrink the page and move the scroll boundary. Do not move a live control.
-    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
+    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && slotRect.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
@@ -721,7 +725,8 @@ function renderGroup() {
   trends=[];
   const liveView=()=>keys.length===1?live[0]:mergedView(live);
   view.innerHTML=`<div class="accounts">${accountPanel(selectedView(),keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
-  view.querySelector("[data-asset-compare]").addEventListener("toggle",paintComparison);
+  const comparison=view.querySelector("[data-asset-compare]");
+  comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
   view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
     const k = button.dataset.compareKey;
