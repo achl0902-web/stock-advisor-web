@@ -6,19 +6,38 @@
 // 다시 보이려면 false로 바꾼다(데이터는 그대로이고 시세판 번들을 다시 빌드할 필요 없음).
 window.saHideCrypto = true;
 (function () {
-  try {
-    var v = new URLSearchParams(location.search).get("view");
-    if (v === "family") localStorage.setItem("sa:view", "family");
-    window.saFamily = v === "family" || localStorage.getItem("sa:view") === "family";
-  } catch (e) { window.saFamily = new URLSearchParams(location.search).get("view") === "family"; }
+  function locked() {
+    if (window.saFamily || new URLSearchParams(location.search).get("view") === "family") return true;
+    try { return localStorage.getItem("sa:view") === "family"; } catch (e) { return false; }
+  }
+  function purge() {
+    // Only this application's namespace, not other GitHub Pages projects on the origin.
+    try {
+      localStorage.setItem("sa:view", "family");
+      Object.keys(localStorage).filter(k => k.startsWith("sa:") && k !== "sa:view" && k !== "sa:theme").forEach(k => localStorage.removeItem(k));
+    } catch (e) { /* every private entry point also rejects family mode */ }
+    try {
+      Object.keys(sessionStorage).filter(k => k.startsWith("sa:")).forEach(k => sessionStorage.removeItem(k));
+    } catch (e) {}
+  }
+  window.saFamily = locked();
   if (window.saFamily) {
     document.documentElement.classList.add("family");
-    // Personal credentials and cached private blobs must not remain on a shared device.
-    try {
-      localStorage.removeItem("sa:settings");
-      Object.keys(localStorage).filter(k => /^sa:(blob:|b2:|b3:)/.test(k)).forEach(k => localStorage.removeItem(k));
-    } catch (e) { /* every private entry point also rejects family mode */ }
+    purge();
   }
+  // Existing personal documents in other tabs or BFCache must not remain readable
+  // after this origin enters family mode. Set the request guard before discarding DOM.
+  function enforce() {
+    if (window.saFamily || !locked()) return;
+    window.saFamily = true;
+    purge();
+    document.body?.replaceChildren();
+    location.replace("log.html?view=family#/assets");
+  }
+  addEventListener("storage", function (e) { if (e.key === "sa:view" || e.key === null) enforce(); });
+  addEventListener("pageshow", enforce);
+  document.addEventListener("visibilitychange", enforce);
+  addEventListener("popstate", enforce);
 })();
 (function () {
   var el = document.getElementById("tabbar");
