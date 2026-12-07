@@ -37,6 +37,15 @@ function renderRunResults() {
   view.querySelector("#run-search-summary").textContent = `전체 ${state.model.doneIds.length}건 · 불러온 ${shownRuns().length}건 중 ${matches.length}건 표시${moreLeft() ? " · 이전 판단은 아래에서 추가로 불러올 수 있습니다." : ""}`;
 }
 
+// 기록 첫 문장(F안 P6): 채점 결과를 건수로 말한다. 비율만 크게 쓰지 않고, 적중은 성과가 아니므로 상승·하락색을 쓰지 않는다.
+function logSentence() {
+  const ss = scoreSummary("now");
+  if (!ss.hitD) return `<p class="log-sentence">아직 채점된 판단이 없어요</p>`;
+  const small = ss.hitD < 10;
+  return `<p class="log-sentence">채점된 판단 ${ss.hitD}건 중 ${ss.hitN}건이 시장을 이겼어요</p>
+    <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/log/score">성적 자세히</a></p>`;
+}
+
 export function renderRuns(initialQuery = null) {
   if (initialQuery != null) query = String(initialQuery);
   const m = state.model;
@@ -47,6 +56,7 @@ export function renderRuns(initialQuery = null) {
   view.innerHTML = `
     <div class="log-intro"><h1>판단 기록</h1></div>
     ${subtabs(TABS, "runs")}
+    ${logSentence()}
     <div class="log-search">
       <label for="run-search">판단 검색</label>
       <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜·판단 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
