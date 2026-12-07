@@ -674,3 +674,55 @@ test("F3 RT03/R22: same slider and account filter, focus retained in both direct
     }
   } finally {await browser?.close();await server.close();}
 });
+
+// M07/M10: a text-size stress proxy, not a native browser zoom or VoiceOver certification.
+test("F3 M07: short viewport and 200% text-size stress evidence", {timeout:60000},async()=>{
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const {writeFile}=await import("node:fs/promises");
+  const server=await serveDemo(); let browser;
+  try{
+    browser=await launchBrowser();
+    const context=await browser.newContext({viewport:{width:320,height:390},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(server.url).origin;
+    await mockProduction(context,origin,{expanded:true,dense:true});
+    const page=await context.newPage();
+    await page.goto(origin+"/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+    await page.locator("[data-float-accounts]").click();
+    const geometry=await page.evaluate(()=>{
+      const floating=document.querySelector(".range-float").getBoundingClientRect();
+      const dock=document.querySelector(".tabbar").getBoundingClientRect();
+      const header=document.querySelector(".top").getBoundingClientRect();
+      return {floatingTop:floating.top,floatingBottom:floating.bottom,dockTop:dock.top,headerBottom:header.bottom};
+    });
+    assert.ok(geometry.floatingTop>=geometry.headerBottom-1);
+    assert.ok(geometry.floatingBottom<=geometry.dockTop+1);
+    await page.locator("[data-float-accounts]").click();
+    await page.evaluate(()=>scrollTo(0,0));
+    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+    // Snapshot original computed sizes before mutation to avoid compounding descendants.
+    await page.evaluate(()=>{
+      const nodes=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement &&
+        (["INPUT","BUTTON","SUMMARY"].includes(e.tagName)||[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())));
+      const sizes=nodes.map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]);
+      for(const [el,size] of sizes)if(Number.isFinite(size)&&size>0)el.style.fontSize=(2*size)+"px";
+    });
+    const result=await page.evaluate(()=>{
+      const overflow=Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth);
+      const clipped=[...document.querySelectorAll(".account [data-total], .perf b, .compare-pick, .range-handles button, .tabbar a")]
+        .filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth>0)
+        .map(e=>({className:e.className,width:e.clientWidth,scrollWidth:e.scrollWidth}));
+      return {overflow,clipped,viewport:{width:innerWidth,height:innerHeight}};
+    });
+    const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
+    const dir=resolve(root,"browser-artifacts","f-baseline",engine,"text-stress");
+    await mkdir(dir,{recursive:true});
+    await page.screenshot({path:resolve(dir,"320x390-200pct.png"),fullPage:true});
+    await writeFile(resolve(dir,"result.json"),JSON.stringify({geometry,result,method:"computed text size x2 proxy; not native browser zoom"},null,2));
+    assert.equal(result.overflow,0,"200% text-size proxy horizontal overflow");
+    assert.deepEqual(result.clipped,[],"200% text-size proxy clipped primary controls/financial values");
+    await context.close();
+  }finally{await browser?.close();await server.close();}
+});
