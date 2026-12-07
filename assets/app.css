@@ -911,3 +911,12 @@ details.rung { display: block; }
   .seg, .seg-fill { min-width: 0; max-width: 100%; }
   .seg a, .seg button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 }
+
+/* ---------- F안 P2: 상단 띠 축소 ----------
+   상단은 고정된 머리글이 아니라 화면과 함께 흘러가는 도구 줄이다. 브랜드 글자는 화면에서 빼고(링크·이름은 낭독기에 남김),
+   신선도·화면 모양·다시 읽기·설정만 오른쪽에 둔다. 콘텐츠가 첫 화면의 주인공이 된다(DESIGN_SEED §8). */
+.top { position: static; background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.top-inner { min-height: 48px; padding-block: 4px 0; }
+.top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.top-tools { margin-left: auto; }
+.sync { font-size: 12px; color: var(--dim); }

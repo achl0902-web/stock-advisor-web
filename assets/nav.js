@@ -1,4 +1,4 @@
-// 오늘·자산·시장·기록 공용 최상위 메뉴. 기존 링크는 유지하면서 첫 주소는 오늘로 보낸다.
+// 자산·오늘·시장·기록 공용 최상위 메뉴. 기존 링크는 유지하면서 첫 주소는 자산으로 보낸다(F안, 2026-12-07 사용자 결정).
 // 판단 일지 안에서는 해시만 바꾸고(새로 읽지 않음), 시세판에서는 판단 일지로 넘어간다.
 // 가족 보기: 한 번 설정하면 이 기기의 표시 모드로 유지한다.
 // URL의 view=all만으로 이 상태를 해제하지 않는다. (권한 분리 기능은 아님.)
@@ -44,9 +44,9 @@ window.saHideCrypto = true;
   var el = document.getElementById("tabbar");
   if (!el) return;
   var page = el.dataset.current || ""; // "sise"(시장 차트) 또는 "log"(오늘·자산·기록 등)
-  // 기본 주소는 오늘. 공유용 가족 보기는 자산부터 열고, 명시적인 #market은 시세판 그대로 둔다.
+  // 기본 주소는 자산. 명시적인 #market은 시세판 그대로 둔다.
   if (page === "sise" && (!location.hash || location.hash === "#/")) {
-    location.replace("log.html" + location.search + (window.saFamily ? "#/assets" : "#/today"));
+    location.replace("log.html" + location.search + "#/assets");
     return;
   }
   if (page === "sise" && location.hash !== "#market") { location.replace("log.html" + location.search + location.hash); return; }
@@ -58,8 +58,8 @@ window.saHideCrypto = true;
   var familyQuery = window.saFamily ? "?view=family" : "";
   var pre = page === "sise" ? "log.html" + familyQuery : "";
   var TABS = [
-    ["today", "오늘", pre + "#/today", '<path d="M3 10.5 12 3l9 7.5V21h-7v-7h-4v7H3z"/>'],
     ["assets", "자산", pre + "#/assets", '<circle cx="12" cy="12" r="8"/><path d="M12 4v8l6.2 5"/>'],
+    ["today", "오늘", pre + "#/today", '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
     ["sise", "시장", "./index.html" + familyQuery + "#market", '<path d="M7 4.5v3M7 14.5v5M17 4.5v5M17 16.5v3"/><rect x="5" y="7.5" width="4" height="7" rx="1"/><rect x="15" y="9.5" width="4" height="7" rx="1"/>'],
     ["log", "기록", pre + "#/log", '<path d="M8.5 7h10.5M8.5 12h10.5M8.5 17h10.5"/><path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" stroke-width="2.4"/>'],
   ];

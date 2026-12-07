@@ -43,7 +43,7 @@ if (FAMILY) {
 
 function route({ keep = false } = {}) {
   let path = currentPath();
-  if (path === "") { location.replace("#/" + (FAMILY ? "assets" : "today")); return; }
+  if (path === "") { location.replace("#/assets"); return; }
   // 없어진 DC·코인 상세 주소는 단일 통합 자산 화면으로 보낸다.
   if (["assets/pension", "assets/crypto", "assets/long"].includes(path)) { history.replaceState(null, "", "#/assets"); path = "assets"; }
   if (FAMILY && path !== "assets") { history.replaceState(null, "", "#/assets"); path = "assets"; }
@@ -124,7 +124,7 @@ function renderSetup(message) {
     settings.save({ owner, repo, token });
     Object.assign(state,{repo:null,model:null,strategy:null});
     lastPath = null;
-    const start = FAMILY ? "#/assets" : "#/today";
+    const start = "#/assets";
     if (location.hash !== start) location.hash = start;
     if (booting) booting.finally(() => boot()); else boot();
   });
