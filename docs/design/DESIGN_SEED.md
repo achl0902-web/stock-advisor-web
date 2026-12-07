@@ -6,3 +6,5 @@ Purpose: correctly identify actual assets, period performance, required action w
 - Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
 - Solid content surface; translucent floating control only when scrolling makes it necessary; reduce-transparency override, no decorative gradients. Native accessible semantics with existing custom visual controls. Do not draw new browser-default looking controls.
 - Acceptance: 320/390 normal viewport shows financial summary/status; 44px major touch targets; 200% computed text stress; one range and donut; no private requests in family mode. Native iOS/VoiceOver not run per user. CI evidence is not WCAG certification.
+
+- Red Team: avoid scroll compensation during focused controls; adapt account selection to one row when space permits; date entry precedes step controls; maintain visible period dates. Gift settings stay closed just below period presets and appear only with actual gift history. These placement decisions are subject to measured common-path scroll and focus checks.
