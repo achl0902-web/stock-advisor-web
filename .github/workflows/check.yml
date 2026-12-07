@@ -6,6 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Cancel superseded PR runs, including the expensive audit matrix.
+concurrency:
+  group: web-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   pages: read
@@ -72,7 +77,7 @@ jobs:
   # Full audit uses identical fixtures and harness on frozen original/candidate.
   # Baseline failures are evidence, not success of the candidate release.
   f_journey_matrix:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'f-design/phase-3'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'f-design/'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
