@@ -44,7 +44,7 @@ function logSentence() {
   if (!ss.hitD) return `<p class="log-sentence">아직 채점된 판단이 없어요</p>`;
   const small = ss.hitD < 10;
   return `<p class="log-sentence">채점된 판단 ${ss.hitD}건 중 ${ss.hitN}건이 시장을 이겼어요</p>
-    <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/log/score">성적 자세히</a></p>`;
+    <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/score">성적 자세히</a></p>`;
 }
 
 export function renderRuns(initialQuery = null) {
