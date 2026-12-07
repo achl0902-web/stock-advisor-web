@@ -855,8 +855,8 @@ details.rung { display: block; }
 .today-page { gap: 12px; }
 .today-heading { padding: 10px 0 0; }
 .today-heading h1, .log-intro h1 { font-size: clamp(26px, 6vw, 36px); line-height: 1.2; letter-spacing: -.035em; }
-.today-primary, .today-secondary { display: grid; align-content: start; min-width: 0; gap: 18px; }
-.today-primary > *, .today-secondary > * { min-width: 0; }
+.today-overview, .today-primary, .today-secondary { display: grid; align-content: start; min-width: 0; gap: 18px; }
+.today-overview > *, .today-primary > *, .today-secondary > * { min-width: 0; }
 .today-page .panel { border-radius: 0; background: transparent; padding: 12px 0 0; border-top: 1px solid var(--line); box-shadow: none; }
 .today-page .today-actions { border-top: 2px solid var(--accent); }
 .today-page .today-actions h3 { margin: 12px 0 2px; }
@@ -872,7 +872,9 @@ details.rung { display: block; }
 .today-page .strategy .st-state { font-size: 22px; }
 @media (min-width: 1024px) {
  .today-page { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; }
- .today-heading, .today-fresh { grid-column: 1 / -1; }
+ .today-heading, .today-fresh, .today-overview { grid-column: 1 / -1; }
+ .today-overview { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; }
+ .today-overview > .today-wealth { border-left: 1px solid var(--line); padding-left: 26px; }
  .today-secondary { border-left: 1px solid var(--line); padding-left: 26px; }
 }
 .log-intro { padding-block: 10px 2px; }
