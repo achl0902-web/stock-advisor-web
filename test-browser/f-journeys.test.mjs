@@ -1,0 +1,296 @@
+// 09_INDEPENDENT_USER_JOURNEYS.md: exact J01–J20 and R21–R30 IDs.
+// Tests run against production pages with synthetic network data. Assertions are
+// deliberately narrow; a passing automated assertion is not a human UX test.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdir,writeFile} from "node:fs/promises";
+import {resolve} from "node:path";
+import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {mockProduction} from "./helpers/mock-production.mjs";
+import {dates} from "../test/fixtures/f-design.mjs";
+
+const selected = (p,k)=>p.locator('[data-compare-key="'+k+'"]');
+const total = p=>p.locator(".account [data-total] [data-krw]");
+const amount = async p=>Number(await total(p).getAttribute("data-krw"));
+const perf = p=>p.locator(".account .perf");
+const checkRate = async(p,value)=>assert.match(await perf(p).innerText(),new RegExp(value.replace(".","[.,]")+"\\s*%"));
+const openAsset = async(p,origin)=>{
+  await p.goto(origin+"/log.html#/assets");
+  await p.locator(".range-custom[open]").waitFor();
+};
+const setAccount = async(p,key,on)=>{
+  const button=selected(p,key);
+  if((await button.getAttribute("aria-pressed"))!==String(on)) await button.click();
+  assert.equal(await button.getAttribute("aria-pressed"),String(on));
+};
+const single = async(p,k)=>{
+  await setAccount(p,k,true);
+  for(const other of ["main","bio","pension"]) if(other!==k && await selected(p,other).count()) await setAccount(p,other,false);
+};
+const scrollBottom = async p=>{await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));};
+const pinned = async p=>{await scrollBottom(p);await p.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);};
+const noOverflow = async p=>assert.equal(await p.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)),0);
+const shareNotice = p=>p.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false});
+const actual = p=>p.locator("[data-gift-mode=actual]");
+const virtual = p=>p.locator("[data-gift-mode=without]");
+const dateField = (p,end)=>p.locator('[data-date="'+end+'"]');
+const fromThumb = p=>p.locator('.slider input[data-end=from]');
+const toThumb = p=>p.locator('.slider input[data-end=to]');
+const market = async(p,origin)=>{
+  await p.goto(origin+"/index.html#market");
+  await p.locator(".stage").waitFor();
+};
+const cases=[
+  {id:"J01",title:"투자 총액과 누적 수익률",run:async({p,o})=>{
+    await openAsset(p,o); await setAccount(p,"pension",true);
+    assert.equal(await amount(p),390); await checkRate(p,"11.43");
+  }},
+  {id:"J02",title:"운용계좌만 평가액",run:async({p,o})=>{
+    await p.goto(o+"/log.html#/today");await p.locator(".today-total").waitFor();
+    assert.match(await p.locator(".today-total").innerText(),/180원/);
+    await p.locator('.today-wealth a[href="#/assets"]').click();
+    await p.locator(".range-custom[open]").waitFor();
+    assert.equal(await amount(p),180);
+    assert.equal(await selected(p,"pension").getAttribute("aria-pressed"),"false");
+  }},
+  {id:"J03",title:"선택 기간과 당일 구분",limit:"PARTIAL: 당일 독립 수익 지표는 미제공; 날짜별 기준 검증",run:async({p,o})=>{
+    await openAsset(p,o);await p.locator(".range-fine > summary").click();
+    await dateField(p,"from").fill(dates[1]);await dateField(p,"from").dispatchEvent("change");
+    assert.match(await p.locator(".perf-baseline").innerText(),/전일 종가/);
+    assert.match(await p.locator(".perf-facts").innerText(),/기초 평가금액/);
+    assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
+  }},
+  {id:"J04",title:"특정 종목 비중",run:async({p,o})=>{
+    await openAsset(p,o);assert.equal(await p.locator(".donut").count(),1);
+    assert.match(await p.locator(".donut").getAttribute("aria-label"),/Synthetic A 67%/);
+    assert.match(await p.locator(".donut").getAttribute("aria-label"),/Synthetic C 33%/);
+  }},
+  {id:"J05",title:"다음 주문 또는 관심가",run:async({p,o})=>{
+    await p.goto(o+"/log.html#/today");
+    const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');
+    await a.waitFor();assert.match(await a.innerText(),/합성 관심가/);
+    await p.locator(".today-order-action").waitFor();
+    await a.click();await p.waitForURL(/#\/market\/levels\/SYN-A$/);
+    await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
+  }},
+  {id:"J06",title:"QLD 복귀 전망 기준일",run:async({p,o})=>{
+    await p.goto(o+"/log.html#/today");
+    await p.locator(".st-fc").waitFor();
+    assert.match(await p.locator(".strategy").innerText(),/2026-12-02 미국 종가 기준/);
+    assert.match(await p.locator(".fc-date-main").innerText(),/12\/10/);
+    assert.match(await p.locator(".fc-date-range").innerText(),/12\/8~12\/24/);
+  }},
+  {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",limit:"PARTIAL: 순차 비교; F안 동시 비교는 Phase 4",run:async({p,o})=>{
+    await openAsset(p,o);const date=await fromThumb(p).getAttribute("aria-valuetext");
+    await single(p,"main");await checkRate(p,"20.00");
+    await single(p,"pension");await checkRate(p,"5.00");
+    assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),date);
+  }},
+  {id:"J08",title:"주·바이오·DC 연속 비교",run:async({p,o})=>{
+    await openAsset(p,o);
+    for(const [k,v] of [["main",120],["bio",60],["pension",210]]){
+      await single(p,k);assert.equal(await amount(p),v);
+    }
+  }},
+  {id:"J09",title:"DC 위험자산 한도",run:async({p,o})=>{
+    await openAsset(p,o);await single(p,"pension");
+    assert.match(await p.locator(".gauge").innerText(),/100(?:[.,]0)?%\s*\/ 한도 70%/);
+    assert.match(await p.locator(".gauge").innerText(),/30(?:[.,]0)?%p 넘었습니다/);
+  }},
+  {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o})=>{
+    await openAsset(p,o);await single(p,"main");await checkRate(p,"50.00");
+    await p.locator(".gift-settings > summary").click();await virtual(p).click();
+    await checkRate(p,"20.00");assert.equal(await amount(p),120);
+    assert.match(await p.locator(".gift-scenario-label").innerText(),/가상 시나리오/);
+  }},
+  {id:"J11",title:"원화와 달러 성과",run:async({p,o})=>{
+    await openAsset(p,o);await checkRate(p,"20.00");await p.locator("[data-unit=USD]").click();
+    await checkRate(p,"20.00");assert.match(await perf(p).innerText(),/\$/);
+    await p.locator("[data-unit=KRW]").click();assert.match(await perf(p).innerText(),/원/);
+  }},
+  {id:"J12",title:"정확한 시작·종료 날짜",run:async({p,o})=>{
+    await openAsset(p,o);await p.locator(".range-fine > summary").click();
+    await dateField(p,"to").fill(dates[0]);await dateField(p,"to").dispatchEvent("change");
+    assert.equal(await dateField(p,"from").inputValue(),dates[0]);
+    assert.equal(await dateField(p,"to").inputValue(),dates[0]);assert.equal(await amount(p),150);
+    await dateField(p,"to").fill(dates[1]);await dateField(p,"to").dispatchEvent("change");
+    assert.equal(await amount(p),180);
+  }},
+  {id:"J13",title:"하단 종목 조회 중 기간 조정",height:390,run:async({p,o})=>{
+    await openAsset(p,o);await pinned(p);
+    await p.locator('.range-float [data-select-end=from]').click();
+    await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
+    assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
+    assert.equal(await p.locator(".slider").count(),1);
+  }},
+  {id:"J14",title:"시장 방문 후 자산 상태 복원",run:async({p,o})=>{
+    await openAsset(p,o);await setAccount(p,"pension",true);await p.locator("[data-unit=USD]").click();
+    await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
+    const before=await fromThumb(p).getAttribute("aria-valuetext");
+    await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    assert.equal(await selected(p,"pension").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),before);
+  }},
+  {id:"J15",title:"일부 시세 지연",options:{stale:true},run:async({p,o})=>{
+    await openAsset(p,o);
+    assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
+    await p.locator(".price-status details > summary").click();
+    assert.match(await p.locator(".price-status").innerText(),/SYN-A: 2026-12-01/);
+  }},
+  {id:"J16",title:"시세 수집 후 자산 검증",options:{stale:true},limit:"PARTIAL: 실제 백엔드 수집 대신 동일 프런트 요청·응답 계약 모의",run:async({p,o,m})=>{
+    await market(p,o);
+    await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
+    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
+    await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
+    assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/board.yml/dispatches"));
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
+  }},
+  {id:"J17",title:"연결 실패 후 재시도",run:async({p,o,m})=>{
+    m.failNext({path:"commits",abort:true});
+    await p.goto(o+"/log.html#/assets");await p.locator("#retry").waitFor();
+    await p.locator("#retry").click();await p.locator(".range-custom[open]").waitFor();assert.equal(await amount(p),180);
+    for(const status of [500,401,403,404]){
+      m.failNext({path:"commits",status});await p.locator("#refresh").click();
+      if(status===500){await p.locator("#retry").waitFor();await p.locator("#retry").click();}
+      else {await p.locator("#setup-form").waitFor();assert.equal(await p.locator(".account").count(),0);await p.reload();}
+      await p.locator(".range-custom[open]").waitFor();assert.equal(await amount(p),180);
+    }
+    m.failNext({path:"commits",delay:250});
+    await p.locator("#refresh").click();await p.locator('#tabbar a[data-tab=log]').click();
+    await p.locator("#run-results").waitFor();assert.equal(await p.locator(".account").count(),0);
+  }},
+  {id:"J18",title:"승인된 공유 데이터 제공",limit:"BLOCKED_PRODUCT: 승인 데이터셋 없음; fail-closed만 검증",run:async({p,o,m})=>{
+    await p.goto(o+"/log.html?view=family#/assets");await shareNotice(p).waitFor();
+    assert.equal(m.seen.length,0);assert.equal(await p.locator(".account").count(),0);
+  }},
+  {id:"J19",title:"공유 상태 개인 접근 차단",run:async({p,o,m})=>{
+    for(const path of ["/log.html?view=family#/settings","/log.html?view=all#/log","/index.html?view=family#market"]){
+      await p.goto(o+path);await shareNotice(p).waitFor();
+      assert.equal(await p.locator('input[name=token]').count(),0);
+    }
+    assert.equal(m.seen.length,0);
+  }},
+  {id:"J20",title:"키보드 기간 조정 및 성과 조회",limit:"PARTIAL: 키보드·DOM 값 검증; 인지 및 스크린리더 실험 아님",run:async({p,o})=>{
+    await openAsset(p,o);await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
+    assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
+    await p.keyboard.press("Tab");assert.notEqual(await p.evaluate(()=>document.activeElement?.tagName),"BODY");
+    await perf(p).waitFor();
+  }},
+  {id:"R21",title:"빠른 계좌 토글 20회",width:375,height:390,limit:"PARTIAL: JS click 반복; 실제 손가락 연속 조작은 미검증",run:async({p,o})=>{
+    await openAsset(p,o);const before=await amount(p);
+    const b=selected(p,"pension");await b.evaluate(el=>{for(let i=0;i<20;i++)el.click();});
+    assert.equal(await b.getAttribute("aria-pressed"),"false");assert.equal(await amount(p),before);
+  }},
+  {id:"R22",title:"하단 계좌 및 기간 조작",width:320,options:{dense:true},run:async({p,o})=>{
+    await openAsset(p,o);await pinned(p);await p.locator("[data-float-accounts]").click();
+    await p.locator(".range-float [data-compare-key=pension]").click();assert.equal(await amount(p),390);
+    await p.locator("[data-float-accounts]").click();await fromThumb(p).focus();
+    await p.keyboard.press("ArrowRight");assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
+    assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
+  }},
+  {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true,long:true},run:async({p,o})=>{
+    await openAsset(p,o);await p.locator("[data-period='7']").click();await p.locator("[data-unit=USD]").click();
+    await p.locator(".gift-settings > summary").click();await virtual(p).click();
+    const d=await fromThumb(p).getAttribute("aria-valuetext");
+    await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    assert.equal(await virtual(p).getAttribute("aria-pressed"),"true");assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("[data-period='7']").getAttribute("aria-pressed"),"true");
+    assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
+    await p.reload();await p.locator(".range-custom[open]").waitFor();assert.equal(await actual(p).getAttribute("aria-pressed"),"true");
+  }},
+  {id:"R24",title:"현금 필드 누락",width:768,height:900,options:{missingCash:true},limit:"PARTIAL: 기존 생략=0 계약과 NaN 금지; 원천 누락 의미 구별 필요",run:async({p,o})=>{
+    await openAsset(p,o);assert.doesNotMatch(await p.locator("#view").innerText(),/NaN|Infinity|∞/);
+    assert.equal(await amount(p),180);
+  }},
+  {id:"R25",title:"큰 잔고 및 음수 수익",width:375,options:{large:true},run:async({p,o})=>{
+    await openAsset(p,o);await single(p,"main");
+    assert.equal(await amount(p),120000000000);assert.match(await perf(p).innerText(),/−40[.,]00%/);
+    assert.match(await perf(p).innerText(),/80,000,000,000원/);await noOverflow(p);
+  }},
+  {id:"R26",title:"공유 URL 새로고침과 저장소",width:320,height:390,run:async({p,o,m})=>{
+    await p.goto(o+"/log.html?view=family#/assets");await shareNotice(p).waitFor();
+    await p.reload();await shareNotice(p).waitFor();assert.equal(m.seen.length,0);
+    assert.doesNotMatch(await p.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)])),/PRIVATE_CANARY/);
+  }},
+  {id:"R27",title:"기간 키 조작 후 화면 회전",width:430,height:640,limit:"PARTIAL: viewport 회전 모의; 실제 기기 회전 아님",run:async({p,o})=>{
+    await openAsset(p,o);await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
+    const d=await fromThumb(p).getAttribute("aria-valuetext");await p.setViewportSize({width:640,height:430});
+    await p.waitForTimeout(100);assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
+    assert.equal(await fromThumb(p).evaluate(el=>el===document.activeElement),true);await noOverflow(p);
+  }},
+  {id:"R28",title:"키보드 및 aria-valuetext",width:768,height:640,limit:"PARTIAL: VoiceOver 발화는 실기기 검증 필요",run:async({p,o})=>{
+    await openAsset(p,o);const before=await fromThumb(p).getAttribute("aria-valuetext");
+    await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
+    assert.notEqual(await fromThumb(p).getAttribute("aria-valuetext"),before);
+    assert.equal(await fromThumb(p).getAttribute("aria-label"),"기간 시작일");
+  }},
+  {id:"R29",title:"수집 완료 후에도 지연 경고 유지",width:768,options:{stale:true},limit:"PARTIAL: 실제 외부 수집 미실행",run:async({p,o,m})=>{
+    await market(p,o);assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
+    const old=await p.locator(".fresh").innerText();
+    await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
+    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
+    await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
+    assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
+    assert.ok(m.seen.some(x=>x.path==="git/trees/board-next"));
+    assert.ok(old.includes("지연"));
+  }},
+  {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},limit:"PARTIAL: F안 별도 계좌 비교 미구현",run:async({p,o})=>{
+    await openAsset(p,o);await single(p,"main");const before=await amount(p);
+    await p.locator(".gift-settings > summary").click();await virtual(p).click();
+    assert.equal(await amount(p),before);assert.equal(await p.locator(".donut").count(),1);
+    assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
+    await actual(p).click();assert.equal(await p.locator(".gift-scenario-label").count(),0);
+  }}
+];
+
+test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:600000},async t=>{
+  const server=await serveDemo(),o=new URL(server.url).origin;
+  const browser=await launchBrowser();
+  const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
+  const override=Number(process.env.F_JOURNEY_WIDTH)||0;
+  const target=process.env.F_TARGET_ROOT?"before":"after";
+  const dir=resolve(root,"browser-artifacts","f-baseline",engine,target,"journeys"+(override?"-"+override:""));
+  await mkdir(dir,{recursive:true});
+  const results=[];
+  try{
+    for(const journey of cases) await t.test(journey.id+" "+journey.title,{timeout:45000},async()=>{
+      const width=override||journey.width||390,height=journey.height||844;
+      const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
+      const row={id:journey.id,title:journey.title,width,height,engine,target,clicks:0,keys:0,scrollPx:0,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
+      results.push(row);
+      try{
+        const m=await mockProduction(context,o,{expanded:true,...journey.options});
+        await context.exposeBinding("__fJourneyMetric",(_source,event)=>{
+          if(event.type==="click")row.clicks++;
+          if(event.type==="key")row.keys++;
+          if(event.type==="scroll")row.scrollPx+=event.distance;
+        });
+        await context.addInitScript(()=>{
+          let previous=scrollY;
+          addEventListener("click",()=>window.__fJourneyMetric({type:"click"}),true);
+          addEventListener("keydown",()=>window.__fJourneyMetric({type:"key"}),true);
+          addEventListener("scroll",()=>{const next=scrollY;window.__fJourneyMetric({type:"scroll",distance:Math.abs(next-previous)});previous=next;},{passive:true});
+        });
+        const p=await context.newPage();
+        p.setDefaultTimeout(12000);
+        p.on("pageerror",e=>row.errors.push(String(e.message)));
+        try{
+          await journey.run({p,o,m});
+          assert.deepEqual(row.errors,[]);
+          row.status=journey.limit?journey.limit.split(":")[0]:"PASS";
+        }catch(e){row.status="FAIL";row.error=String(e.message);throw e;}
+        finally{
+          await p.screenshot({path:resolve(dir,journey.id+".png"),timeout:5000}).catch(()=>{});
+          row.privateApiRequests=m.seen.length;
+        }
+      }finally{await context.close();}
+    });
+  }finally{
+    await writeFile(resolve(dir,"results.json"),JSON.stringify(results,null,2));
+    await browser.close();await server.close();
+  }
+});

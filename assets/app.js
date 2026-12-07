@@ -5,7 +5,7 @@ import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
-import { renderAccounts, renderLevels, renderEtf } from "./view-assets.js";
+import { renderAccounts, renderLevels, renderEtf, resetAssetScenario } from "./view-assets.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -122,11 +122,11 @@ function renderSetup(message) {
     const token = String(f.get("token")).trim();
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
-    state.model = null;
+    Object.assign(state,{repo:null,model:null,strategy:null});
     lastPath = null;
     const start = FAMILY ? "#/assets" : "#/today";
     if (location.hash !== start) location.hash = start;
-    boot();
+    if (booting) booting.finally(() => boot()); else boot();
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
@@ -154,7 +154,8 @@ async function boot() {
   document.body.classList.toggle("no-token", !cfg?.token);
   if (FAMILY) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
-  state.repo = new Repo(cfg);
+  const repo = new Repo(cfg);
+  state.repo = repo;
   const first = !state.model;
   if (first) view.innerHTML = `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">저장소를 읽는 중…</p></div>`;
   setSync("불러오는 중", "busy");
@@ -166,9 +167,10 @@ async function boot() {
       const count = Math.max(todayOnly ? 1 : FIRST_PAGE, state.model?.shown || 0);
       const assetOnly = FAMILY || ASSET_ROUTES.has(currentPath());
       const [model, strategy] = await Promise.all([
-        assetOnly ? loadAssetModel(state.repo) : loadModel(state.repo, onProgress, count),
+        assetOnly ? loadAssetModel(repo) : loadModel(repo, onProgress, count),
         assetOnly ? Promise.resolve(null) : fetchStrategyStatus(),
       ]);
+      if (window.saFamily || state.repo !== repo) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
       const at = new Date(model.head.date);
@@ -180,6 +182,9 @@ async function boot() {
         : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
       if (first || lastPath !== "settings") route({ keep: !first });
     } catch (e) {
+      if (window.saFamily || state.repo !== repo) return;
+      // Failed refresh must not leave a prior model available as current data via hash navigation.
+      Object.assign(state, {model:null,strategy:null});
       setSync("연결 실패", "off");
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         if (FAMILY) shareUnavailable(); else renderSetup(e.message);
@@ -197,7 +202,7 @@ async function boot() {
 
 window.addEventListener("hashchange", () => state.model || (!FAMILY && currentPath() === "settings") ? route() : boot());
 document.getElementById("refresh").innerHTML = icon("refresh");
-document.getElementById("refresh").addEventListener("click", boot);
+document.getElementById("refresh").addEventListener("click", () => { resetAssetScenario(); boot(); });
 if (!FAMILY) document.getElementById("settings-link").innerHTML = icon("gear");
 document.addEventListener("visibilitychange", () => {
   // 오래 켜 두었다 다시 열면 새 커밋을 확인

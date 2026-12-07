@@ -1,48 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { readFile, mkdir } from "node:fs/promises";
-import { resolve, sep, extname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium, webkit } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 
-const launchBrowser = () => (process.env.PLAYWRIGHT_BROWSER === "webkit" ? webkit : chromium).launch({
-  headless: true,
-  ...(process.env.PLAYWRIGHT_BROWSER !== "webkit" && process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
-});
-
-const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
-const mime = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-};
-
-async function serveDemo() {
-  const server = createServer(async (req, res) => {
-    const requested = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    const path = resolve(root, "." + requested);
-    if (!path.startsWith(root + sep)) {
-      res.writeHead(403).end();
-      return;
-    }
-    try {
-      const data = await readFile(path);
-      res.writeHead(200, { "content-type": mime[extname(path)] || "application/octet-stream" });
-      res.end(data);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  return {
-    url: `http://127.0.0.1:${server.address().port}/preview-demo.html#/assets`,
-    close: () => new Promise((done) => server.close(done)),
-  };
-}
+import { launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
 
 async function inspectLayout(page) {
   return page.evaluate(async () => {
@@ -609,6 +570,7 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
     await personal.locator(".range-custom[open]").waitFor();
     await personal.evaluate(()=>{
       localStorage.setItem("sa:b3:synthetic-secret","PRIVATE_CANARY_BLOB");
+      localStorage.setItem("board:last","PRIVATE_CANARY_SYMBOL");
       sessionStorage.setItem("sa:synthetic-private","PRIVATE_CANARY_SESSION");
     });
     const shared=await context.newPage();
@@ -632,4 +594,170 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
     assert.equal(mock.seen.length,before,"no private API after family lock");
     await context.close();
   } finally {await browser?.close();await server.close();}
+});
+
+test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, currency and gift; refresh resets scenario", { timeout: 60000 }, async () => {
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(server.url).origin;
+    await mockProduction(context,origin,{gift:true});
+    const page=await context.newPage();
+    await page.goto(origin+"/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    await page.locator("[data-compare-key=pension]").click();
+    await page.locator("[data-unit=USD]").click();
+    await page.locator(".gift-settings > summary").click();
+    await page.locator("[data-gift-mode=without]").click();
+    const from=page.locator('.slider input[data-end=from]');
+    await from.focus(); await page.keyboard.press("ArrowRight");
+    const date=await from.getAttribute("aria-valuetext");
+    await page.locator('#tabbar a[data-tab=sise]').click();
+    await page.waitForURL("**/index.html#market");
+    await page.locator('#tabbar a[data-tab=assets]').click();
+    await page.waitForURL("**/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-gift-mode=without]").getAttribute("aria-pressed"),"true");
+    assert.equal(await from.getAttribute("aria-valuetext"),date);
+    await page.locator("#refresh").click();
+    await page.waitForFunction(()=>document.querySelector("[data-gift-mode=actual]")?.getAttribute("aria-pressed")==="true");
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await from.getAttribute("aria-valuetext"),date);
+    await page.reload();
+    await page.locator(".range-custom[open]").waitFor();
+    assert.equal(await page.locator("[data-gift-mode=actual]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=KRW]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+    await context.close();
+  } finally {await browser?.close();await server.close();}
+});
+
+test("F3 RT03/R22: same slider and account filter, focus retained in both directions, seven widths", { timeout: 120000 }, async () => {
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    for(const width of [320,375,390,430,768,1024,1440]){
+      const context=await browser.newContext({viewport:{width,height:844},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
+      try {
+        const page=await context.newPage();
+        await page.goto(server.url);
+        await page.locator(".range-custom[open]").waitFor();
+        const thumb=page.locator('.slider input[data-end=from]');
+        await thumb.focus();
+        await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"pin must preserve focus "+width);
+        await page.evaluate(()=>scrollTo(0,0));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"unpin must preserve focus "+width);
+        await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+        await page.locator("[data-float-accounts]").click();
+        const account=page.locator(".range-float [data-compare-key=pension]");
+        await account.click();
+        assert.equal(await account.getAttribute("aria-pressed"),"true");
+        for(let i=0;i<20;i++) await account.click();
+        assert.equal(await account.getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator(".account-filter").count(),1);
+        assert.equal(await page.locator(".slider").count(),1);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("[data-float-accounts]").getAttribute("aria-expanded"),"false");
+        await page.evaluate(()=>scrollTo(0,0));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+        assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+      } finally {await context.close();}
+    }
+  } finally {await browser?.close();await server.close();}
+});
+
+// M07/M10: a text-size stress proxy, not a native browser zoom or VoiceOver certification.
+test("F3 M07: short viewport and 200% text-size stress evidence", {timeout:60000},async()=>{
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const {writeFile}=await import("node:fs/promises");
+  const server=await serveDemo(); let browser;
+  try{
+    browser=await launchBrowser();
+    const context=await browser.newContext({viewport:{width:320,height:390},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(server.url).origin;
+    await mockProduction(context,origin,{expanded:true,dense:true});
+    const page=await context.newPage();
+    await page.goto(origin+"/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+    await page.locator("[data-float-accounts]").click();
+    const geometry=await page.evaluate(()=>{
+      const floating=document.querySelector(".range-float").getBoundingClientRect();
+      const dock=document.querySelector(".tabbar").getBoundingClientRect();
+      const header=document.querySelector(".top").getBoundingClientRect();
+      return {floatingTop:floating.top,floatingBottom:floating.bottom,dockTop:dock.top,headerBottom:header.bottom};
+    });
+    assert.ok(geometry.floatingTop>=geometry.headerBottom-1);
+    assert.ok(geometry.floatingBottom<=geometry.dockTop+1);
+    await page.locator("[data-float-accounts]").click();
+    await page.evaluate(()=>scrollTo(0,0));
+    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+    // Snapshot original computed sizes before mutation to avoid compounding descendants.
+    await page.evaluate(()=>{
+      const nodes=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement &&
+        (["INPUT","BUTTON","SUMMARY"].includes(e.tagName)||[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())));
+      const sizes=nodes.map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]);
+      for(const [el,size] of sizes)if(Number.isFinite(size)&&size>0)el.style.fontSize=(2*size)+"px";
+    });
+    const result=await page.evaluate(()=>{
+      const overflow=Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth);
+      const clipped=[...document.querySelectorAll(".account [data-total], .perf b, .compare-pick, .range-handles button, .tabbar a")]
+        .filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth>0)
+        .map(e=>({className:e.className,width:e.clientWidth,scrollWidth:e.scrollWidth}));
+      return {overflow,clipped,viewport:{width:innerWidth,height:innerHeight}};
+    });
+    const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
+    const dir=resolve(root,"browser-artifacts","f-baseline",engine,"text-stress");
+    await mkdir(dir,{recursive:true});
+    await page.screenshot({path:resolve(dir,"320x390-200pct.png"),fullPage:true});
+    await writeFile(resolve(dir,"result.json"),JSON.stringify({geometry,result,method:"computed text size x2 proxy; not native browser zoom"},null,2));
+    assert.equal(result.overflow,0,"200% text-size proxy horizontal overflow");
+    assert.deepEqual(result.clipped,[],"200% text-size proxy clipped primary controls/financial values");
+    await context.close();
+  }finally{await browser?.close();await server.close();}
+});
+
+
+test("source v1: production asset route distinguishes raw observation dates, legacy and account gaps", {timeout:60000}, async()=>{
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try{
+    browser=await launchBrowser();
+    const origin=new URL(server.url).origin;
+    for(const options of [{provenance:true},{},{lifecycleGap:true}]){
+      const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+      try{
+        await mockProduction(context,origin,options);
+        const page=await context.newPage();await page.goto(origin+"/log.html#/assets");
+        await page.locator(".range-custom[open]").waitFor();
+        if(options.lifecycleGap){
+          await page.locator("[data-compare-key=pension]").click();
+          await page.locator("[data-trend]").getByText("전체 투자성과 계산을 보류합니다.",{exact:false}).waitFor();
+          assert.equal(await page.locator(".perf").count(),0);
+        }else{
+          await page.locator('.range-fine > summary').click();
+          const field=page.locator('[data-date=to]');
+          await field.fill("2026-12-01");await field.dispatchEvent("change");
+          if(options.provenance){
+            await page.getByText("실제 종가 2026-11-30 · 이전 거래일",{exact:true}).waitFor();
+            await page.getByText("실제 환율 관측일 2026-11-30.",{exact:false}).waitFor();
+            await page.getByText("보유 출처: 계좌 설정 기록.",{exact:false}).waitFor();
+          }else{
+            await page.getByText("실제 종가일 미확인 · 평가 기록 2026-12-01",{exact:true}).waitFor();
+            await page.getByText("실제 환율 관측일 미확인.",{exact:false}).waitFor();
+          }
+        }
+      }finally{await context.close();}
+    }
+  }finally{await browser?.close();await server.close();}
 });

@@ -1,5 +1,5 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
-import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch } from "./store.js";
+import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
@@ -59,6 +59,7 @@ function handlePicker() {
 
 function rangeBox({ units = false } = {}) {
   unitOn = units && !!inUsd(state.model.worth);
+  if (!unitOn) unit = "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
   const w = presetWindow(t);
@@ -90,13 +91,13 @@ function rangeBox({ units = false } = {}) {
         </details>
       </div>
     </details>
-    <div class="range-float" role="group" aria-label="스크롤 중 기간 슬라이더" hidden></div>
+    <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
   </section>`;
 }
 
 function giftSettings() {
   if (window.saFamily || !giftEvents(state.model.worth, compareKeys()).length) return "";
-  return `<details class="gift-settings">
+  return `<details class="gift-settings" ${giftMode === "without" ? "open" : ""}>
     <summary>상세 설정</summary>
     <div class="gift-settings-body">
       <span>증여 시나리오</span>
@@ -152,40 +153,93 @@ function bindRange() {
   if (!t?.length) return;
   // 화면 위에서는 원래 자리, 아래로 스크롤하면 같은 DOM 손잡이를 고정 바에 옮긴다.
   // 복제 range 입력을 만들면 날짜·포커스·터치 상태가 어긋날 수 있으므로 절대 복제하지 않는다.
-  if (rangeScrollHandler) removeEventListener("scroll", rangeScrollHandler);
-  if (rangeResizeHandler) removeEventListener("resize", rangeResizeHandler);
+  if (rangeScrollHandler) window.removeEventListener("scroll", rangeScrollHandler);
+  if (rangeResizeHandler) window.removeEventListener("resize", rangeResizeHandler);
   const bar = view.querySelector(".range");
   const detail = bar.querySelector(".range-custom");
   const slot = bar.querySelector(".range-portable-slot");
   const portable = slot.querySelector(".range-portable");
   const floating = bar.querySelector(".range-float");
-  let pinned = false;
+  const filter = view.querySelector(".account-filter");
+  const filterButton = floating.querySelector("[data-float-accounts]");
+  const filterTarget = floating.querySelector(".float-account-slot");
+  const filterSlot = document.createElement("div");
+  filterSlot.hidden = true;
+  if (filter) filter.before(filterSlot);
+  else filterButton.hidden = true;
+  let pinned = false, filterOpen = false;
+  function movePreservingFocus(node, target, prepend = false) {
+    const active = node.contains(document.activeElement) ? document.activeElement : null;
+    if (prepend) target.prepend(node); else target.append(node);
+    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+  }
+  function toggleAccounts(open) {
+    if (!filter) return;
+    const active = filter.contains(document.activeElement);
+    if (open) {
+      filterSlot.style.height = filter.getBoundingClientRect().height + "px";
+      filterSlot.hidden = false;
+      filterTarget.hidden = false;
+      movePreservingFocus(filter, filterTarget);
+    } else {
+      const selected = filter.contains(document.activeElement) ? document.activeElement : null;
+      filterSlot.after(filter);
+      if (selected && !pinned) selected.focus({preventScroll:true});
+      filterSlot.hidden = true;
+      filterSlot.style.height = "";
+      filterTarget.hidden = true;
+      if (active && pinned) filterButton.focus({preventScroll:true});
+    }
+    filterOpen = open;
+    filterButton.setAttribute("aria-expanded",String(open));
+  }
+  filterButton.addEventListener("click",()=>{
+    toggleAccounts(!filterOpen);
+    updatePosition();
+  });
+  floating.addEventListener("keydown",e=>{
+    if (e.key === "Escape" && filterOpen) {
+      e.preventDefault(); toggleAccounts(false); updatePosition();
+      if (!floating.hidden) filterButton.focus({preventScroll:true});
+      else filter?.querySelector("button")?.focus({preventScroll:true});
+    }
+  });
   const updatePosition = () => {
     if (!bar.isConnected) {
-      removeEventListener("scroll", rangeScrollHandler);
-      removeEventListener("resize", rangeResizeHandler);
-      rangeScrollHandler = rangeResizeHandler = null;
+      window.removeEventListener("scroll", updatePosition);
+      window.removeEventListener("resize", updatePosition);
+      if (rangeScrollHandler === updatePosition) rangeScrollHandler = null;
+      if (rangeResizeHandler === updatePosition) rangeResizeHandler = null;
       return;
     }
     const r = bar.getBoundingClientRect();
-    const shouldPin = detail.open && r.width > 0 && window.scrollY > 0 && r.bottom <= TOP;
+    const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
+    // While the disclosed account control is being used, changing holdings can
+    // shrink the page and move the scroll boundary. Do not move a live control.
+    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
-        floating.append(portable);
         floating.hidden = false;
+        movePreservingFocus(portable, floating, true);
       } else {
-        slot.append(portable);
+        const focusedFloatControl = document.activeElement === filterButton || filter?.contains(document.activeElement) && filterOpen;
+        if (filterOpen) toggleAccounts(false);
+        movePreservingFocus(portable, slot);
         slot.style.height = "";
         floating.hidden = true;
+        if (focusedFloatControl) filter?.querySelector("button")?.focus({preventScroll:true});
       }
       pinned = shouldPin;
     }
     if (pinned) {
       // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
       // 고정값(56px) 대신 렌더링된 헤더 하단을 기준으로 붙인다.
-      const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
-      floating.style.top = `${Math.max(0, headerBottom)}px`;
+      const top = Math.max(0, headerBottom);
+      const dock = document.querySelector(".tabbar")?.getBoundingClientRect();
+      const dockHeight = dock && dock.bottom >= innerHeight - 2 && dock.width > innerWidth / 2 ? dock.height : 0;
+      floating.style.maxHeight = `${Math.max(44, innerHeight - top - dockHeight - 8)}px`;
+      floating.style.top = `${top}px`;
       floating.style.left = `${r.left}px`;
       floating.style.width = `${r.width}px`;
     }
@@ -231,7 +285,7 @@ function bindRange() {
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
   let raf = 0;
-  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawTrends); };
+  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.isConnected && state.model) drawTrends(); }); };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
     rangeStepDays = Number(button.dataset.stepDays);
@@ -395,9 +449,9 @@ function paintTrends(m, t) {
     // 가상 모드에는 실제 현재 평가액을 끼워 넣지 않는다. 양쪽 모두 같은 이력일에 비교한다.
     const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
     const source = inU ? inUsd(basis) : basis;
-    const { points, marks, sum, missing, invalid } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
+    const { points, marks, sum, missing, invalid, coverage } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
     if (!sum) {
-      const message = missing?.length ? "선택한 계좌 중 평가 이력이 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
+      const message = missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
         : "이 기간의 전체 평가 기록을 확인할 수 없습니다.";
       el.innerHTML = `<p class="hint tone-warn" role="status">${esc(message)}</p>`; return;
@@ -414,6 +468,7 @@ function paintTrends(m, t) {
         <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
       </div>
       ${delta}
+      ${coverage?.length ? `<p class="hint tone-warn">기간 중 최초 관측: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(x.from)}`).join(" · ")}. 실제 계좌 개설일은 미확인입니다. 관측 전 잔고·손익은 알 수 없으며 기존 방식대로 최초 관측액을 기초 자금으로 계산합니다.</p>` : ""}
       ${sum.to !== "지금" && sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       ${line(points, { fmt: inU ? usdShort : krwShort, marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
@@ -430,6 +485,7 @@ function paintTrends(m, t) {
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
       </dl>
+      ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   bindLines(view);
@@ -469,7 +525,7 @@ function holdBlock(v) {
   if (v.cash > 0) slices.push({ key: "cash", label: "현금", value: v.cash, color: CASH });
   const rows = v.rows.map(({ h, q, value, pl, weight }, i) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
-    const priceDay = q?.barDate ? `<small class="price-date">${v.on && q.barDate !== v.on ? "이전 가격 대체" : q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
+    const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
     return `<li class="hold">
       <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${esc(m.names[h.symbol] || h.symbol)}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value)}<small>${weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${pct(pl)}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
@@ -481,7 +537,7 @@ function holdBlock(v) {
     : v.cash > 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash)}<small>${v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
   const basis = v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다." : v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요."
     : v.on
-    ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 종목별 실제 가격일은 목록에서 확인하세요. 이전 가격을 사용한 경우 해당 날짜를 표시합니다.${v.fxDate && v.fxDate !== v.on ? ` 환율 기준일 ${esc(dayText(v.fxDate))}.` : ""}`
+    ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 실제 종가일은 평가일과 다를 수 있습니다(미국·코인 거래일 및 휴장일 포함). ${v.lifecycleSource ? `보유 출처: ${v.lifecycleSource === "trade_history" ? "증권사 거래내역" : "계좌 설정 기록"}. ` : ""}${v.fx ? v.fxDate ? `실제 환율 관측일 ${esc(v.fxDate)}.` : "실제 환율 관측일 미확인." : ""}`
     : v.live
     ? `최근 확보한 시세로 계산했습니다${m.boardAt ? ` (시세판 ${dateLabel(m.boardAt)} 수집)` : ""}. 실시간 가격과 다를 수 있습니다.`
     : v.fallbackWorthDate ? `시세가 없거나 종가 검증에 실패해 ${esc(dayText(v.fallbackWorthDate))} 자산 이력의 평가총액을 대신 표시합니다. 일부 보유 비중은 확인할 수 없습니다.`
@@ -489,7 +545,7 @@ function holdBlock(v) {
   const expo = v.on ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
   return `<div class="split">
       ${v.total && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
-      <ul class="holds">${rows || (v.cash > 0 || v.cashMissingFx ? "" : `<li class="hint">그날은 이 계좌에 들고 있던 것이 없습니다.</li>`)}${cashRow}</ul>
+      <ul class="holds">${rows || (v.cash > 0 || v.cashMissingFx ? "" : `<li class="hint">${v.historyMissing ? "해당 날짜의 보유 기록 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
     </div>
     <p class="hint">${basis}${expo ? ` 레버리지 반영 실효 노출 ${nf(1).format(expo)}%.` : ""}</p>`;
 }
@@ -523,7 +579,40 @@ const colorOf = k => SERIES[accountKeys(state.model.accounts).indexOf(k) % SERIE
 const compared = new Set();
 let comparedReady = false;
 let comparedFamily = null;
-const COMPARE_ORDER = ["main", "bio", "pension", "crypto"];
+// One in-memory selection. Only a deliberate market navigation writes a one-shot
+// same-tab handoff; new entries and browser reloads start with actual/default values.
+const HANDOFF = "sa:asset-handoff:v1";
+function storeMarketHandoff() {
+  if (window.saFamily || !comparedReady) return;
+  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode})); } catch {}
+}
+document.addEventListener("click", e => {
+  if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]')) storeMarketHandoff();
+});
+function restoreMarketHandoff(options) {
+  if (comparedReady || window.saFamily) return;
+  try {
+    const raw = sessionStorage.getItem(HANDOFF);
+    sessionStorage.removeItem(HANDOFF);
+    if (!raw || performance.getEntriesByType("navigation")[0]?.type === "reload") return;
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved.keys) || !saved.keys.some(k=>options.includes(k))) return;
+    compared.clear();
+    for (const k of saved.keys) if (options.includes(k)) compared.add(k);
+    comparedReady = true;
+    comparedFamily = false;
+    const p = saved.win?.preset;
+    if (PERIODS.some(([k])=>k===p)) Object.assign(win,{preset:p,from:null,to:null});
+    else if (p === null && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.to || ""))
+      Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
+    unit = saved.unit === "USD" ? "USD" : "KRW";
+    giftMode = saved.giftMode === "without" ? "without" : "actual";
+  } catch {}
+}
+export function resetAssetScenario() {
+  giftMode = "actual";
+  try { sessionStorage.removeItem(HANDOFF); } catch {}
+}
 function compareKeys() {
   const keys = accountKeys(state.model.accounts);
   if (window.saFamily) return keys.filter(k => k === "main" || k === "crypto");
@@ -552,17 +641,19 @@ function worthNote(keys) {
   const traded = keys.filter(k => w.trades?.[k]);
   const first = k => w.t[(w.v?.[k] || []).findIndex(Number.isFinite)];
   const rest = keys.filter(k => !traded.includes(k) && first(k));
+  const lifeNote = keys.map(k=>{const l=accountLifecycle(w,k); if(!l || l.invalid || l.first<0)return null;return `${esc(accountShort(k))}: ${esc(w.t[l.first])}~${esc(w.t[l.last])}`;}).filter(Boolean);
   return `<p class="hint foot">${[
     ...traded.map(k => `${esc(topic(accountShort(k)))} 증권사 거래내역(${md(w.trades[k].from)}~${md(w.trades[k].through)}, 원·달러 예수금과 RP 포함)`),
     rest.length ? `${esc(topic(rest.map(k => accountShort(k)).join("·")))} 계좌 설정 변경 기록(${md(first(rest[0]))}부터)` : "",
-  ].filter(Boolean).join(", ")}으로 그날 종가에 맞춰 다시 계산합니다. 투자손익 = 기말 − 기초 − 순 입출금, 투자수익률 = 투자손익 ÷ 투자원금(기초 + 순 입출금). 순 입출금은 거래내역의 이체·충전·출금과 주식 대체(그날 종가), 계좌 설정이 바뀐 날은 그날 종가로 잰 차이입니다.</p>`;
+  ].filter(Boolean).join(", ")}으로 평가일에 사용 가능한 종가에 맞춰 다시 계산합니다.${lifeNote.length ? ` 관측 범위(${lifeNote.join(" · ")})는 실제 계좌 개설·폐쇄일을 뜻하지 않습니다.` : ""} 투자손익 = 기말 − 기초 − 순 입출금, 투자수익률 = 투자손익 ÷ 투자원금(기초 + 순 입출금). 순 입출금은 거래내역의 이체·충전·출금과 주식 대체(그날 종가), 계좌 설정이 바뀐 날은 그날 종가로 잰 차이입니다.</p>`;
 }
 
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
 function renderGroup() {
   const fam = !!window.saFamily;
-  giftMode = "actual";
   const options = compareKeys();
+  restoreMarketHandoff(options);
+  if (fam || !giftEvents(state.model.worth, options).length) giftMode = "actual";
   let keys = selectedKeys();
   if (!keys.length) { view.innerHTML = `<p class="none">계좌가 설정 파일(config/accounts.json)에 없습니다.</p>`; return; }
   const color = Object.fromEntries(options.map(k => [k, colorOf(k)]));
