@@ -5,23 +5,91 @@ on:
 permissions:
   contents: read
 jobs:
-  export:
+  browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           ref: 6778e75f6f05ebe0f355210533f8f2a731ffd8fd
           persist-credentials: false
-      - name: Archive pinned source and manifest
-        run: |
-          mkdir -p /tmp/audit-export
-          git rev-parse HEAD > /tmp/audit-export/commit.txt
-          git ls-tree -r HEAD > /tmp/audit-export/tree.txt
-          git archive --format=zip --output=/tmp/audit-export/source.zip HEAD
-          (cd /tmp/audit-export && sha256sum source.zip > source.zip.sha256)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: stock-advisor-web-source-6778e75
-          path: /tmp/audit-export/
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Capture original UI using synthetic fixture
+        run: |
+          mkdir -p /tmp/ux-evidence
+          node --input-type=module <<'JS'
+          import { chromium, webkit } from 'playwright';
+          import { createServer } from 'node:http';
+          import { readFile, writeFile } from 'node:fs/promises';
+          import { resolve, extname, sep } from 'node:path';
+          const root=process.cwd(), out='/tmp/ux-evidence';
+          const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
+          const server=createServer(async(req,res)=>{try{const f=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(!f.startsWith(root+sep))return res.writeHead(403).end();res.writeHead(200,{'content-type':mime[extname(f)]||'application/octet-stream'}).end(await readFile(f));}catch{res.writeHead(404).end();}});
+          await new Promise(done=>server.listen(0,'127.0.0.1',done));
+          const base='http://127.0.0.1:'+server.address().port;
+          const results=[];
+          try {
+            for(const [engine,driver] of [['chromium',chromium],['webkit',webkit]]){
+              const browser=await driver.launch({headless:true});
+              try {
+                for(const [w,h] of [[390,844],[1440,900]]){
+                  const context=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:1,isMobile:w<500,hasTouch:w<500,reducedMotion:'reduce'});
+                  await context.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
+                  const page=await context.newPage(), errors=[];
+                  page.on('pageerror',e=>errors.push(String(e)));
+                  const prefix=engine+'_'+w;
+                  await page.goto(base+'/preview-demo.html#/assets');
+                  await page.locator('.range-custom[open]').waitFor();
+                  await page.screenshot({path:out+'/'+prefix+'_assets.png',fullPage:true});
+                  const total=page.locator('.account [data-total]'), rate=page.locator('.account .perf > div').last().locator('b');
+                  const before={total:await total.innerText(),rate:await rate.innerText()};
+                  await page.locator('[data-compare-key="pension"]').click();
+                  const after={total:await total.innerText(),rate:await rate.innerText()};
+                  const old=await page.locator('.range-summary .range-dates').innerText();
+                  await page.locator('.range-top button').filter({hasText:'1주'}).click();
+                  const next=await page.locator('.range-summary .range-dates').innerText();
+                  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+                  await page.waitForTimeout(200);
+                  await page.screenshot({path:out+'/'+prefix+'_assets_scrolled.png'});
+                  results.push({engine,w,h,screen:'assets',account_linkage:before.total!==after.total&&before.rate!==after.rate,period_linkage:old!==next,slider_open:await page.locator('.range-custom').evaluate(e=>e.open),floating_visible:await page.locator('.range-float').isVisible(),overflow_px:await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),errors:[...errors]});
+                  errors.length=0;
+                  await page.goto(base+'/preview-demo.html#/today');
+                  await page.locator('.today-wealth').waitFor();
+                  await page.screenshot({path:out+'/'+prefix+'_today.png',fullPage:true});
+                  results.push({engine,w,h,screen:'today',summary_visible:await page.locator('.today-wealth').isVisible(),errors:[...errors]});
+                  errors.length=0;
+                  await page.goto(base+'/log.html?view=family#/assets');
+                  await page.getByText('자산을 표시할 수 없습니다').waitFor();
+                  await page.screenshot({path:out+'/'+prefix+'_family.png',fullPage:true});
+                  results.push({engine,w,h,screen:'family',fail_closed:await page.getByText('자산을 표시할 수 없습니다').isVisible(),token_form_count:await page.locator('#setup-form').count(),settings_count:await page.locator('#settings-link').count(),errors:[...errors]});
+                  await context.close();
+                }
+              } finally {await browser.close();}
+            }
+          } finally {await writeFile(out+'/results.json',JSON.stringify(results,null,2));server.close();}
+          JS
+      - name: Original Chromium regression suite
+        if: always()
+        run: |
+          mkdir -p /tmp/ux-evidence
+          set -o pipefail
+          npm run check:browser 2>&1 | tee /tmp/ux-evidence/chromium-test.log
+      - name: Original WebKit regression suite
+        if: always()
+        run: |
+          mkdir -p /tmp/ux-evidence
+          set -o pipefail
+          PLAYWRIGHT_BROWSER=webkit npm run check:browser 2>&1 | tee /tmp/ux-evidence/webkit-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stock-advisor-web-browser-evidence-6778e75
+          path: |
+            /tmp/ux-evidence/
+            browser-artifacts/
           retention-days: 1
           if-no-files-found: error
