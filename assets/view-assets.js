@@ -393,12 +393,12 @@ function trend(key, now, label, controls) {
   return `<div class="trend" data-trend="${trends.length - 1}">
     <div data-trend-summary>${state.model.worth?.t?.length ? "" : '<p class="hint">투자성과 이력이 없습니다. 시세 수집을 확인하세요.</p>'}</div>
     ${priceStatusBar()}
-    <div class="asset-controls">${controls}</div>
-    <div data-trend-chart></div>
     <details class="asset-comparison" data-asset-compare>
       <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
       <div data-compare-body></div>
     </details>
+    <div class="asset-controls">${controls}${giftSettings()}</div>
+    <div data-trend-chart></div>
   </div>`;
 }
 
@@ -603,7 +603,7 @@ function accountPanel(v, keys, live, now, controls) {
     <header class="panel-h asset-header">${assetHeader(v,keys)}</header>
     ${trend(keys,now,v.a.label || v.key,controls)}
     <div class="asset-holdings"><h2 class="asset-section-title">실제 보유 구성</h2><div data-account-extras>${accountExtras(v,live)}</div><div data-hold>${holdBlock(v)}</div></div>
-    <section class="asset-detail"><h2 class="asset-section-title">성과 상세</h2>${giftSettings()}<div data-trend-detail></div></section>
+    <section class="asset-detail"><h2 class="asset-section-title">성과 상세</h2><div data-trend-detail></div></section>
   </section>`;
 }
 function refreshPanel(panel, v, keys) {
