@@ -72,6 +72,7 @@ function handlePicker() {
   </div>`;
 }
 
+let rangeUnitSeg = "";
 function rangeBox({ units = false } = {}) {
   unitOn = units && !!inUsd(state.model.worth);
   if (!unitOn) unit = "KRW";
@@ -81,9 +82,9 @@ function rangeBox({ units = false } = {}) {
   if (win.preset && win.preset!=="all" && +win.preset>span+7) win.preset="all";
   const w = presetWindow(t);
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
+  rangeUnitSeg = unitSeg;
   return `<section class="range" aria-label="기간">
-    <div class="range-top"><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${win.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div>${unitSeg}</div>
-    ${giftSettings()}
+    <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${win.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <details class="range-custom" open>
       <summary class="range-summary"><span>기간 슬라이더</span><span class="range-dates"><b class="fig" data-label="from">${esc(rangeDate(w.from))}</b><span>~</span><b class="fig" data-label="to">${esc(rangeDate(w.to))}</b></span></summary>
       <div class="range-custom-controls">
@@ -108,6 +109,7 @@ function rangeBox({ units = false } = {}) {
         </details>
       </div>
     </details>
+    ${giftSettings()}
     <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
   </section>`;
 }
@@ -523,7 +525,6 @@ function paintTrends(m, t) {
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
-      ${hypothetical ? `<p class="hint">가상 평가는 마지막 자산 이력까지의 종가를 사용하며, 증여 이후 주가·환율 변화만 반영합니다. 추가 배당·세금·거래 비용과 이후 매매 변경은 제외합니다. 위쪽 현재 자산과 아래 보유종목은 실제 잔고입니다.</p>` : ""}
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
       `;
     if (detail) detail.innerHTML = `<p class="perf-baseline hint">${sum.from < w.from
@@ -653,7 +654,7 @@ function paintComparison() {
   }).join("");
   body.innerHTML=`<p class="hint">실제 이력 · ${esc(start)} 기초 → ${esc(period.to)} 기말 · ${usd()?"USD":"KRW"}. 현재 시세와 가상 증여는 제외합니다.</p>
     <table class="asset-compare-table"><thead><tr><th scope="col">계좌</th><th scope="col">투자손익</th><th scope="col">수익률</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="hint">– : 동일 기준일의 이력 또는 유효한 투자원금 미확인. 합계 선택은 변경하지 않습니다.</p>`;
+`;
 }
 
 // 한 화면에서 계좌를 조합해 합계·성과·보유 내역을 확인한다.
@@ -761,11 +762,12 @@ function renderGroup() {
   const views = () => keys.map(viewAt);
   const selectedView = (vs = views()) => keys.length === 1 ? vs[0] : mergedView(vs);
   // Build controls once: account switching must not replace focused controls or the slider.
+  const range=rangeBox({units:true});
   const controls=`
     <div class="account-filter" role="group" aria-label="합계와 추이에 포함할 계좌">
       <span class="account-filter-title">포함할 계좌</span>
-      <div class="compare-picks">${options.map(k=>`<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>
-    </div>${rangeBox({units:true})}`;
+      <div class="account-filter-row"><div class="compare-picks">${options.map(k=>`<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>${rangeUnitSeg}</div>
+    </div>${range}`;
   trends=[];
   const liveView=()=>keys.length===1?live[0]:mergedView(live);
   view.innerHTML=`<div class="accounts">${accountPanel(selectedView(),keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;

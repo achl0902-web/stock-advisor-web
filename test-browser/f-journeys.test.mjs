@@ -207,7 +207,7 @@ const cases=[
     assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
   }},
   {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true,long:true},run:async({p,o})=>{
-    await openAsset(p,o);await p.locator("[data-period='7']").click();await p.locator("[data-unit=USD]").click();
+    await openAsset(p,o);await p.locator("[data-dock-period='7']").click();await p.locator("[data-unit=USD]").click();
     await p.locator(".gift-settings > summary").click();await virtual(p).click();
     const d=await fromThumb(p).getAttribute("aria-valuetext");
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
