@@ -34,6 +34,11 @@ export function mergedView(views) {
     key: "all", a, rows, cash, cashMissingFx, total, mixedBasis,
     live: views.every(v => v.live), cashPct: cash != null && total ? cash / total * 100 : null,
     snap: null, on: views.find(v => v.on)?.on,
+    historyMissing: views.some(v=>v.historyMissing),
+    fxDate: views.find(v=>v.on)?.fxDate ?? null,
+    fxSlotDate: views.find(v=>v.on)?.fxSlotDate ?? null,
+    fx: views.find(v=>v.on)?.fx ?? null,
+    lifecycleSource: views.every(v=>v.lifecycleSource===views[0]?.lifecycleSource) ? views[0]?.lifecycleSource : null,
     fallbackWorthDate: views.find(v => v.fallbackWorthDate)?.fallbackWorthDate,
   };
 }
