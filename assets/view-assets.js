@@ -464,7 +464,7 @@ function paintTrends(m, t) {
       const message = missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
         : "이 기간의 전체 평가 기록을 확인할 수 없습니다.";
-      summary.innerHTML = `<p class="hint tone-warn" role="status">${esc(message)}</p>`;
+      summary.innerHTML = `<p class="asset-period-label">성과 기간 ${esc(w.from)} – ${esc(w.to)} · ${inU ? "USD" : "KRW"}</p><p class="hint tone-warn" role="status">${esc(message)}</p>`;
       chart.innerHTML = ""; if (detail) detail.innerHTML = "";
       return;
     }
@@ -482,7 +482,7 @@ function paintTrends(m, t) {
       </div>
       ${delta}
       ${coverage?.length ? `<p class="hint tone-warn">기간 중 최초 관측: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(x.from)}`).join(" · ")}. 실제 계좌 개설일은 미확인입니다. 관측 전 잔고·손익은 알 수 없으며 기존 방식대로 최초 관측액을 기초 자금으로 계산합니다.</p>` : ""}
-      ${sum.to !== "지금" && sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
+      ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
       ${line(points, { fmt: inU ? usdShort : krwShort, marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
@@ -572,7 +572,10 @@ function holdBlock(v) {
 function assetHeader(v, keys) {
   const title = keys.length===1 ? accountShort(keys[0]) : "선택 계좌 합계";
   const scope=keys.map(accountShort).join(" · ");
-  const basis=v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? "최근 확보 시세" : "평가 기준 미확인";
+  const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
+  const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
+  const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
+  const basis=v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? liveBasis : "평가 기준 미확인";
   return `<h2 class="asset-scope">${esc(title)}</h2>
     ${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}
     <p class="asset-basis">${esc(basis)} · 실제 평가액</p>
@@ -604,15 +607,15 @@ function paintComparison() {
   if (!disclosure?.open) return;
   const m=state.model, w=m.worth, body=disclosure.querySelector("[data-compare-body]");
   if (!w?.t?.length) {body.textContent="비교할 평가 이력이 없습니다.";return;}
-  const window=presetWindow(w.t), basis=usd()?inUsd(w):w;
-  const start=w.t[Math.max(0,w.t.indexOf(window.from)-1)];
+  const period=presetWindow(w.t), basis=usd()?inUsd(w):w;
+  const start=w.t[Math.max(0,w.t.indexOf(period.from)-1)];
   const rows=compareKeys().map(k=>{
-    const result=worthSeries(basis,k,window);
+    const result=worthSeries(basis,k,period);
     const s=result.sum;
-    const comparable=s && s.from===start && s.to===window.to && !result.coverage?.length;
+    const comparable=s && s.from===start && s.to===period.to && !result.coverage?.length;
     return `<tr><th scope="row">${esc(accountShort(k))}</th><td>${comparable ? esc(won(s.pnl)) : "–"}</td><td class="fig ${comparable ? "tone-"+tone(s.pnl) : ""}">${comparable && s.rate!=null ? pct(s.rate,2) : "–"}</td></tr>`;
   }).join("");
-  body.innerHTML=`<p class="hint">실제 이력 · ${esc(start)} 기초 → ${esc(window.to)} 기말 · ${usd()?"USD":"KRW"}. 현재 시세와 가상 증여는 제외합니다.</p>
+  body.innerHTML=`<p class="hint">실제 이력 · ${esc(start)} 기초 → ${esc(period.to)} 기말 · ${usd()?"USD":"KRW"}. 현재 시세와 가상 증여는 제외합니다.</p>
     <table class="asset-compare-table"><thead><tr><th scope="col">계좌</th><th scope="col">투자손익</th><th scope="col">수익률</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="hint">– : 동일 기준일의 이력 또는 유효한 투자원금 미확인. 합계 선택은 변경하지 않습니다.</p>`;
 }
