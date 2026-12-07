@@ -1,0 +1,29 @@
+# chart/** 브랜치에서 시세판 React 소스(src/)를 바꾸면 배포 번들(assets/sise.js)을 다시 빌드해 같은 브랜치에 커밋한다.
+# 로컬에서 @funnest/charts를 설치할 수 없는 작업 환경용. src/ 변경에만 반응하므로 번들 커밋이 다시 이 작업을 부르지 않는다.
+name: build chart bundle
+on:
+  push:
+    branches: ['chart/**']
+    paths: ['src/**']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:chart
+      - run: npm run check:syntax
+      - name: commit bundle
+        run: |
+          if git diff --quiet -- assets/sise.js; then echo "bundle unchanged"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/sise.js
+          git commit -m "build: assets/sise.js from src (build chart bundle workflow)"
+          git push

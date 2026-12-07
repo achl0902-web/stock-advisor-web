@@ -792,12 +792,15 @@ function StockBoardApp() {
       }
     }),
     [c, d] = React.useState("watch"),
+    // F안: 휴대폰에서는 트레이딩 차트를 종목을 고를 때만 연다. 처음 화면은 시장 상태·관심종목이 주인공.
+    [open, setOpen] = React.useState(false),
     h = React.useMemo(() => (t ? buildRegistry(t) : new Map()), [t]),
     u = h.has(l) ? l : h.has("QLD") ? "QLD" : [...h.keys()][0],
     p = u ? h.get(u) : void 0,
     y = (x) => {
       if (!h.has(x)) return;
       s(x);
+      setOpen(true);
       try {
         localStorage.setItem("board:last", x);
       } catch {}
@@ -921,11 +924,26 @@ function StockBoardApp() {
             "aria-label": `${p.name} 차트`,
             children: [
               jsx(SelectedQuote, { item: p, snapshot: t }),
-              jsx(ChartStage, {
-                feed: n,
-                symbol: u,
-                onSymbol: (x) => h.has(x) && s(x),
-                compact: r,
+              !r || open
+                ? jsx(ChartStage, {
+                    feed: n,
+                    symbol: u,
+                    onSymbol: (x) => h.has(x) && s(x),
+                    compact: r,
+                  })
+                : jsx("button", {
+                    type: "button",
+                    className: "chart-open",
+                    "aria-expanded": "false",
+                    onClick: () => setOpen(true),
+                    children: `${p.name} 차트 보기`,
+                  }),
+              r && open && jsx("button", {
+                type: "button",
+                className: "chart-close",
+                "aria-expanded": "true",
+                onClick: () => setOpen(false),
+                children: "차트 접기",
               }),
             ],
           }),
