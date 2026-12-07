@@ -358,8 +358,8 @@ export function accountView(key) {
     const date=m.worth.t[last], total=history[last], historical=viewOn(key,last);
     // Reuse an internally consistent historical composition only. Published
     // net worth is rounded to KRW; do not combine it with current holdings.
-    if (historical && Number.isFinite(historical.total) && historical.rows.every(r=>Number.isFinite(r.value)) &&
-        Number.isFinite(historical.cash) && Math.abs(historical.total-total)<=1) {
+    if (historical && !historical.compositionUnavailable && Number.isFinite(historical.total) &&
+        Number.isFinite(historical.cash) && historical.rows.every(r=>Number.isFinite(r.value))) {
       return {...historical,total,fallbackWorthDate:date,snap:null};
     }
     const fx=historical?.fx ?? historicalFx(m.worth,last).fx;
@@ -410,10 +410,25 @@ export function viewOn(key, i) {
   const cashValue = p ? p[2] + (p[3] ? p[3] * fx : 0) : 0;
   const cash = cashMissingFx || !Number.isFinite(cashValue) ? null : cashValue;
   const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
-  const total = !p || (life && !Number.isFinite(w.v?.[key]?.[i])) ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
-  const compositionUnavailable = !Number.isFinite(calculated) || !Number.isFinite(total) || Math.abs(calculated-total)>1;
+  const published=w.v?.[key]?.[i];
+  const total = !p || (life && !Number.isFinite(published)) ? null : Number.isFinite(published) ? published : Number.isFinite(calculated) ? calculated : null;
+  // Source networth.py rounds total/KRW cash to whole won, USD cash and FX
+  // to cents, and prices >=1000 to integers (otherwise cents). Bound the
+  // product error using the sum of individual rounding errors, including
+  // the cross term. A rounded quote of 1000 may originate on either side.
+  let roundingBound=1;
+  if(p && Number.isFinite(fx) && fx>0) roundingBound+=Math.abs(p[3]||0)*0.005+0.005*(fx+0.005);
+  for(const r of out){
+    const px=r.q?.price, qty=r.h.qty;
+    if(!Number.isFinite(px)||!Number.isFinite(qty)) continue;
+    const dp=px>=999.5?0.5:0.005;
+    roundingBound+=Math.abs(qty)*(r.h.currency==="USD"&&fx ? dp*fx+Math.abs(px)*0.005+dp*0.005 : dp);
+  }
+  const compositionUnavailable = !Number.isFinite(calculated) || !Number.isFinite(total) ||
+    !Number.isFinite(roundingBound) || Math.abs(calculated-total)>roundingBound;
+  const compositionApproximate = !compositionUnavailable && Math.abs(calculated-total)>1;
   out.forEach(r => { r.weight = !compositionUnavailable && total && r.value != null ? r.value / total * 100 : null; });
-  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: !compositionUnavailable && cash != null && total ? cash / total * 100 : null, compositionUnavailable, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
+  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: !compositionUnavailable && cash != null && total ? cash / total * 100 : null, compositionUnavailable, compositionApproximate, roundingBound, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
 }
 
 /* ---------- 평가액 추이 (board-data networth--history.json, 시세판을 열 때마다 다시 계산) ----------
