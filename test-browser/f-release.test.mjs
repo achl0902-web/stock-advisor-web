@@ -83,9 +83,12 @@ test("F5 UX: direct comparison requires one disclosure, no viewport scroll or se
   await withPage({expanded:true,gift:true},async(p,o)=>{
     await p.goto(o+"/log.html#/assets");await p.locator(".perf").waitFor();
     const disclosure=p.locator("[data-asset-compare]");
+    // F안: 계좌 비교는 가끔 쓰는 기능이라 조작부 아래로 내려갔다(점진 공개). 한 번 스크롤해 닿고, 여는 동작은 스크롤·선택을 바꾸지 않는다.
+    await disclosure.locator("summary").evaluate(e=>e.scrollIntoView({block:"center"}));
     const initial=await p.evaluate(()=>scrollY);
     const rect=await disclosure.locator("summary").boundingBox();
-    assert.ok(rect && rect.y>=0 && rect.y+rect.height<=700,"comparison entry is in the initial viewport, above dock");
+    const dockTop=await p.evaluate(()=>Math.min(...[".tabbar",".period-dock"].map(s=>document.querySelector(s)?.getBoundingClientRect().top??innerHeight)));
+    assert.ok(rect && rect.y>=0 && rect.y+rect.height<=dockTop,"comparison entry is reachable and not hidden under the floating controls");
     await disclosure.locator("summary").click();await disclosure.locator("tbody tr").nth(2).waitFor();
     assert.equal(await p.evaluate(()=>scrollY),initial);
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
