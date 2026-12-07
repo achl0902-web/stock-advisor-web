@@ -17,7 +17,7 @@ const blocked=reason=>({status:"BLOCKED_FIXTURE",reason});
 const partial=reason=>({status:"PARTIAL",reason});
 const visibleInViewport=async l=>l.evaluate(e=>{const r=e.getBoundingClientRect(),d=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,d?.top??innerHeight)&&r.width>0});
 const cases=[
-["A01","today","고밀도 오늘 자산 진입",{f3Orders:true},async p=>{assert.ok(await p.locator(".today-order-action").count()>=3,"고밀도 fixture 미표시");assert.ok(await visibleInViewport(p.locator(".today-wealth a")));assert.equal((await initialTarget(p.locator(".today-wealth a"))).hit,true)}],
+["A01","today","고밀도 오늘 자산 진입",{f3Orders:true},async p=>{assert.ok(await p.locator(".today-order-action").count()>=3,"고밀도 fixture 미표시");/* F안: 자산은 첫 탭·기본 화면. 고밀도 오늘에서도 자산 진입은 도크의 자산 탭으로 첫 화면에서 바로 닿아야 한다 */assert.ok(await visibleInViewport(p.locator('#tabbar a[data-tab="assets"]')));assert.equal((await initialTarget(p.locator('#tabbar a[data-tab="assets"]'))).hit,true);assert.equal(await p.locator(".today-wealth a").count(),1,"오늘 하단의 자산 바로가기 유지")}],
 ["A02","today","미도달 관심가를 대응 조건으로 표시하지 않음",{},async p=>{const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');assert.match(await a.innerText(),/합성 관심가/);assert.doesNotMatch(await a.innerText(),/조건 도달/);assert.match(await text(p,".today-reference"),/미도달/)}],
 ["A03","today","지연 종목은 즉시 대응 대상으로 오인되지 않음",{stale:true},async p=>{assert.match(await text(p,".today-fresh"),/SYN-A/);const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');if(await a.count())assert.doesNotMatch(await a.innerText(),/조건 도달/)}],
 ["A04","today","관심가 없음과 시세 미확인 상태 구별",{f3Orders:true},async p=>{assert.match(await text(p,".today-actions"),/시세 미확인/);assert.match(await text(p,".today-actions"),/Synthetic missing quote/)}],
@@ -56,7 +56,7 @@ test("independent F2R 30 diagnostic journeys",{timeout:600000},async()=>{
  try{await mockProduction(ctx,o,{expanded:true,fullRoutes:true,fixedTime:"2026-12-07T03:00:00Z",...options});
  if(["A18","A19","A20","A21"].includes(id))await installChartProbe(ctx,o);const flush=await attachJourneyMetrics(ctx,r,o);
  const p=await ctx.newPage();await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));
- await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});if(id==="A01")r.initialTarget=await initialTarget(p.locator(".today-wealth a"));const outcome=await fn(p,r);Object.assign(r,outcome||{status:"PASS"});
+ await p.goto(o+paths[screen][0]);await p.locator(paths[screen][1]).first().waitFor({timeout:12000});if(id==="A01")r.initialTarget=await initialTarget(p.locator(`#tabbar a[data-tab="assets"]`));const outcome=await fn(p,r);Object.assign(r,outcome||{status:"PASS"});
  await flush(p);await p.screenshot({path:resolve(dir,id+".png"),fullPage:true,timeout:8000});
  }catch(e){r.status="FAIL";r.error=String(e).slice(0,700)}finally{await ctx.close();rows.push(r)}
  }}finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
