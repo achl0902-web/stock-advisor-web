@@ -5,7 +5,7 @@ import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
-import { renderAccounts, renderLevels, renderEtf } from "./view-assets.js";
+import { renderAccounts, renderLevels, renderEtf, resetAssetScenario } from "./view-assets.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -197,7 +197,7 @@ async function boot() {
 
 window.addEventListener("hashchange", () => state.model || (!FAMILY && currentPath() === "settings") ? route() : boot());
 document.getElementById("refresh").innerHTML = icon("refresh");
-document.getElementById("refresh").addEventListener("click", boot);
+document.getElementById("refresh").addEventListener("click", () => { resetAssetScenario(); boot(); });
 if (!FAMILY) document.getElementById("settings-link").innerHTML = icon("gear");
 document.addEventListener("visibilitychange", () => {
   // 오래 켜 두었다 다시 열면 새 커밋을 확인
