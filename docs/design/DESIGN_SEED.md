@@ -1,15 +1,126 @@
-# Stock-Advisor-Web design seed (F3)
-Purpose: correctly identify actual assets, period performance, required action with minimum manipulation. Preserve Today / Assets / Market / Log and existing default route. No invented figures or decorative content.
-- Assets structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → optional actual comparison → selection/range and collapsed gift settings → value and principal chart → one donut and holdings → calculation attribution. Phase 5 moved comparison and gift controls after measured scroll regression.
-- Existing palette variables in assets/tokens.css are authoritative. Accent means an active control or reference line, warning means a material state; positive/negative with sign/text, never color alone. Four palettes preserved.
-- Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 16px, basis 13px. Wrap full numbers; no unexplained truncation.
-- Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
-- Solid content surface; translucent floating control only when scrolling makes it necessary; reduce-transparency override, no decorative gradients. Native accessible semantics with existing custom visual controls. Do not draw new browser-default looking controls.
-- Acceptance: 320/390 normal viewport shows financial summary/status; 44px major touch targets; 200% computed text stress; one range and donut; no private requests in family mode. Native iOS/VoiceOver not run per user. CI evidence is not WCAG certification.
+# Stock-Advisor-Web Design Seed (제로베이스 F안)
 
-- Red Team: avoid scroll compensation during focused controls; adapt account selection to one row when space permits; date entry precedes step controls; maintain visible period dates. Gift settings stay closed just below period presets and appear only with actual gift history. These placement decisions are subject to measured common-path scroll and focus checks.
+새 화면을 설계할 때 **출발점이 되는 사고 틀**입니다. 색상표나 컴포넌트 목록이 아닙니다.
+참조 구현: `prototypes/f-final/` · 근거: `docs/design/zero-base/01_DIAGNOSIS_RESEARCH_IA.md`, `prototypes/README.md`
 
-- Today: action counts first (reached, orders awaiting fill confirmation, unknown quotes), then actual wealth and entry, then full reached/unknown/order details. Never cap required actions. Near conditions may be summarized with count and full-list route. Desktop pairs detailed actions and wealth; mobile DOM preserves entry before long lists. Judgment and calendar remain secondary.
-- Market: selected symbol identity, observation date, quote and session form the header of the actual Funnest chart; watch and price ladder support that symbol. Macro/index tape and heatmap follow the primary workspace. The full price-condition and ETF routes are visible in the market title row; avoid an extra scroll just to enter those views. Desktop uses one side scroll area; mobile retains quick selection and chart navigation. No duplicate Today link. Never modify the engine to achieve a visual effect.
-- Journal: title, judgment/score navigation, search and account filters, result basis, chronological rows with rules instead of repeated boxes. Filter updates only results, preserving controls and focus. Loaded vs total counts stay explicit; do not infer order/fill joins. Decision details and signed results remain visible without truncation.
-- Surfaces: content is flat, rules separate topics, controls use contrast-bearing boundaries; existing floating period control retained. Avoid blur on ordinary headers. Four palettes, existing paths and initial selection preserved.
+각 규칙에는 등급이 붙습니다.
+- **[I] Invariant** — 어기면 안 됩니다. 금융 의미, 개인정보, 접근성, 핵심 기능, 사용자 명시 요구가 여기에 속합니다.
+- **[D] Default** — 특별한 이유가 없으면 따릅니다.
+- **[X] Contextual Exception** — 근거를 PR에 적으면 바꿀 수 있습니다.
+
+일관성은 화면이 똑같이 생겼다는 뜻이 아닙니다. **같은 위계 규칙, 같은 숫자 서체, 같은 색의 의미**를 지킨다는 뜻입니다.
+
+---
+
+## 1. 제품 철학
+
+- [D] **숫자가 먼저, 조작은 그 다음.** 화면을 열면 답(얼마, 얼마나 변했나, 할 일이 있나)이 보여야 합니다. 조작부는 답을 바꾸는 도구라서 뒤에 오고, 시각적으로도 약합니다.
+- [D] **상태는 문장으로 말합니다.** 카운터 세 개("0·0·0")보다 "오늘은 할 일이 없어요" 한 줄이 낫습니다.
+- [D] **변한 것만 위로 올립니다.** 매일 같은 정보가 상단을 차지하면 사용자는 그 영역을 무시하는 법을 배웁니다.
+- [I] **단순하게 보이려고 금융 의미를 깎지 않습니다.** 기준일, 범위, 실제/가상 구분은 줄일 수 있어도 없앨 수 없습니다.
+
+## 2. 정보 구조
+
+- [I] 탭 4개는 **자산 · 오늘 · 시장 · 기록**이고, 기본 진입 화면은 **자산**입니다(사용자 결정, 2026-12-07).
+- [D] 화면별 역할은 다음과 같습니다.
+  - 자산: 내 돈과 성과
+  - 오늘: 지금 해야 할 행동
+  - 시장: 시장이 내 판단에 갖는 의미
+  - 기록: 판단 → 실행 → 결과
+- [D] 같은 정보를 두 화면에서 반복하지 않고 링크로 잇습니다. 예외는 자산 화면 상단의 "오늘 확인할 일 N건" 한 줄로, **할 일이 있을 때만** 나옵니다.
+- [D] 트레이딩 차트 도구는 종목 상세 안에만 둡니다. 시장 탭 첫 화면은 차트 뷰어가 아닙니다.
+- [I] 계좌·기간·통화·증여 시나리오는 **전역 상태**라서 화면을 옮겨도 유지됩니다.
+
+## 3. 화면별 시각적 중심
+
+| 화면 | 1순위 | 2순위 | 3순위 |
+|---|---|---|---|
+| 자산 | 선택 계좌 평가액 | 기간 손익 + 수익률 (한 줄로 붙여서) | 평가액·원금 추이 |
+| 오늘 | 행동 문장(또는 관망 문장) | 대상·지정가 | 정기 적립·관심가 |
+| 시장 | 시장 상태 문장 | 위험축 4개 | QLD 전략(가상) |
+| 기록 | 이 기간 적중 문장 | 장부 표 | 상세 |
+
+- [D] 한 화면에 1순위는 하나뿐입니다. 모든 걸 강조하면 아무것도 강조되지 않습니다.
+
+## 4. 타이포그래피
+
+- [D] 크기는 3단계만 씁니다. 큰 숫자 44(에디토리얼 모양은 명조), 문장·제목 20–28, 본문 15–17. 보조 13, 최소 12.
+- [D] 굵기는 2종(400/600), 명도는 3단계(본문 100%, 보조 약 62%, 메타 약 38%)입니다. 위계는 굵기보다 **크기와 명도**로 만듭니다.
+- [I] 금융 숫자는 모두 `tabular-nums`입니다. 숫자가 바뀌어도 레이아웃이 흔들리지 않아야 합니다.
+- [D] 원화 큰 숫자는 단위 "원"을 0.5em 보조색으로 붙여 숫자와 단위가 따로 읽히게 합니다. 달러는 `$` 앞붙임에 소수 2자리입니다.
+- [I] 부호는 실제 문자(+, −)로 씁니다. 색만으로 상승·하락을 구분하지 않습니다.
+- [D] 한글은 `word-break: keep-all`. 의미 없는 영문 소제목, 대문자, 넓은 자간은 쓰지 않습니다.
+- [D] 기본 서체는 시스템 산세리프(SF / Apple SD Gothic Neo / Pretendard / Noto Sans KR)입니다. 명조(Noto Serif KR)는 에디토리얼 모양의 숫자·제목에만 씁니다.
+
+## 5. 의미 색과 화면 모양(Look)
+
+- [I] 의미 색은 고정입니다. **상승·매수 = 빨강, 하락·매도 = 파랑, 가상 = 보라, 주의·행동 필요 = 노랑.** 모양마다 밝기만 바꾸고 의미는 바꾸지 않습니다.
+- [I] 가상(증여 안 한 경우, QLD 전략)은 보라 표식과 글자 라벨이 함께 있어야 합니다.
+- [D] 강조색(`--accent`)은 선택 상태와 포커스에만 씁니다. 금액이나 장식에 쓰지 않습니다.
+- [D] 화면 모양은 5종이고 사용자가 고르며 기기에 저장됩니다.
+  - **그래파이트**(기본), **미드나이트**, **스톤**, **포슬린**: 같은 구조, 다른 색입니다.
+  - **에디토리얼**: C 컨셉입니다. 종이 바탕, 명조 숫자, 괘선 구분, 유리 대신 종이 띠, 밑줄형 조작부, 글자 탭으로 **재질과 조작부 형태까지 바뀝니다.**
+- [X] 새 모양을 추가하려면 의미 색 4개의 대비(WCAG AA 텍스트 4.5:1)를 측정해 PR에 첨부해야 합니다.
+
+## 6. 여백 · 밀도 · 정렬
+
+- [D] 간격은 3단계입니다. 그룹 안 8, 그룹 사이 32–44, 영역 사이 56. **선보다 간격이 먼저** 그룹을 나눕니다.
+- [D] 정렬은 좌측 한 축입니다. 숫자 열만 우측 정렬합니다. 손익과 수익률은 좌우 끝으로 떨어뜨리지 않고 한 줄에 붙입니다.
+- [D] 밀도는 화면마다 다릅니다. 자산은 낮게(큰 숫자 몇 개), 시장은 중간, 기록은 높게(장부 표, 행 44–52) 둡니다.
+- [D] 데스크톱은 읽기 기둥을 하나만 둡니다(최대 760px). 빈 공간을 채우지 않습니다.
+- [X] 여러 항목을 나란히 비교하는 화면은 2단을 쓸 수 있습니다.
+
+## 7. 반경 · 높이 · 재질
+
+- [D] **콘텐츠는 평평합니다.** 카드, 그림자, 배경 박스를 기본으로 쓰지 않습니다.
+- [D] 카드는 "독립적으로 조작되는 단위"에만 허용합니다. 예: 시트.
+- [D] **유리 재질은 두 곳에만** 씁니다. 하단 도크와 기간 캡슐입니다. 콘텐츠 위에 유리를 쓰지 않고, 유리를 겹치지도 않습니다(Apple HIG Materials).
+- [I] 금융 숫자는 항상 불투명한 바탕 위에 둡니다. `prefers-reduced-transparency` 등 접근성 설정에서도 가독성을 유지해야 합니다.
+- [D] 반경은 조작부 pill 22, 시트 22, 콘텐츠 0입니다. 에디토리얼은 조작부 2, 시트 0입니다.
+
+## 8. 내비게이션 · 조작 레이어
+
+- [D] 모바일은 하단 도크(유리)와 그 위 **현재 화면 전용 컨트롤 1개**로 구성합니다. 상단 헤더는 두지 않습니다.
+- [I] **기간 캡슐**이 늘 현재 기간을 보여 줍니다(사용자 요구 "기간 확인 기본 노출"). 좌우 화살표로 프리셋을 한 번에 바꿉니다(1탭). 가운데를 누르면 **시간 띠 패널**이 열립니다.
+- [I] 시간 띠 기간은 **자산·기록·시장이 공유**합니다. 시작·종료일은 연도까지 표시합니다. 기간 선택과 실제 계산 범위가 정확히 일치해야 합니다.
+- [I] 기간 변경은 화면 하단(스크롤한 위치)에서도 할 수 있어야 합니다. 캡슐은 스크롤 중에만 잠시 숨고 멈추면 다시 나타납니다.
+- [D] 계좌·통화·화면 모양은 같은 패널 안에 둡니다. 설정이 흩어진 장소는 하나뿐이어야 합니다.
+- [X] 데스크톱에서는 도크가 왼쪽 세로로, 캡슐이 오른쪽 위로 갑니다. 에디토리얼은 상단 글자 탭을 씁니다.
+
+## 9. 인터랙션 · 모션
+
+- [D] 차트는 **문질러서 읽습니다.** 누른 채 움직이면 맨 위 숫자가 그날 값으로 바뀌고, 손을 떼면 돌아옵니다. 이전/다음 버튼을 기본 조작으로 두지 않습니다.
+- [I] 문지르기에는 숨겨진 네이티브 `range`가 붙어 있어 키보드(←→)와 스크린리더로도 같은 일을 할 수 있어야 합니다.
+- [D] 모션은 관계를 설명할 때만 씁니다. 시트는 아래에서 올라오고(약 320ms), 캡슐은 스크롤 중 사라집니다(약 250ms). 숫자가 바뀔 때 애니메이션은 넣지 않습니다(반복 사용 속도 우선).
+- [I] `prefers-reduced-motion`에서는 모든 전환을 끕니다.
+
+## 10. 차트
+
+- [D] 축과 그리드선은 기본으로 그리지 않습니다. 시작·끝 날짜만 아래에 둡니다.
+- [D] 범례 대신 직접 라벨을 답니다("— 투자원금").
+- [D] 평가액은 실선, 투자원금은 점선입니다. 면 채우기는 쓰지 않습니다.
+- [I] 자산 구성 **도넛은 1개**만 유지합니다(사용자 요구). 중복된 수평 비중 막대는 되살리지 않습니다. 도넛 중앙에는 선택한 조각의 비중과 이름을 보여 줍니다.
+- [D] 같은 정보를 숫자·표·차트로 세 번 보여 주지 않습니다. 도넛과 보유 목록은 하나의 범례로 묶습니다.
+- [I] 시장 화면에 거래일별 복귀 전망을 되살리지 않습니다. 복귀 "조건"만 보여 줍니다.
+
+## 11. 점진 공개
+
+- [D] 매일 쓰는 기능은 1탭 안에 있어야 합니다(기간 프리셋, 오늘 할 일).
+- [D] 가끔 쓰는 기능은 시트나 상세에 둡니다(계좌 구성, 통화, 날짜 지정, 화면 모양).
+- [I] 증여 시나리오는 성과 내역 안의 토글입니다. **기본값은 실제(증여 반영)**이고, 가상으로 바꾸면 헤더에 "증여 안 한 경우" 표식이 붙습니다. 증여 기록이 없는 계좌 선택이면 토글이 나오지 않습니다.
+
+## 12. 빈 상태 · 로딩 · 오류
+
+- [D] 빈 상태는 이유와 다음 행동을 한 문장으로 말합니다. 예: "이 기간엔 판단이 없어요. 기간을 넓히거나 검색어를 지워 보세요."
+- [I] 관망일에는 행동을 유도하지 않습니다. "오늘은 할 일이 없어요" 다음에 다음 일정만 보여 줍니다.
+- [I] 계좌는 항상 1개 이상 선택돼 있어야 합니다(마지막 계좌는 해제할 수 없음).
+- [D] 로딩 중에는 숫자 자리에 같은 폭의 자리표시를 둬서 레이아웃이 흔들리지 않게 합니다. 스피너를 단독으로 쓰지 않습니다.
+- [I] 시세가 늦거나 수집에 실패했으면 해당 종목·날짜를 숨기지 않고 표시합니다. 수집 시각을 가격 날짜처럼 보이게 하지 않습니다.
+- [I] 공유 보기(가족 모드)에서는 개인 금융정보, 증여 상세, 개인 이벤트 설명을 보여 주지 않습니다. 공유용 화면에 개인용 전환 UI를 만들지 않습니다.
+
+## 13. 반응형 · 접근성
+
+- [I] 320px 화면에서 가로 스크롤이 생기면 안 됩니다. 주요 터치 대상은 44px 이상, 입력 글자는 16px 이상이어야 합니다.
+- [I] 브라우저 기본 외형을 그대로 드러내는 컨트롤은 쓰지 않습니다. 다만 의미 구조는 네이티브(`input[type=range]`, `checkbox`, `button`)를 유지하고, 겉모습만 직접 그립니다.
+- [D] 슬라이더 손잡이는 세로 막대(14×32)입니다. 기간이 짧을 때 두 손잡이가 겹치는 것을 줄여 줍니다.
+- [X] 실기기 측정에서 손잡이가 작아 오조작이 잦으면, 손잡이 크기를 늘리는 대신 짧은 기간일 때 시간 띠를 확대하는 방식으로 대응합니다.

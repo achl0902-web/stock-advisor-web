@@ -1,3 +1,5 @@
+> F3 시점 기록입니다. 현재 기준은 `DESIGN_SEED.md`(제로베이스 F안)이며, 두 문서가 충돌하면 Seed를 따릅니다.
+
 # Component guidelines
 | Element | Contract | Why / rejection criterion |
 |---|---|---|

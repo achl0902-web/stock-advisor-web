@@ -1,3 +1,5 @@
+> F3 시점 기록입니다. 현재 기준은 `DESIGN_SEED.md`(제로베이스 F안)이며, 두 문서가 충돌하면 Seed를 따릅니다.
+
 # Design principles
 1. Financial scope and provenance precede decoration: do not confuse collection timestamp, price observation day, valuation date or requested period. Legacy unknown remains unknown. Never replace missing selected data with a subset.
 2. Content-first reading order is actual DOM order, not merely CSS reordering. Actual balance remains actual even when hypothetical performance is enabled.
