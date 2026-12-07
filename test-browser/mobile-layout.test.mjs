@@ -633,3 +633,82 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
     await context.close();
   } finally {await browser?.close();await server.close();}
 });
+
+test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, currency and gift; refresh resets scenario", { timeout: 60000 }, async () => {
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(server.url).origin;
+    await mockProduction(context,origin,{gift:true});
+    const page=await context.newPage();
+    await page.goto(origin+"/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    await page.locator("[data-compare-key=pension]").click();
+    await page.locator("[data-unit=USD]").click();
+    await page.locator(".gift-settings > summary").click();
+    await page.locator("[data-gift-mode=without]").click();
+    const from=page.locator('.slider input[data-end=from]');
+    await from.focus(); await page.keyboard.press("ArrowRight");
+    const date=await from.getAttribute("aria-valuetext");
+    await page.locator('#tabbar a[data-tab=sise]').click();
+    await page.waitForURL("**/index.html#market");
+    await page.locator('#tabbar a[data-tab=assets]').click();
+    await page.waitForURL("**/log.html#/assets");
+    await page.locator(".range-custom[open]").waitFor();
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-gift-mode=without]").getAttribute("aria-pressed"),"true");
+    assert.equal(await from.getAttribute("aria-valuetext"),date);
+    await page.locator("#refresh").click();
+    await page.waitForFunction(()=>document.querySelector("[data-gift-mode=actual]")?.getAttribute("aria-pressed")==="true");
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await from.getAttribute("aria-valuetext"),date);
+    await page.reload();
+    await page.locator(".range-custom[open]").waitFor();
+    assert.equal(await page.locator("[data-gift-mode=actual]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-unit=KRW]").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+    await context.close();
+  } finally {await browser?.close();await server.close();}
+});
+
+test("F3 RT03/R22: same slider and account filter, focus retained in both directions, seven widths", { timeout: 120000 }, async () => {
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    for(const width of [320,375,390,430,768,1024,1440]){
+      const context=await browser.newContext({viewport:{width,height:844},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
+      try {
+        const page=await context.newPage();
+        await page.goto(server.url);
+        await page.locator(".range-custom[open]").waitFor();
+        const thumb=page.locator('.slider input[data-end=from]');
+        await thumb.focus();
+        await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"pin must preserve focus "+width);
+        await page.evaluate(()=>scrollTo(0,0));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"unpin must preserve focus "+width);
+        await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
+        await page.locator("[data-float-accounts]").click();
+        const account=page.locator(".range-float [data-compare-key=pension]");
+        await account.click();
+        assert.equal(await account.getAttribute("aria-pressed"),"true");
+        for(let i=0;i<20;i++) await account.click();
+        assert.equal(await account.getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator(".account-filter").count(),1);
+        assert.equal(await page.locator(".slider").count(),1);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("[data-float-accounts]").getAttribute("aria-expanded"),"false");
+        await page.evaluate(()=>scrollTo(0,0));
+        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+        assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+      } finally {await context.close();}
+    }
+  } finally {await browser?.close();await server.close();}
+});
