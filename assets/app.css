@@ -525,6 +525,14 @@ html.family #settings-link { display: none; }
 /* 다시 그릴 때 스크롤 보정은 화면 코드가 직접 한다(브라우저 보정과 겹치지 않게) */
 html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-inset-top, 0px)); scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 24px); }
 .range .seg { background: var(--raised); }
+/* Preserve the full labels and touch targets when text grows: wrap rather than overflow. */
+.range-top .seg-fill { display: flex; flex-wrap: wrap; width: 100%; min-width: 0; }
+.range-top .seg-fill button { flex: 1 0 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.compare-pick { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .compare-pick { gap: 5px; padding-inline: 8px; }
+  .range-step-mode { flex-wrap: wrap; }
+}
 .range-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .range-top > :only-child { grid-column: 1 / -1; }
 @media (max-width: 360px) { .range-top { grid-template-columns: minmax(0, 1fr); } .seg-unit { justify-self: start; } }
