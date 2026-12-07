@@ -254,6 +254,8 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .empty { min-height: 70vh; display: grid; place-items: center; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .empty-card { max-width: 32ch; display: grid; gap: 8px; text-align: left; color: var(--sub); }
 .empty-card .brand { color: var(--ink); }
+.empty-card { max-width: 36ch; gap: 10px; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.empty-card .brand { font-family: var(--font-ui); font-size: clamp(24px, 7vw, 30px); font-weight: 600; letter-spacing: -.02em; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
