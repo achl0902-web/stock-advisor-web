@@ -1,80 +1,136 @@
 /* 판단 일지·시세판 공용 바탕: 색·글꼴 토큰과 화면 이동 탭.
-   60 바탕 · 30 패널 · 10 형광 포인트. 기본 블랙 라임, data-palette로 에스프레소 민트·스톰 오렌지·코발트 옐로(assets/theme.js). 라이트 모드 없음.
-   색은 국내 시장 관례: 상승·매수 빨강, 하락·매도 파랑. 부호·글자와 늘 함께 쓴다. */
+   화면 모양(Look) 5종: 그래파이트(기본)·미드나이트·스톤·포슬린·에디토리얼. <html data-palette>로 적용(assets/theme.js).
+   의미 색은 모양마다 밝기만 다르고 뜻은 고정: 상승·매수 빨강, 하락·매도 파랑, 가상 보라(--virtual), 주의 노랑(--warn).
+   모든 글자색(--ink·--sub·--dim·--up-ink·--down-ink·--flat·--warn·--virtual)은 --bg·--panel·--raised 위에서 4.5:1 이상.
+   기준: docs/design/DESIGN_SEED.md · 참조: prototypes/f-final/ */
 
 :root {
-  color-scheme: dark;
-  --bg: #000000;
-  --panel: #121212;
-  --raised: #262a28;
-  --line: #303831;
-  --grid: #191919;
-  --ink: #f2f2f2;
-  --sub: #a8a8a8;   /* 보조 글자: 패널 위 대비 7:1 */
-  --dim: #929292;   /* 가장 옅은 글자: 패널·올린 카드 양쪽에서 일반 텍스트 대비 4.5:1 이상 */
-  --up: #f04452;      /* 막대·도장·선 */
-  --down: #3182f6;
-  --up-ink: #ff6b78;  /* 글자용: 패널 위 대비 6:1 이상 */
-  --down-ink: #5c9dff;
-  --flat: #9a9a9a;
-  --warn: #ffb86b;
-  --accent: #c8ff2e;
-  --accent-ink: #000000;
   --accent-wash: color-mix(in srgb, var(--accent) 16%, transparent);
   --up-wash: color-mix(in srgb, var(--up) 16%, transparent);
   --down-wash: color-mix(in srgb, var(--down) 18%, transparent);
   --warn-wash: color-mix(in srgb, var(--warn) 14%, transparent);
+  --virtual-wash: color-mix(in srgb, var(--virtual) 14%, transparent);
   --font-ui: "IBM Plex Sans KR", "Noto Sans KR", "Noto Sans CJK KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-fig: "Space Grotesk", "IBM Plex Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
   --font-seal: "Nanum Myeongjo", "Noto Serif KR", "Noto Serif CJK KR", "AppleMyungjo", "Batang", serif;
   --tab-h: 56px;
   --rail: 84px;
-  --line-strong: #6f7f73;
 }
-:root[data-palette="storm"] {   /* 스톰 오렌지: Storm Grey 60 · Matte Black 30 · Safety Orange 10 — 바탕이 패널보다 밝아 카드가 떠 보인다 */
-  --bg: #3a3e44;
-  --panel: #17181b;
-  --raised: #303238;
-  --line: #454a52;
-  --grid: #1f2124;
-  --ink: #f3f4f6;
-  --sub: #b9bec6;
-  --dim: #9aa0a8;
-  --flat: #a0a5ad;
-  --accent: #ff783d;
-  --accent-ink: #120800;
-  --warn: #ffe078;
-  --line-strong: #77818f;
+/* 그래파이트 — 기본. 검정 바탕, 흰 숫자, 흰 강조 */
+:root, :root[data-palette="graphite"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #161618;
+  --raised: #242426;
+  --line: #333336;
+  --grid: #18181a;
+  --ink: #F5F5F7;
+  --sub: #ACACB3;
+  --dim: #8E8E94;
+  --up: #FF5A4E;
+  --down: #3D8BFF;
+  --up-ink: #FF6B5E;
+  --down-ink: #5AA0FF;
+  --flat: #9A9AA0;
+  --warn: #FFD15C;
+  --accent: #F5F5F7;
+  --accent-ink: #000000;
+  --virtual: #C9A8FF;
+  --focus: #0A84FF;
+  --line-strong: #7C7C82;
 }
-:root[data-palette="cobalt"] {  /* 코발트 옐로: Cobalt Night 60 · Black Navy 30 · Signal Yellow 10. 바탕이 파래서 하락 파랑을 밝게 */
-  --bg: #18204a;
-  --panel: #0c1029;
-  --raised: #253054;
-  --line: #34416e;
-  --grid: #141a3c;
-  --ink: #eef0ff;
-  --sub: #b2b8e0;
-  --dim: #939ac6;
-  --flat: #9aa0c9;
-  --accent: #ffd60a;
-  --accent-ink: #1a1500;
-  --down: #4f8cff;
-  --down-ink: #8db4ff;
-  --line-strong: #6c7aa2;
+/* 미드나이트 — 깊은 남청, 차가운 흰 글자, 하늘색 강조 */
+:root[data-palette="midnight"] {
+  color-scheme: dark;
+  --bg: #0A0F1C;
+  --panel: #121A2B;
+  --raised: #1D2740;
+  --line: #2A3653;
+  --grid: #101727;
+  --ink: #E9EEF8;
+  --sub: #AFBBD3;
+  --dim: #8D9AB4;
+  --up: #FF6E64;
+  --down: #4F9BFF;
+  --up-ink: #FF7A70;
+  --down-ink: #6FB2FF;
+  --flat: #94A0B8;
+  --warn: #F5CC6A;
+  --accent: #9CC8FF;
+  --accent-ink: #0A0F1C;
+  --virtual: #B9A6FF;
+  --focus: #6FB2FF;
+  --line-strong: #7887AA;
 }
-:root[data-palette="espresso"] {
-  --bg: #140f0b;
-  --panel: #201913;
-  --raised: #34291f;
-  --line: #4a3a2c;
-  --grid: #251d16;
-  --ink: #f4ede5;
-  --sub: #bcab9a;
-  --dim: #a08f7f;
-  --flat: #a69584;
-  --accent: #6cf5cf;
-  --accent-ink: #140f0b;
-  --line-strong: #81725f;
+/* 스톤 — 따뜻한 먹색, 미색 글자, 세이지 강조 */
+:root[data-palette="stone"] {
+  color-scheme: dark;
+  --bg: #141311;
+  --panel: #1D1B18;
+  --raised: #2B2824;
+  --line: #3A3631;
+  --grid: #191815;
+  --ink: #EEE9E0;
+  --sub: #B8B1A5;
+  --dim: #999286;
+  --up: #EC7A5E;
+  --down: #6A9EE0;
+  --up-ink: #F08468;
+  --down-ink: #7EADE8;
+  --flat: #9C958A;
+  --warn: #E5C163;
+  --accent: #A9C7A1;
+  --accent-ink: #141311;
+  --virtual: #C7AEEB;
+  --focus: #A9C7A1;
+  --line-strong: #857C6E;
+}
+/* 포슬린 — 밝은 유백 바탕, 잉크 글자 */
+:root[data-palette="porcelain"] {
+  color-scheme: light;
+  --bg: #F6F6F3;
+  --panel: #FFFFFF;
+  --raised: #EFEFEC;
+  --line: #DEDED9;
+  --grid: #EDEDEA;
+  --ink: #17181A;
+  --sub: #4A4C50;
+  --dim: #636569;
+  --up: #D7362A;
+  --down: #2E6FD8;
+  --up-ink: #BF2E22;
+  --down-ink: #2563C9;
+  --flat: #65676B;
+  --warn: #865900;
+  --accent: #17181A;
+  --accent-ink: #FFFFFF;
+  --virtual: #7C4DDB;
+  --focus: #2563C9;
+  --line-strong: #7E8084;
+}
+/* 에디토리얼 — 종이 바탕, 명조 숫자, 괘선 중심(C 컨셉) */
+:root[data-palette="editorial"] {
+  color-scheme: light;
+  --bg: #F5F2EC;
+  --panel: #FBF9F5;
+  --raised: #EFEBE3;
+  --line: #D9D3C7;
+  --grid: #ECE7DE;
+  --ink: #1A1A18;
+  --sub: #5C5A55;
+  --dim: #6A665E;
+  --up: #B4382A;
+  --down: #2F5E9E;
+  --up-ink: #B4382A;
+  --down-ink: #2F5E9E;
+  --flat: #6A665E;
+  --warn: #7E560A;
+  --accent: #1A1A18;
+  --accent-ink: #F5F2EC;
+  --virtual: #7A5B9A;
+  --focus: #2F5E9E;
+  --line-strong: #7F7A70;
+  --font-fig: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "AppleMyungjo", serif;
 }
 
 /* ---------- 화면 이동 탭: 휴대폰은 화면 하단 도크, 넓은 화면은 왼쪽 레일 ---------- */

@@ -162,7 +162,7 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
         const x = luminance(a), y = luminance(b);
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
       };
-      return ["default", "storm", "cobalt", "espresso"].flatMap((palette) => {
+      return ["default", "midnight", "stone", "porcelain", "editorial"].flatMap((palette) => {
         if (palette === "default") document.documentElement.removeAttribute("data-palette");
         else document.documentElement.dataset.palette = palette;
         const tokens = getComputedStyle(document.documentElement);
@@ -828,7 +828,7 @@ test("F4 design alternatives: three real renders on identical synthetic producti
       await page.screenshot({path:resolve(dir,name+".png"),fullPage:true});
       evidence.push({name,...metrics});await sheet.evaluate(el=>el.remove());
     }
-    for(const theme of ["storm","cobalt","espresso"]){
+    for(const theme of ["midnight","stone","porcelain","editorial"]){
       await page.evaluate(t=>document.documentElement.dataset.palette=t,theme);
       await page.screenshot({path:resolve(dir,"A-"+theme+".png"),fullPage:true});
     }
