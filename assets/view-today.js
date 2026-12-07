@@ -27,19 +27,20 @@ function actionSummary() {
     .sort((a, b) => Number(b.reached) - Number(a.reached) || Math.abs(a.dist) - Math.abs(b.dist));
   const seen = new Set();
   const alerts = levels.filter(x => !seen.has(x.item.code) && seen.add(x.item.code)).slice(0, 3);
+  const reached = alerts.filter(x => x.reached);
+  const approaching = alerts.filter(x => !x.reached);
+  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${esc(String(x.level.msg || "").split(":")[0])}</small></span><span class="today-result ${x.reached ? "tone-warn" : ""}">${x.reached ? "조건 도달 · 확인" : distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
   const orders = m.openOrders.filter(o => !o.expires || o.expires >= today)
     .sort((a, b) => (a.expires || "9999-12-31").localeCompare(b.expires || "9999-12-31")).slice(0, 3);
   const dates = upcoming(levelItems(), 2);
   return `<section class="panel today-actions">
-    ${head("확인할 항목", `<span class="hint">중요 상태 우선</span>`)}
-    ${alerts.length ? `<h3>관심가</h3><ul class="today-list">${alerts.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}">
-      <span><b>${esc(x.item.name)}</b><small>${esc(String(x.level.msg || "").split(":")[0])}</small></span>
-      <span class="today-result ${x.reached ? "tone-warn" : ""}">${x.reached ? "조건 도달 · 확인" : distText(x.dist)}${icon("next")}</span>
-    </a></li>`).join("")}</ul>` : `<p class="hint">가격이 확인된 미도달 관심가가 없습니다.</p>`}
+    ${head("확인할 항목")}
+    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : `<p class="hint">${alerts.length ? "표시 대상 관심가 중 도달한 조건 없음" : "표시할 가격 확인 가능 관심가 없음"}</p>`}
     ${orders.length ? `<h3>체결 확인 전 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small>${o.side === "sell" ? "매도" : "매수"} · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
+    ${approaching.length ? `<h3 class="today-reference">미도달 관심가 · 참고</h3>${alertRows(approaching)}` : ""}
     ${dates.length ? `<h3>관심 일정</h3><ul class="today-list">${dates.map(d => `<li class="today-order"><span><b>${esc(d.item.name)}</b><small>${esc(d.msg)}</small></span><span class="today-result">${dday(d.date, today)}</span></li>`).join("")}</ul>` : ""}
   </section>`;
 }
@@ -63,13 +64,12 @@ function eventsPanel(items) {
 export function renderToday() {
   const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : "시세 수집 이력 없음";
   view.innerHTML = `<div class="today-page">
-    <div class="today-heading"><h1>오늘</h1><p>자산을 확인하고, 대응이 필요한 일부터 살펴보세요.</p></div>
+    <div class="today-heading"><h1>오늘</h1></div>
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
-    ${wealthSummary()}
-    ${actionSummary()}
-    ${strategyPanel()}
-    ${judgmentSummary()}
-    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section>
+    <div class="today-overview">${actionSummary()}${wealthSummary()}</div>
+    <div class="today-primary">${strategyPanel()}</div>
+    <div class="today-secondary">${judgmentSummary()}
+    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
   const target = view.querySelector("[data-today-events]");
   state.repo.raw("reports/events.json").then(doc => {

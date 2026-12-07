@@ -45,13 +45,13 @@ export function renderRuns(initialQuery = null) {
   if (acct !== "all" && !keys.includes(acct)) acct = "all";
   const left = moreLeft();
   view.innerHTML = `
+    <div class="log-intro"><h1>판단 기록</h1></div>
     ${subtabs(TABS, "runs")}
-    <div class="log-intro"><h1>지난 판단</h1><p class="hint">실행 계획과 결과는 날짜별 기록에서 확인합니다. 현재 확인할 주문·관심가는 오늘에 모았습니다.</p></div>
-    ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], acct, "계좌")}
     <div class="log-search">
       <label for="run-search">판단 검색</label>
       <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
     </div>
+    ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], acct, "계좌")}
     <p class="hint foot" id="run-search-summary" role="status" aria-live="polite"></p>
     <div class="run-results" id="run-results"></div>
     ${left ? `<button class="btn btn-ghost" type="button" id="more-runs">이전 판단 ${Math.min(left, MORE_PAGE)}건 더 불러오기</button>` : ""}
@@ -89,6 +89,7 @@ export function renderScore() {
   const maxAbs = Math.max(0.05, ...rows.map(r => Math.abs(r.x.excess || 0)));
   const asof = sc.map(s => s.h?.now?.date).filter(Boolean).sort().pop();
   view.innerHTML = `
+    <div class="log-intro"><h1>판단 성적</h1></div>
     ${subtabs(TABS, "score")}
     <p class="lede">지난 판단을 결정가부터 다시 채점합니다.${asof ? ` ${esc(asof)} 종가 기준.` : ""}</p>
     <div class="seg seg-fill" role="group" aria-label="채점 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${hLabel(h)}</button>`).join("")}</div>

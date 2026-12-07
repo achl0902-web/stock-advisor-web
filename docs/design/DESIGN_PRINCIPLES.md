@@ -6,3 +6,6 @@
 5. Minimize nesting, decorative badges, gratuitous gradients, cards, shadows and explanatory text detached from action. Each grouping must identify a relationship.
 6. Convention is a hypothesis: four tabs are retained because they preserve known work paths, not because four is ideal. Home change requires separate approval. Actual user evidence is distinct from synthetic browser metrics.
 7. Respect keyboard, touch, text expansion, visible focus, sign/labels and theme contrast. Prefer semantic HTML and existing tokens, no new dependency or custom widget that recreates native semantics.
+
+8. Today answers what requires attention; assets answers how much and why; market answers what moved and where to investigate; journal answers what was decided and how it performed. Do not force shared dashboard geometry. Use DOM order for priority and actual links for handoffs.
+9. Distinguish full-page scroll extent from task scroll; compare with identical fixtures, dates and route state. Label browser assertions, subjective review and independent human review separately. A passing CI is not proof of visual quality or WCAG conformance.
