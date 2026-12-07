@@ -28,7 +28,7 @@ test("RT-NEW-05 REPRO: historical KRW fallback is converted using current FX", {
     const amount=p.locator("[data-total] [data-krw]");
     assert.equal(await amount.getAttribute("data-krw"),"120000000000");
     assert.match(await p.locator(".asset-basis").first().innerText(),/2026-12-02 이력 대체/);
-    assert.equal(await amount.innerText(),"$60.0M");
-    assert.notEqual(await amount.innerText(),"$120.0M");
+    assert.equal(await amount.innerText(),"$60M");
+    assert.notEqual(await amount.innerText(),"$120M");
   });
 });
