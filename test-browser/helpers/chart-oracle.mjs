@@ -63,6 +63,7 @@ export async function verifySymbol(p){
   await until(p,()=>{const s=window.__f3Chart?.();return s?.symbol==="SYN-B"&&s.count>=100&&s.close===210},null,"symbol and actual loaded closing price must change");
   assert.equal(await p.locator(".quick-pick.is-active").count(),1);
   assert.match(await p.locator(".quick-pick.is-active").innerText(),/Synthetic B/);
+  assert.match(await p.locator(".selected-quote").innerText(),/Synthetic B/);assert.match(await p.locator(".selected-price b").innerText(),/210/);
   await p.getByRole("tab",{name:"가격선"}).click();
   await p.locator(".ladder-price b").waitFor();
   assert.match(await p.locator(".ladder-price b").innerText(),/210/);

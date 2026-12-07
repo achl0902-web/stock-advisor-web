@@ -200,7 +200,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 /* 홈 패널: #root·.shell을 풀어 body가 줄을 세우고, 홈 패널(#home, assets/home.js)을 시세 띠 바로 아래에 끼운다 */
 #root, .shell { display: contents; }
 .shell > * { order: 5; }
-.shell > .top { order: 0; } .shell > .alert { order: 1; } .shell > .tape { order: 2; } #home { order: 3; }
+.shell > .top { order: 0; } .shell > .alert { order: 1; } #home { order: 3; }
 #home { display: grid; gap: 10px; align-items: start; }
 #home:empty { display: none; }
 #home > .quote-issue { grid-column: 1 / -1; color: var(--up-ink); background: var(--up-wash); }
@@ -263,7 +263,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .brand, .fresh-times span, .btn { white-space: normal; overflow-wrap: anywhere; }
 .fresh { flex: 1 1 150px; max-width: 100%; }
 .fresh-times { min-width: 0; }
-.top-right a.btn[href="log.html#/today"] { display: none; } /* existing Today tab supplies the same route */
+
 .top-right .btn { flex-shrink: 0; max-width: 100%; }
 .market-links { gap: 4px 14px; }
 .market-links a { border: 0; border-radius: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 4px; }
@@ -273,6 +273,14 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .tick-row { flex-wrap: wrap; }
 .tick-last { white-space: normal; overflow-wrap: anywhere; }
 .stage { border-radius: 6px; }
+.selected-quote { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:start; gap:8px 16px; padding:12px 14px; border-bottom:1px solid var(--line); }
+.selected-identity, .selected-price { min-width:0; overflow-wrap:anywhere; }
+.selected-identity h2 { font-size:clamp(18px,3vw,24px); line-height:1.25; }
+.selected-price { display:grid; gap:2px; justify-items:end; text-align:right; }
+.selected-price b { font-family:var(--font-fig); font-size:clamp(22px,5vw,30px); font-variant-numeric:tabular-nums; line-height:1.15; }
+.selected-stale { color:var(--warn); font-size:12px; }
+.market-context { display:grid; gap:8px; min-width:0; padding-block:12px 4px; border-top:1px solid var(--line); }
+@media(max-width:360px){ .selected-quote { grid-template-columns:minmax(0,1fr); } .selected-price { justify-items:start; text-align:left; } }
 .panel-watch, .panel-ladder, .heat { border-radius: 0; background: transparent; border: 0; border-top: 1px solid var(--line); padding: 10px 0; }
 .panel-watch > .panel-h { margin-left: 0; }
 .w-row { border-radius: 4px; }
