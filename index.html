@@ -46,7 +46,6 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .btn { display: inline-flex; align-items: center; min-height: 44px; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); text-decoration: none; white-space: nowrap; }
 .btn:hover { border-color: var(--accent); }
-.top-right a.btn[href="log.html"] { display: none; } /* 아래 탭이 대신한다 */
 @media (min-width: 1024px) { body { padding-bottom: 24px; padding-left: calc(var(--rail) + max(16px, env(safe-area-inset-left, 0px))); } }
 .btn:disabled { opacity: .6; cursor: default; }
 .dot.is-busy { animation: pulse 1s ease-in-out infinite; }
@@ -64,8 +63,9 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .tape { overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; scroll-snap-type: x proximity; }
 .tape::-webkit-scrollbar { display: none; }
 .tape-track { display: flex; gap: 6px; width: max-content; }
-.market-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.market-links a { display: inline-flex; min-height: 44px; align-items: center; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 9px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--sub); }
+.market-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.market-links { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.market-links a { display: inline-flex; min-height: 44px; align-items: center; padding: 4px 0; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; color: var(--sub); }
 .market-links a:focus-visible, .market-links a:hover { color: var(--accent); border-color: var(--accent); }
 .tick { scroll-snap-align: start; width: 132px; display: grid; gap: 1px; padding: 8px 10px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s; }
 .tick:hover { border-color: var(--sub); }
@@ -82,17 +82,17 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .quick-track { display: flex; gap: 6px; padding: 0 2px 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .quick-track::-webkit-scrollbar { display: none; }
 .quick-pick { display: inline-flex; align-items: center; flex: 0 0 auto; min-height: 44px; max-width: 154px; min-width: 62px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--panel); color: var(--sub); font-size: 13px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.quick-pick.is-active { border-color: var(--accent); background: var(--accent-wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.quick-pick.is-active { border-color: var(--accent); background: var(--accent-wash); color: var(--ink); }
 .quick-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* main grid */
 .main { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 761px) { .main { grid-template-columns: minmax(0, 1fr) 340px; } }
-@media (min-width: 1200px) { .main { grid-template-columns: minmax(0, 1fr) 380px; } }
-.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 0; scroll-margin-top: 8px; }
+@media (min-width: 761px) { .main { grid-template-columns: minmax(0, 1fr) minmax(240px, 28%); gap: 20px; align-items: start; } }
+@media (min-width: 1200px) { .main { grid-template-columns: minmax(0, 1fr) minmax(300px, 27%); gap: 24px; } }
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-width: 0; scroll-margin-top: 8px; }
 .chart-host { height: min(72vh, 680px); min-height: 380px; }
 .chart-mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 7px; border-top: 1px solid var(--line); background: var(--panel); }
-.chart-mobile-nav button { display: grid; place-items: center; min-width: 0; min-height: 44px; padding: 4px 2px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); font-size: 13px; font-weight: 600; text-align: center; touch-action: manipulation; }
+.chart-mobile-nav button { display: grid; place-items: center; min-width: 0; min-height: 44px; padding: 4px 2px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; text-align: center; touch-action: manipulation; overflow-wrap: anywhere; }
 .chart-mobile-nav button:active { background: var(--accent-wash); }
 .chart-mobile-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 760px) {
@@ -106,7 +106,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
   .chart-host { height: max(300px, calc(100dvh - 125px)); min-height: 300px; }
 }
 .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-@media (min-width: 761px) { .side { height: min(72vh, 680px); min-height: 380px; } .panel-watch { flex: 1 1 0; min-height: 0; overflow-y: auto; } .panel-ladder { flex: 1.15 1 0; min-height: 0; overflow-y: auto; } }
+@media (min-width: 761px) { .side { max-height: max(380px, min(72vh, 680px)); overflow-y: auto; overscroll-behavior-y: auto; padding-right: 4px; } .panel-watch, .panel-ladder { flex: none; min-height: 0; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .panel-h { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
 .panel-watch > .panel-h { margin: 0 4px 6px; }
@@ -200,7 +200,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 /* 홈 패널: #root·.shell을 풀어 body가 줄을 세우고, 홈 패널(#home, assets/home.js)을 시세 띠 바로 아래에 끼운다 */
 #root, .shell { display: contents; }
 .shell > * { order: 5; }
-.shell > .top { order: 0; } .shell > .alert { order: 1; } .shell > .tape { order: 2; } #home { order: 3; }
+.shell > .top { order: 0; } .shell > .alert { order: 1; } #home { order: 3; }
 #home { display: grid; gap: 10px; align-items: start; }
 #home:empty { display: none; }
 #home > .quote-issue { grid-column: 1 / -1; color: var(--up-ink); background: var(--up-wash); }
@@ -263,16 +263,21 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .brand, .fresh-times span, .btn { white-space: normal; overflow-wrap: anywhere; }
 .fresh { flex: 1 1 150px; max-width: 100%; }
 .fresh-times { min-width: 0; }
-.top-right a.btn[href="log.html#/today"] { display: none; } /* existing Today tab supplies the same route */
+
 .top-right .btn { flex-shrink: 0; max-width: 100%; }
-.market-links { gap: 4px 14px; }
-.market-links a { border: 0; border-radius: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 4px; }
 .tick { border-radius: 0; background: transparent; border: 0; border-left: 1px solid var(--line); width: 132px; padding: 6px 9px; }
 .tick.is-active { border-left: 2px solid var(--accent); box-shadow: none; }
 .tick-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .tick-row { flex-wrap: wrap; }
 .tick-last { white-space: normal; overflow-wrap: anywhere; }
-.stage { border-radius: 6px; }
+.selected-quote { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:start; gap:8px 16px; padding:12px 14px; border-bottom:1px solid var(--line); }
+.selected-identity, .selected-price { min-width:0; overflow-wrap:anywhere; }
+.selected-identity h2 { font-size:clamp(18px,3vw,24px); line-height:1.25; }
+.selected-price { display:grid; gap:2px; justify-items:end; text-align:right; }
+.selected-price b { font-family:var(--font-fig); font-size:clamp(22px,5vw,30px); font-variant-numeric:tabular-nums; line-height:1.15; }
+.selected-stale { color:var(--warn); font-size:12px; }
+.market-context { display:grid; gap:8px; min-width:0; padding-block:12px 4px; border-top:1px solid var(--line); }
+@media(max-width:360px){ .selected-quote { grid-template-columns:minmax(0,1fr); } .selected-price { justify-items:start; text-align:left; } }
 .panel-watch, .panel-ladder, .heat { border-radius: 0; background: transparent; border: 0; border-top: 1px solid var(--line); padding: 10px 0; }
 .panel-watch > .panel-h { margin-left: 0; }
 .w-row { border-radius: 4px; }
@@ -281,12 +286,12 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .seg-wide { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
 .seg-wide button { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 4px; }
 .quick-pick { border-radius: 5px; white-space: normal; overflow-wrap: anywhere; }
-.chart-mobile-nav button { border-radius: 5px; overflow-wrap: anywhere; }
 .sectors li { grid-template-columns: minmax(0, 92px) minmax(0, 1fr) minmax(0, 62px); }
 @media (max-width: 430px) {
  .top-right { justify-content: flex-start; flex-basis: 100%; gap: 4px 8px; }
  .fresh { flex: 1 1 130px; }
  .fresh-times span { white-space: normal; }
+ .market-title { flex-basis: 100%; justify-content: space-between; gap: 4px 10px; }
  .market-links { gap: 4px 12px; }
 }
 </style>

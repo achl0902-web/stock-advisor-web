@@ -1,0 +1,82 @@
+name: F3 matched browser evidence
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: f3-evidence-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.head_ref == 'f3-design/verification-first'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        version: [pre-f2r, f2r, f3]
+    env:
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
+      F3_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.version == 'pre-f2r'
+        with:
+          ref: d1d87bee8e7982814ed497e251e33a133864ae78
+          path: audit-target
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.version == 'f2r'
+        with:
+          ref: 990f88269ead2ae5ccf0ed9d7c52d3fb09b2c918
+          path: audit-target
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Fixed font environment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          fc-list :lang=ko family | sort -u
+      - name: Select version
+        if: matrix.version != 'f3'
+        run: echo "F_TARGET_ROOT=$GITHUB_WORKSPACE/audit-target" >> "$GITHUB_ENV"
+      - name: Matched actual screens
+        continue-on-error: true
+        run: node --test test-browser/f3-compare.test.mjs
+      - name: All 80 user journeys (same harness)
+        continue-on-error: true
+        env:
+          F3_JOURNEYS_ONLY: '1'
+        run: node --test test-browser/f-journeys.test.mjs test-browser/f2-production.test.mjs test-browser/redteam-new30.test.mjs
+      - name: Validate evidence completeness and candidate failures
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from "node:fs";
+          const e=process.env.PLAYWRIGHT_BROWSER,v=process.env.F3_VERSION;
+          const dir="browser-artifacts/f-baseline";
+          const read=p=>JSON.parse(readFileSync(p));
+          const target=v==="f3"?"after":"before";
+          const sets=[read(dir+"/"+e+"/"+target+"/journeys/results.json"),read(dir+"/f2-production/"+e+"/results.json"),read(dir+"/redteam-new30/"+e+"/results.json")];
+          const routes=sets.flat(),matrix=read("browser-artifacts/f3-compare/"+v+"/"+e+"/results.json");
+          if(sets.map(x=>x.length).join(",")!=="30,20,30"||new Set(routes.map(r=>r.id)).size!==80)throw Error("incomplete journey evidence");
+          if(matrix.length!==224)throw Error("incomplete rendering evidence "+matrix.length);
+          for(const [name,rows] of [["routes",routes],["render",matrix]])console.log(name,JSON.stringify(rows.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{})));
+          if(v==="f3"&&[...routes,...matrix].some(r=>["FAIL","ERROR","UNVERIFIED"].includes(r.status)))throw Error("candidate regression; partial/blocked reported separately");
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f3-${{ matrix.version }}-${{ matrix.engine }}
+          path: browser-artifacts/
+          if-no-files-found: error

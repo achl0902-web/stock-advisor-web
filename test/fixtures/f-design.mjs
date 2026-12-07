@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false, fullRoutes = false, negativeCash = false, rtFx = false, missingFlow = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false, fullRoutes = false, negativeCash = false, rtFx = false, missingFlow = false, f3History = false, f3Records = false, f3Orders = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -102,6 +102,18 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     raw["etfwatch/reports/426020.md"]="# 합성 ETF 구성 변경 이력\n- 데이터: 2026-12-02\n## 리밸런싱 일지\n### 2026-12-02 회전율 5.0% 종목 수 2→3 지수 노출 20→25%\n- **신규 편입** (1): 합성 종목 (SYN-A KS) 0.0% → 5.0%\n";
     raw["etfwatch/reports/426020_eval.md"]="## 기간별 결과\n- 리밸런싱 1회 합성 평가\n\n합성 사후 평가";
   }
+  if (fullRoutes && f3Records) {
+    const first = "runs/20261202-1200-SYN-A/";
+    for (let i = 1; i <= 24; i++) {
+      const day = new Date(Date.UTC(2026,11,2-i)).toISOString().slice(0,10);
+      const symbol = i === 24 ? "SYN-OLD" : i % 2 ? "SYN-B" : "SYN-A";
+      const dir = "runs/" + day.replaceAll("-","") + "-1200-" + symbol + "/";
+      for (const key of ["brief.json","final_decision.json","plan.json","account.json","report.md","checks.json"]) raw[dir+key] = structuredClone(raw[first+key]);
+      raw[dir+"brief.json"].meta = {symbol,name:symbol==="SYN-OLD"?"Synthetic old judgment":symbol==="SYN-B"?"Synthetic B":"Synthetic A",market:"KR",currency:"KRW",collected_at:day+"T12:00:00+09:00"};
+      raw[dir+"account.json"] = {id:symbol==="SYN-B"?"pension":"main",holdings:holdings(symbol)};
+    }
+    raw["reports/scorecard.json"][0].h["5"] = {date:dates[1],days:5,ret:.08,bench:.03,excess:.05,hit:true};
+  }
   const board = {
     "market--snapshot.json": { asof: "2026-12-02T16:00:00+09:00",
       watch: [{ code: "SYN-A", name: "Synthetic A", last: 120, date: dates[1] },
@@ -115,6 +127,11 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     raw["config/open_orders.json"] = {orders:[{code:"SYN-A",name:"Synthetic A",account:"Synthetic A",market:"KR",side:"buy",limit:110,qty:1}]};
     snap.watch.push({code:"SYN-C",name:"Synthetic C",last:60,date:dates[1]});
   }
+  if (expanded && f3Orders) {
+    for (const [code,limit] of [["SYN-B",190],["SYN-C",55],["SYN-FOUR",75]]) raw["config/open_orders.json"].orders.push({code,name:"Synthetic order "+code,account:"Synthetic A",market:"KR",side:"buy",limit,qty:1});
+    raw["config/price_alerts.json"].items.push({code:"SYN-B",name:"Synthetic B",account:"Synthetic B",market:"KR",alerts:[{id:"synthetic-reached",price:200,op:">=",msg:"합성 도달 조건"}]});
+    raw["config/price_alerts.json"].items.push({code:"SYN-MISSING",name:"Synthetic missing quote",account:"Synthetic A",market:"KR",alerts:[{id:"synthetic-missing",price:100,op:">=",msg:"합성 미확인 조건"}]});
+  }
   if (dense) {
     snap.watch[0].last=40;
     for(let i=0;i<8;i++)snap.watch.push({code:"SYN-EXTRA-"+i,name:"Synthetic long holding "+i,last:10,date:dates[1]});
@@ -127,8 +144,19 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
   for (const row of snap.watch) {
     row.yf=row.code; row.market="KR"; row.doc=row.code; row.prev=row.last-10;
     row.chg_pct=(row.last/row.prev-1)*100; row.spark=[row.prev,row.last];
-    row.accounts=[]; row.orders=[]; row.fills=[]; row.levels=[];
-    const bars={sym:row.yf,d:{t:dates,o:[row.prev,row.prev],h:[row.prev,row.last],l:[row.prev,row.prev],c:[row.prev,row.last],v:[100,100]}};
+    row.accounts=[]; row.orders=[]; row.fills=[]; row.levels=[]; row.lines=f3Orders&&row.code==="SYN-B"?[{price:200,label:"합성 도달 조건"}]:[];
+    let bars={sym:row.yf,d:{t:dates,o:[row.prev,row.prev],h:[row.prev,row.last],l:[row.prev,row.prev],c:[row.prev,row.last],v:[100,100]}};
+    if (f3History) {
+      const days=[];
+      for(let i=0;days.length<260;i++){
+        const d=new Date(Date.parse(dates[1])-i*86400000);
+        if(d.getUTCDay()!==0&&d.getUTCDay()!==6)days.unshift(d.toISOString().slice(0,10));
+      }
+      const c=days.map((_,i)=>Math.max(1,row.prev-10+(i%11)));
+      c[c.length-2]=row.prev;c[c.length-1]=row.last;
+      const o=c.map((v,i)=>i?c[i-1]:v);
+      bars={sym:row.yf,d:{t:days,o,h:c.map((v,i)=>Math.max(v,o[i])+1),l:c.map((v,i)=>Math.max(.01,Math.min(v,o[i])-1)),c,v:days.map((_,i)=>100+i)}};
+    }
     board["barsrecent--"+row.doc+".json"]=bars;
     board["bars--"+row.doc+".json"]=bars;
   }

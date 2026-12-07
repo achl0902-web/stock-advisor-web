@@ -7,6 +7,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
+import {attachJourneyMetrics} from "./helpers/journey-metrics.mjs";
 import {dates} from "../test/fixtures/f-design.mjs";
 
 const selected = (p,k)=>p.locator('[data-compare-key="'+k+'"]');
@@ -283,26 +284,18 @@ test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:60
     for(const journey of cases) await t.test(journey.id+" "+journey.title,{timeout:45000},async()=>{
       const width=override||journey.width||390,height=journey.height||844;
       const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
-      const row={id:journey.id,title:journey.title,width,height,engine,target,clicks:0,keys:0,scrollPx:0,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
+      const row={id:journey.id,title:journey.title,width,height,engine,target,cost:null,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
       results.push(row);
       try{
-        const m=await mockProduction(context,o,{expanded:true,...journey.options});
-        await context.exposeBinding("__fJourneyMetric",(_source,event)=>{
-          if(event.type==="click")row.clicks++;
-          if(event.type==="key")row.keys++;
-          if(event.type==="scroll")row.scrollPx+=event.distance;
-        });
-        await context.addInitScript(()=>{
-          let previous=scrollY;
-          addEventListener("click",()=>window.__fJourneyMetric({type:"click"}),true);
-          addEventListener("keydown",()=>window.__fJourneyMetric({type:"key"}),true);
-          addEventListener("scroll",()=>{const next=scrollY;window.__fJourneyMetric({type:"scroll",distance:Math.abs(next-previous)});previous=next;},{passive:true});
-        });
+        const m=await mockProduction(context,o,{expanded:true,fixedTime:"2026-12-07T03:00:00Z",...journey.options});
+        const flush=await attachJourneyMetrics(context,row,o);
         const p=await context.newPage();
+        await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));
         p.setDefaultTimeout(12000);
         p.on("pageerror",e=>row.errors.push(String(e.message)));
         try{
           const limitation=await journey.run({p,o,m,target});
+          Object.assign(row,await flush(p));
           assert.deepEqual(row.errors,[]);
           row.limit=limitation||row.limit;
           row.status=row.limit?row.limit.split(":")[0]:"PASS";

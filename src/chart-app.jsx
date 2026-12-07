@@ -758,7 +758,29 @@ function useCompactLayout() {
     e
   );
 }
-// 기존 홈·관심종목·가격선·히트맵 레이아웃을 유지하는 최상위 화면.
+// Selected quote belongs to the chart workspace; collection time is not price time.
+function SelectedQuote({item, snapshot}) {
+  const observed = item.watch?.date ?? item.macro?.date ?? item.heat?.date;
+  const stale = (snapshot.stale_quotes || []).some(x => x.sym === item.sym || x.sym === item.watch?.code);
+  const valid = Number.isFinite(item.last);
+  const unit = quoteUnit(item);
+  return jsxs("header", {
+    className: "selected-quote",
+    children: [
+      jsxs("div", {className:"selected-identity",children:[
+        jsx("h2",{children:item.name}),
+        jsx("p",{className:"sub",children:[item.watch?.code || item.sym," · ",observed || "가격일 미확인"]}),
+        stale && jsx("p",{className:"selected-stale",role:"status",children:"최신 종가 미확인 · 이전 가격"}),
+      ]}),
+      jsxs("div",{className:"selected-price",children:[
+        jsx("b",{children:valid?(unit==="$"?"$":"")+formatQuotePrice(item,item.last)+(unit==="원"?"원":item.macro?.unit||""):"가격 미확인"}),
+        jsx("span",{className:changeClass(item.chg),children:item.changeUnavailable||!Number.isFinite(item.chg)?"전일비 없음":$n(item.chg)}),
+        item.extended && jsx("small",{className:"sub",children:[item.extended.session==="pre"?"장전 ":"장후 ",formatQuotePrice(item,item.extended.last)," · ",formatUpdateTime(item.extended.asof)]}),
+      ]}),
+    ],
+  });
+}
+// Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
   let { snap: t, status: e, feed: n, error: i, busy: a, pull: o } = useBoardData(),
     r = useCompactLayout(),
@@ -824,7 +846,20 @@ function StockBoardApp() {
       jsxs("header", {
         className: "top",
         children: [
-          jsx("h1", { className: "brand", children: "시장" }),
+          jsxs("div", {
+            className: "market-title",
+            children: [
+              jsx("h1", { className: "brand", children: "시장" }),
+              !window.saFamily && jsxs("nav", {
+                className: "market-links",
+                "aria-label": "시장 추가 분석",
+                children: [
+                  jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
+                  jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
+                ],
+              }),
+            ],
+          }),
           jsxs("div", {
             className: "top-right",
             children: [
@@ -866,12 +901,7 @@ function StockBoardApp() {
                 disabled: !!a,
                 children: a ? "수집 중" : "새로 불러오기",
               }),
-              !window.saFamily &&
-                jsx("a", {
-                  className: "btn",
-                  href: "log.html#/today",
-                  children: "오늘",
-                }),
+
             ],
           }),
         ],
@@ -882,14 +912,6 @@ function StockBoardApp() {
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
           : `최신 거래일의 종가를 받지 못한 종목 ${t.stale_quotes.length}건: ${t.stale_quotes.map(x => `${x.sym} ${x.date || "미확인"} (필요 ${x.expected || "미확인"})`).join(" · ")}. 기존 가격은 최신 시세가 아닙니다.`,
       }),
-      jsx(MacroTicker, { snap: t, reg: h, active: u, pick: y }),
-      jsxs("div", {
-        className: "market-links",
-        children: [
-          !window.saFamily && jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
-          !window.saFamily && jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
-        ],
-      }),
       jsxs("div", {
         className: "main",
         children: [
@@ -897,12 +919,15 @@ function StockBoardApp() {
           jsx("section", {
             className: "stage",
             "aria-label": `${p.name} 차트`,
-            children: jsx(ChartStage, {
-              feed: n,
-              symbol: u,
-              onSymbol: (x) => h.has(x) && s(x),
-              compact: r,
-            }),
+            children: [
+              jsx(SelectedQuote, { item: p, snapshot: t }),
+              jsx(ChartStage, {
+                feed: n,
+                symbol: u,
+                onSymbol: (x) => h.has(x) && s(x),
+                compact: r,
+              }),
+            ],
           }),
           r &&
             jsxs("div", {
@@ -955,6 +980,15 @@ function StockBoardApp() {
                 }),
             ],
           }),
+        ],
+      }),
+      jsxs("section", {
+        className: "market-context",
+        "aria-label": "시장 맥락 및 추가 분석",
+        children: [
+          jsx("h2", {className:"panel-h", children:"지수와 매크로"}),
+          jsx(MacroTicker, { snap: t, reg: h, active: u, pick: y }),
+
         ],
       }),
       (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u }),

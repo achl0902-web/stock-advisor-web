@@ -11,7 +11,7 @@
 | Holdings | one existing donut and list, actual observation dates | composition plus precise values; no second allocation chart |
 | Details | gift mode collapsed below period; calculation/attribution facts below holdings | useful but secondary, no invented return formulas |
 | Navigation | existing four tabs and route | continuity; no new menu for fashion |
-| Today action groups | reached conditions, open orders, approaching conditions, schedules; existing capped selection and links | never present near as reached; actual data status first |
-| Market | existing chart engine and selectors; flat tape, supporting tools, no duplicated navigation link | retain chart state, price basis, tools and refresh semantics |
-| Journal | chronological list, search and account filters before entries, score basis and detail link | search covers loaded entries only; keep order, score and report evidence |
+| Today action groups | reached conditions, open orders, approaching conditions, schedules; all reached/unknown conditions and orders; approaching preview with full-list link | never present near as reached; actual data status first |
+| Market | selected-symbol quote header, existing chart engine and selectors, secondary macro tape, first-viewport price-condition and ETF links, single side scroll area | retain chart state, price basis, tools and refresh semantics |
+| Journal | chronological list, search and account filters before entries, score basis and detail link | search covers loaded entries only; keep controls mounted during filtering and preserve order, score and report evidence |
 | Shared navigation | flat active indicator, four routes, 44px targets, safe area | no decorative shadows or duplicated tab controls |

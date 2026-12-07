@@ -207,6 +207,10 @@ function bindRange() {
     toggleAccounts(!filterOpen);
     updatePosition();
   });
+  floating.addEventListener("focusin",e=>{
+    const r=e.target.getBoundingClientRect(),f=floating.getBoundingClientRect();
+    if(r.top<f.top||r.bottom>f.bottom) e.target.scrollIntoView({block:"nearest",inline:"nearest"});
+  });
   floating.addEventListener("keydown",e=>{
     if (e.key === "Escape" && filterOpen) {
       e.preventDefault(); toggleAccounts(false); updatePosition();
