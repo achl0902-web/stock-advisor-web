@@ -32,9 +32,11 @@ export const settings = {
 };
 
 function cacheGet(sha) {
+  if (globalThis.window?.saFamily) return null;
   try { return localStorage.getItem(CACHE_PREFIX + sha); } catch { return null; }
 }
 function cachePut(sha, text) {
+  if (globalThis.window?.saFamily) return;
   if (text.length > MAX_CACHE_BYTES) return;
   try { localStorage.setItem(CACHE_PREFIX + sha, text); }
   catch {
@@ -78,6 +80,7 @@ export class Repo {
     } catch {
       throw new ApiError(0, "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
     }
+    if (globalThis.window?.saFamily) throw new ApiError(403, "공유용 원본 접근 차단");
     if (r.status === 401) throw new ApiError(401, "토큰이 맞지 않거나 만료됐습니다. 설정에서 새 토큰을 넣어 주세요.");
     if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") throw new ApiError(403, "GitHub 요청 한도에 걸렸습니다. 잠시 뒤 다시 열어 주세요.");
     if (r.status === 404 || r.status === 403) throw new ApiError(r.status, `${this.owner}/${this.repo} 저장소를 읽을 수 없습니다. 토큰에 이 저장소 Contents 읽기 권한이 있는지 확인해 주세요.`);
@@ -128,6 +131,7 @@ export class Repo {
   }
 
   async text(path) {
+    if (globalThis.window?.saFamily) return null;
     const f = this.files.get(path);
     if (!f) return null;
     const hit = cacheGet(f.sha);
@@ -145,6 +149,7 @@ export class Repo {
   }
 
   async jsonBySha(sha, tag, pick) {
+    if (globalThis.window?.saFamily) return null;
     const key = tag ? `${sha}~${tag}` : sha;
     try {
       const hit = cacheGet(key);
@@ -164,6 +169,7 @@ export class Repo {
   // 브랜치 목록은 index() 한 번에 한 번만 받는다. 브랜치가 없거나 못 읽으면 null.
   // 캐시하지 않는다: 수집할 때마다 내용이 바뀌어 다시 쓸 일이 없고, 쌓이면 localStorage가 차서 판단 캐시까지 통째로 비워진다.
   async board(file, pick = x => x) {
+    if (globalThis.window?.saFamily) return null;
     try {
       const base = `/repos/${this.owner}/${this.repo}`;
       this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => this.req(`${base}/git/trees/${br.commit.sha}`));
