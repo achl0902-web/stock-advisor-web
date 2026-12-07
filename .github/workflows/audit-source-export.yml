@@ -1,0 +1,27 @@
+name: Audit source export (isolated)
+on:
+  push:
+    branches: ['audit/source-export-20261207']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6778e75f6f05ebe0f355210533f8f2a731ffd8fd
+          persist-credentials: false
+      - name: Archive pinned source and manifest
+        run: |
+          mkdir -p /tmp/audit-export
+          git rev-parse HEAD > /tmp/audit-export/commit.txt
+          git ls-tree -r HEAD > /tmp/audit-export/tree.txt
+          git archive --format=zip --output=/tmp/audit-export/source.zip HEAD
+          (cd /tmp/audit-export && sha256sum source.zip > source.zip.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stock-advisor-web-source-6778e75
+          path: /tmp/audit-export/
+          retention-days: 1
+          if-no-files-found: error
