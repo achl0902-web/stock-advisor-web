@@ -996,3 +996,4 @@ html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(
 :root[data-palette="editorial"] .today-sentence { font-family: var(--font-fig); }
 :root[data-palette="editorial"] .today-actions h3 { border-top: 1px solid var(--ink); padding-top: 12px; color: var(--ink); letter-spacing: .04em; }
 .today-action-details:not(:has(*)) { display: none; }
+.today-market-link { display: flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--sub); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
