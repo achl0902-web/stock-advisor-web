@@ -301,11 +301,40 @@ export function valueAccount(a, quotes, fx, snapshot, { requireVerified = false 
   return { rows, cash, total, live, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null };
 }
 
+// A v1 producer contract is authoritative only if the entire account timeline is valid.
+const lifecycleMemo = new WeakMap();
+export function accountLifecycle(worth, key) {
+  if (!worth?.lifecycle) return null; // legacy producer
+  if (!lifecycleMemo.has(worth)) lifecycleMemo.set(worth, new Map());
+  const memo = lifecycleMemo.get(worth);
+  if (memo.has(key)) return memo.get(key);
+  const raw = worth.lifecycle.accounts?.[key], n = worth.t?.length || 0;
+  const segments = raw?.segments;
+  let result = { invalid: true };
+  if (worth.lifecycle.version === 1 && Array.isArray(segments) && segments.length &&
+      segments[0][0] === 0 && segments.every((r,i)=>Array.isArray(r) && Number.isInteger(r[0]) &&
+        r[0]>=0 && r[0]<n && (!i || r[0]>segments[i-1][0]) &&
+        ["config","trade_history","unobserved"].includes(r[1]))) {
+    const sources = Array(n);
+    segments.forEach(([start,source],i)=>sources.fill(source,start,segments[i+1]?.[0] ?? n));
+    const first = sources.findIndex(x=>x!=="unobserved"), last = sources.findLastIndex(x=>x!=="unobserved");
+    if ((first<0?null:first)===raw.first_observed_index && (last<0?null:last)===raw.last_observed_index &&
+        typeof raw.configured_now==="boolean") result={sources,first,last,configuredNow:raw.configured_now};
+  }
+  memo.set(key,result);
+  return result;
+}
+// Date strings are producer observations, never inferred from the valuation slot.
+function observationDate(value, maxDay) {
+  return typeof value==="string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value && value<=maxDay ? value : null;
+}
 export function accountView(key) {
   const m = state.model, a = m.accounts[key];
   const snap = m.runs.find(r => r.accountKey === key && r.brief?.portfolio?.holdings?.length);
   const history = m.worth?.v?.[key];
-  const last = history?.findLastIndex(v => Number.isFinite(v)) ?? -1;
+  const life = accountLifecycle(m.worth,key);
+  const last = life?.invalid || life?.sources.at(-1)==="unobserved" ? -1 : history?.findLastIndex(v => Number.isFinite(v)) ?? -1;
   const fallback = last >= 0 ? { total_krw: history[last] } : snap?.brief.portfolio;
   const value = valueAccount(a, m.quotes, m.fx, fallback, { requireVerified: true });
   return { key, a, snap, ...value, fallbackWorthDate: !value.live && last >= 0 ? m.worth.t[last] : null };
@@ -317,19 +346,31 @@ export function viewOn(key, i) {
   const m = state.model, w = m.worth, rows = w?.pos?.[key];
   if (!rows) return null;
   const cfg = m.accounts[key] || { label: w.labels?.[key] || key, holdings: [] };
+  const life = accountLifecycle(w,key);
+  if (life?.invalid || life?.sources[i]==="unobserved") {
+    return {key,a:{...cfg,holdings:[],cash_krw:0,cash_usd:0},rows:[],cash:null,total:null,live:false,on:w.t[i],historyMissing:true,lifecycleSource:"unobserved"};
+  }
   let p = null;
   for (const r of rows) { if (r[0] <= i) p = r; else break; }
-  let fx = null, fxDate = null;
+  let fx = null, fxDate = null, fxSlotDate = null;
   for (let j = i; j >= 0 && fx == null; j--) {
     const x = w.fx?.[j];
-    if (Number.isFinite(x) && x > 0) { fx = x; fxDate = w.t[j]; }
+    if (Number.isFinite(x) && x > 0) {
+      fx = x; fxSlotDate = w.t[j];
+      fxDate = w.price_basis?.version===1 ? observationDate(w.price_basis.fx?.[j],fxSlotDate) : null;
+    }
   }
   const price = s => {
     const e = w.px?.[s];
     if (!e || !Array.isArray(e[1])) return null;
     for (let j = Math.min(i - e[0], e[1].length - 1); j >= 0; j--) {
       const x = e[1][j];
-      if (Number.isFinite(x) && x > 0) return { price: x, barDate: w.t[e[0] + j] || null };
+      if (Number.isFinite(x) && x > 0) {
+        const slotDate=w.t[e[0]+j] || null, basis=w.price_basis?.px?.[s];
+        const barDate=w.price_basis?.version===1 && basis?.[0]===e[0] ?
+          observationDate(basis[1]?.[j],slotDate) : null;
+        return { price:x, barDate, slotDate };
+      }
     }
     return null;
   };
@@ -347,7 +388,7 @@ export function viewOn(key, i) {
   const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
   const total = !p ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
   out.forEach(r => { r.weight = total && r.value != null ? r.value / total * 100 : null; });
-  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx, fxDate };
+  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
 }
 
 /* ---------- 평가액 추이 (board-data networth--history.json, 시세판을 열 때마다 다시 계산) ----------
@@ -368,6 +409,8 @@ export function livePositionsMatch(worth, accounts, keys) {
   const end = worth.t.length - 1;
   const equal = (a, b, tolerance = 1e-7) => Number.isFinite(+a) && Number.isFinite(+b) && Math.abs(+a - +b) <= tolerance;
   return keys.every(k => {
+    const life = accountLifecycle(worth,k);
+    if (life?.invalid || life?.sources[end]==="unobserved" || life?.configuredNow===false) return false;
     const records = worth.pos[k], account = accounts?.[k];
     if (!records?.length || !account?.holdings) return false;
     const record = [...records].reverse().find(x => x[0] <= end);
@@ -408,7 +451,20 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   const startAt = win.from ? Math.max(0, worth.t.findIndex(t => t >= win.from) - 1) : 0;
   // Where positions prove the account already existed, leading missing
   // valuations are data loss, not evidence of an account opening.
+  const lifecycle = Object.fromEntries(keys.map(k=>[k,accountLifecycle(worth,k)]));
   const incomplete = keys.filter(k => {
+    const life = lifecycle[k];
+    if (life?.invalid) return true;
+    if (life) {
+      for (let i=startAt;i<worth.t.length && worth.t[i]<=end;i++) {
+        const observed=life.sources[i]!=="unobserved";
+        // A leading unobserved period may predate the data. It is not a
+        // verified opening; never bridge later absences or missing valuations.
+        if (observed && !Number.isFinite(worth.v[k][i])) return true;
+        if (!observed && (Number.isFinite(worth.v[k][i]) || (life.first>=0 && i>=life.first))) return true;
+      }
+      if (life.first<0 || worth.t[life.first]>end) return true;
+    }
     const positionStart = worth.pos?.[k]?.[0]?.[0];
     return Number.isInteger(positionStart) && positionStart < first[k] &&
       first[k] > startAt && worth.t[Math.max(positionStart,startAt)] <= end;
@@ -477,7 +533,9 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   const chartDays = new Set(points.map(p => p.t));
   const marks = (worth.events ? keys.flatMap(k => (worth.events[k] || []).map(e => ({ t: e.d, label: e.label }))) : [])
     .filter(m => chartDays.has(m.t));
-  return { points, marks, sum };
+  const coverage = keys.filter(k=>lifecycle[k] && lifecycle[k].first>startAt)
+    .map(k=>({key:k,from:worth.t[lifecycle[k].first]}));
+  return { points, marks, sum, ...(coverage.length ? {coverage} : {}) };
 }
 
 /* ---------- 관심가·일정 (config/price_alerts.json) ---------- */
