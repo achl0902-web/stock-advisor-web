@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false, fullRoutes = false, negativeCash = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -32,6 +32,11 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     worth.v.main = [200000000000,120000000000];
     worth.pos.main = [[0,{"SYN-A":1000000000},0,0,{"SYN-A":80}]];
     worth.px["SYN-A"]=[0,[200,120]];
+  }
+  if (negativeCash) {
+    accounts.main.cash_krw=-30;
+    worth.pos.main[0][2]=-30;
+    worth.v.main=[70,90];
   }
   if (missingCash) {
     delete accounts.main.cash_krw; delete accounts.main.cash_usd;
@@ -85,6 +90,18 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     "config/scorecard_notes.json": {},
     "config/open_orders.json": { orders: [] },
   };
+  if(fullRoutes){
+    const id="20261202-1200-SYN-A", dir="runs/"+id+"/";
+    raw[dir+"brief.json"]={meta:{symbol:"SYN-A",name:"Synthetic A",market:"KR",currency:"KRW",collected_at:"2026-12-02T12:00:00+09:00"},quote:{price:120}};
+    raw[dir+"final_decision.json"]={decision:"buy",confidence:4,rationale:"합성 판단 근거입니다."};
+    raw[dir+"plan.json"]={session:"정규장",price_now:120,currency:"KRW",planned_krw:110,notes:["합성 주문 참고사항"]};
+    raw[dir+"account.json"]={id:"main",holdings:holdings("SYN-A")};
+    raw[dir+"report.md"]="**결론**\n\n합성 판단 본문입니다.";
+    raw[dir+"checks.json"]=[{item:"합성 점검",ok:true}];
+    raw["reports/scorecard.json"]=[{run:id,symbol:"SYN-A",name:"Synthetic A",at:dates[0],decision:"buy",h:{now:{date:dates[1],days:1,ret:.2,bench:.1,excess:.1,hit:true}}}];
+    raw["etfwatch/reports/426020.md"]="# 합성 ETF 구성 변경 이력\n- 데이터: 2026-12-02\n## 리밸런싱 일지\n### 2026-12-02 회전율 5.0% 종목 수 2→3 지수 노출 20→25%\n- **신규 편입** (1): 합성 종목 (SYN-A KS) 0.0% → 5.0%\n";
+    raw["etfwatch/reports/426020_eval.md"]="## 기간별 결과\n- 리밸런싱 1회 합성 평가\n\n합성 사후 평가";
+  }
   const board = {
     "market--snapshot.json": { asof: "2026-12-02T16:00:00+09:00",
       watch: [{ code: "SYN-A", name: "Synthetic A", last: 120, date: dates[1] },
