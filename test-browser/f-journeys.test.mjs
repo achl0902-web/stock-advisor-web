@@ -75,11 +75,11 @@ const cases=[
     await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
   }},
   {id:"J06",title:"QLD 복귀 전망 기준일",run:async({p,o})=>{
-    await p.goto(o+"/index.html#market"); // F안 P5: 참고용 QLD 전략은 시장 화면 첫머리
-    await p.locator(".st-fc").waitFor();
-    assert.match(await p.locator(".strategy").innerText(),/2026-12-02 미국 종가 기준/);
-    assert.match(await p.locator(".fc-date-main").innerText(),/12\/10/);
-    assert.match(await p.locator(".fc-date-range").innerText(),/12\/8~12\/24/);
+    await p.goto(o+"/log.html#/today"); // 참고용 QLD 전략은 오늘 탭 요약, 자세한 전망은 백테스터
+    await p.locator(".today-qld").waitFor();
+    const t=await p.locator(".today-qld").innerText();
+    assert.match(t,/복귀일/);assert.match(t,/예상 매매일/);
+    assert.match(await p.locator(".today-qld a.more").getAttribute("href"),/back-testing\/qld/);
   }},
   {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o,target})=>{
     await openAsset(p,o);const date=await fromThumb(p).getAttribute("aria-valuetext");
@@ -207,7 +207,7 @@ const cases=[
     assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
   }},
   {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true,long:true},run:async({p,o})=>{
-    await openAsset(p,o);await p.locator("[data-period='7']").click();await p.locator("[data-unit=USD]").click();
+    await openAsset(p,o);await p.locator("[data-dock-period='7']").click();await p.locator("[data-unit=USD]").click();
     await p.locator(".gift-settings > summary").click();await virtual(p).click();
     const d=await fromThumb(p).getAttribute("aria-valuetext");
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();

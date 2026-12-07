@@ -829,7 +829,7 @@ function StockBoardApp() {
           e === "offline" &&
             jsx("p", { children: i || "시장 데이터를 불러오지 못했어요." }),
           e === "setup" && (window.saFamily
-            ? jsx("p", {children: "공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 토큰을 전달하지 마세요."})
+            ? jsxs("p", {children: ["공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 토큰을 전달하지 마세요. 가족용 읽기 토큰은 ", jsx("a", {href: "log.html?view=family#/assets", children: "자산 화면"}), "에서 넣을 수 있어요."]})
             : jsxs("p", {
               children: [
                 "판단 일지와 같은 GitHub 토큰으로 시세를 읽어요. ",
@@ -897,7 +897,7 @@ function StockBoardApp() {
                 "data-theme-switch": !0,
                 ref: (x) => x && window.saTheme?.mount(x),
               }),
-              jsx("button", {
+              !window.saFamily && jsx("button", {
                 type: "button",
                 className: "btn",
                 onClick: o,

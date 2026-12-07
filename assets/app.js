@@ -1,5 +1,5 @@
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
-import { Repo, ApiError, settings, fetchStrategyStatus } from "./data.js";
+import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
 import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
@@ -144,16 +144,32 @@ function setSync(text, dot = "") {
 }
 
 let booting = null;
-function shareUnavailable() {
-  // 비공개 저장소를 읽기 위한 토큰 입력을 공유 방문자에게 요구하지 않는다.
+function shareUnavailable(message = "") {
+  // 개인 저장소 토큰 대신 가족 기기용 읽기 전용 토큰을 받는다. 가족 보기는 주 계좌·시장만 보여 준다.
   setSync("공유 데이터 없음", "off");
-  view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p></section>`;
+  const had = !!shareSettings.load();
+  view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p>
+    ${message ? note(message) : ""}
+    <form id="share-form" autocomplete="off" class="share-form">
+      <p class="hint">가족용 읽기 토큰을 받았다면 여기에 넣으세요. 이 토큰은 <b>주 계좌와 시장만 담긴 공유 저장소</b>만 읽고, 이 기기에만 저장됩니다.</p>
+      <label>가족용 읽기 토큰<input name="share_token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" required></label>
+      <button class="btn" type="submit">공유 화면 열기</button>
+    </form>
+    ${had ? `<button class="btn btn-ghost" type="button" id="share-forget">이 기기에서 가족용 토큰 지우기</button>` : ""}</section>`;
+  view.querySelector("#share-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const token = String(new FormData(e.target).get("share_token")).trim();
+    if (!token) return;
+    shareSettings.save(token);
+    boot();
+  });
+  view.querySelector("#share-forget")?.addEventListener("click", () => { shareSettings.clear(); shareUnavailable(); });
 }
 async function boot() {
   if (booting) return booting;
-  const cfg = settings.load();
+  const cfg = FAMILY ? shareSettings.load() : settings.load();
   document.body.classList.toggle("no-token", !cfg?.token);
-  if (FAMILY) { shareUnavailable(); return; }
+  if (FAMILY && !cfg) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
   const repo = new Repo(cfg);
   state.repo = repo;
@@ -171,8 +187,10 @@ async function boot() {
         assetOnly ? loadAssetModel(repo) : loadModel(repo, onProgress, count),
         assetOnly ? Promise.resolve(null) : fetchStrategyStatus(),
       ]);
-      if (window.saFamily || state.repo !== repo) return; // connection revoked/replaced while awaiting data
+      if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
+      // 가족 보기: 내 화면과 같되 주 계좌만 남기고 나머지 계좌는 숨긴다.
+      if (FAMILY && model.accounts) model.accounts = model.accounts.main ? { main: model.accounts.main } : {};
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
       const at = new Date(model.head.date);
       const delayed = model.boardStale || [];
@@ -183,12 +201,12 @@ async function boot() {
         : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
       if (first || lastPath !== "settings") route({ keep: !first });
     } catch (e) {
-      if (window.saFamily || state.repo !== repo) return;
+      if (state.repo !== repo || (window.saFamily && !cfg.share)) return;
       // Failed refresh must not leave a prior model available as current data via hash navigation.
       Object.assign(state, {model:null,strategy:null});
       setSync("연결 실패", "off");
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        if (FAMILY) shareUnavailable(); else renderSetup(e.message);
+        if (FAMILY) shareUnavailable(e.status === 404 ? "저장소를 찾을 수 없어요. 토큰의 저장소 권한을 확인해 주세요." : "가족용 토큰으로 저장소를 읽지 못했어요. 토큰을 다시 확인해 주세요."); else renderSetup(e.message);
       }
       else {
         view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;

@@ -126,7 +126,7 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     assert.notEqual(await investmentReturn.innerText(), before.investmentReturn, "계좌 토글에 투자수익률이 연동되지 않음");
     assert.equal(await page.locator(".range-custom").getAttribute("open"), "");
     const oldRange = await page.locator(".range-summary .range-dates").innerText();
-    await page.locator(".range-top button").filter({ hasText: "1주" }).click();
+    await page.locator(".period-dock button").filter({ hasText: "1주" }).click();
     assert.notEqual(await page.locator(".range-summary .range-dates").innerText(), oldRange);
     assert.equal(await page.locator(".range-custom").getAttribute("open"), "");
     assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
@@ -298,11 +298,11 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
     assert.ok(Math.abs(equal.fromRatio - equal.toRatio) < 1e-6, "같은 날짜인데 손잡이가 겹치지 않음");
 
     // 기간 프리셋과 손잡이 직접 조작 후에도 공통 좌표계를 유지한다.
-    await page.locator('[data-period="all"]').click();
+    await page.locator('[data-dock-period="all"]').click();
     const all = await check("전체 기간");
     assert.equal(all.fromRatio, 0);
     assert.equal(all.toRatio, 1);
-    await page.locator('[data-period="30"]').click();
+    await page.locator('[data-dock-period="30"]').click();
     await check("1개월 프리셋");
 
     await setDate("from", dateAt(80));

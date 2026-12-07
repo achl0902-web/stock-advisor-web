@@ -68,13 +68,31 @@ function eventsPanel(items) {
   return `<ul class="today-list">${next.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.kind)} · ${esc(x.date)}${x.time ? ` ${esc(x.time)}` : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
 }
 
+const QLD_PAGE = "https://achl0902-web.github.io/back-testing/qld/";
+// 참고용 QLD 전략(가상): 상태·복귀일·예상 매매일만 짧게. 자세한 표는 백테스터.
+function qldBrief() {
+  const s = state.strategy;
+  if (!s || window.saFamily) return "";
+  const link = `<a class="more" href="${QLD_PAGE}" target="_blank" rel="noopener noreferrer">백테스터${icon("next")}</a>`;
+  if (s.unavailable) return `<section class="panel today-qld">${head("QLD 전략", link)}<p class="hint">전략 상태를 확인할 수 없습니다.</p></section>`;
+  const out = s.regime === "out", pending = s.next && s.next !== s.regime;
+  const rg = s.forecast?.v === 2 && !s.stale ? s.forecast.items?.find(x => x?.k === "regime") : null;
+  const md = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(5,7)}/${+d.slice(8,10)}` : null;
+  const state1 = pending ? (s.next === "in" ? "다음 거래일 복귀" : "다음 거래일 이탈") : out ? "이탈 중 · SGOV 대기" : "QLD 보유 중";
+  const back = out ? (pending ? "다음 거래일" : md(rg?.date) || "전망 없음") : "보유 중";
+  const trade = pending ? `다음 거래일 ${s.next === "in" ? "QLD 매수" : "QLD 매도"}` : md(rg?.date) ? `${md(rg.date)} 전후 ${out ? "QLD 매수" : "QLD 매도"}` : "예정 없음";
+  return `<section class="panel today-qld ${out || pending ? "is-out" : ""}">${head("QLD 전략", link)}
+    <dl class="today-qld-rows"><div><dt>상태</dt><dd>${esc(state1)}</dd></div><div><dt>복귀일</dt><dd class="fig">${esc(back)}</dd></div><div><dt>예상 매매일</dt><dd class="fig">${esc(trade)}</dd></div></dl>
+    <p class="hint">가상 전략 · 실계좌 지시와 별도${s.stale ? " · 최신 종가 미확인" : ""}</p></section>`;
+}
+
 export function renderToday() {
   const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : "시세 수집 이력 없음";
   view.innerHTML = `<div class="today-page">
     <div class="today-heading"><h1>오늘</h1></div>
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
     <div class="today-overview">${actionSummary()}</div>
-    <a class="today-market-link" href="./index.html#market">참고용 QLD 전략과 시장 상태는 시장 화면에서 봐요</a>
+    ${qldBrief()}
     <div class="today-secondary">${judgmentSummary()}
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;

@@ -15,7 +15,7 @@ window.saHideCrypto = true;
     try {
       localStorage.setItem("sa:view", "family");
       localStorage.removeItem("board:last"); // last private chart symbol
-      Object.keys(localStorage).filter(k => k.startsWith("sa:") && k !== "sa:view" && k !== "sa:theme").forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => k.startsWith("sa:") && k !== "sa:view" && k !== "sa:theme" && k !== "sa:share").forEach(k => localStorage.removeItem(k));
     } catch (e) { /* every private entry point also rejects family mode */ }
     try {
       Object.keys(sessionStorage).filter(k => k.startsWith("sa:")).forEach(k => sessionStorage.removeItem(k));

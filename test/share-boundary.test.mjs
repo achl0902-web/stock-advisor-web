@@ -20,7 +20,7 @@ test("공유 표시에서는 view=all URL로 개인 모드가 열리지 않고 �
   } finally { dom.window.close(); }
 });
 
-test("공유 모드는 개인 전환·설정 링크와 토큰 입력을 노출하지 않고, 인증이 없으면 표시를 중단한다", () => {
+test("공유 모드는 개인 전환·설정 링크와 개인 토큰 입력을 노출하지 않고, 가족용 토큰이 없으면 표시를 중단한다", () => {
   const assets = read("assets/view-assets.js");
   const app = read("assets/app.js");
   const nav = read("assets/nav.js");
@@ -28,7 +28,8 @@ test("공유 모드는 개인 전환·설정 링크와 토큰 입력을 노출�
   assert.doesNotMatch(nav, /removeItem\(["']sa:view/);
   assert.match(app, /document\.getElementById\("settings-link"\)\.remove\(\)/);
   assert.match(app, /if \(FAMILY && path !== "assets"\)/);
-  assert.match(app, /if \(FAMILY\) \{ shareUnavailable\(\); return; \}/);
+  assert.match(app, /if \(FAMILY && !cfg\) \{ shareUnavailable\(\); return; \}/);
+  assert.match(app, /FAMILY \? shareSettings\.load\(\) : settings\.load\(\)/);
   assert.match(app, /개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요/);
 });
 

@@ -1026,3 +1026,16 @@ html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(
 .setup .lede { color: var(--sub); font-size: 15px; line-height: 1.6; max-width: 36em; }
 html.family .no-token .tabbar { display: grid; }
 :root[data-palette="editorial"] .setup h1 { font-family: var(--font-fig); }
+.share-form { display: grid; gap: 10px; margin-top: 18px; max-width: 30em; }
+.share-form label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); }
+.share-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 16px; }
+/* 계좌 선택 옆 통화 토글 */
+.account-filter-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.account-filter-row .compare-picks { flex: 1; margin-top: 0; }
+.account-filter-row .seg-unit { flex: none; }
+/* 오늘: QLD 전략 요약 */
+.today-qld-rows { display: grid; gap: 6px; margin: 8px 0 4px; }
+.today-qld-rows div { display: flex; justify-content: space-between; gap: 12px; }
+.today-qld-rows dt { color: var(--sub); }
+.today-qld-rows dd { margin: 0; font-weight: 600; text-align: right; }
+.today-qld.is-out { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--down) 50%, transparent); }
