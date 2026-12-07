@@ -312,7 +312,7 @@ export function accountLifecycle(worth, key) {
   const segments = raw?.segments;
   let result = { invalid: true };
   if (worth.lifecycle.version === 1 && Array.isArray(segments) && segments.length &&
-      segments[0][0] === 0 && segments.every((r,i)=>Array.isArray(r) && Number.isInteger(r[0]) &&
+      segments[0]?.[0] === 0 && segments.every((r,i)=>Array.isArray(r) && Number.isInteger(r[0]) &&
         r[0]>=0 && r[0]<n && (!i || r[0]>segments[i-1][0]) &&
         ["config","trade_history","unobserved"].includes(r[1]))) {
     const sources = Array(n);
@@ -335,7 +335,7 @@ export function accountView(key) {
   const history = m.worth?.v?.[key];
   const life = accountLifecycle(m.worth,key);
   const last = life?.invalid || life?.sources.at(-1)==="unobserved" ? -1 : history?.findLastIndex(v => Number.isFinite(v)) ?? -1;
-  const fallback = last >= 0 ? { total_krw: history[last] } : snap?.brief.portfolio;
+  const fallback = life?.invalid || life?.sources.at(-1)==="unobserved" ? null : last >= 0 ? { total_krw: history[last] } : snap?.brief.portfolio;
   const value = valueAccount(a, m.quotes, m.fx, fallback, { requireVerified: true });
   return { key, a, snap, ...value, fallbackWorthDate: !value.live && last >= 0 ? m.worth.t[last] : null };
 }
@@ -386,7 +386,7 @@ export function viewOn(key, i) {
   const cashValue = p ? p[2] + (p[3] ? p[3] * fx : 0) : 0;
   const cash = cashMissingFx || !Number.isFinite(cashValue) ? null : cashValue;
   const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
-  const total = !p ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
+  const total = !p || (life && !Number.isFinite(w.v?.[key]?.[i])) ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
   out.forEach(r => { r.weight = total && r.value != null ? r.value / total * 100 : null; });
   return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
 }
