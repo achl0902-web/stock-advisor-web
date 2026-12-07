@@ -8,11 +8,15 @@ export async function mockProduction(context, origin, options = {}) {
     bySha.set(sha, files[path]);
     return { path, sha, type: "blob" };
   });
-  const mainTree = tree(raw, "main"), boardTree = tree(board, "board");
+  const snap = board["market--snapshot.json"];
+  snap.asof = new Date().toISOString(); // collection time, not price date
+  snap.history_asof = snap.asof;
+  const mainTree = tree(raw, "main");
+  let boardHead = "board-head", boardTree = tree(board, "board");
   const seen = [], unexpected = [];
   let fail = null;
   await context.addInitScript(({ origin, connected }) => {
-    if (location.origin === origin && connected && !sessionStorage.getItem("synthetic-initialized")) {
+    if (location.origin === origin && connected && localStorage.getItem("sa:view") !== "family" && !sessionStorage.getItem("synthetic-initialized")) {
       localStorage.setItem("sa:settings", JSON.stringify({owner:"synthetic",repo:"synthetic",token:"PRIVATE_CANARY_TOKEN"}));
       sessionStorage.setItem("synthetic-initialized","1");
     }
@@ -29,14 +33,27 @@ export async function mockProduction(context, origin, options = {}) {
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"*"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
     const reply = (status, json) => route.fulfill({status,json,headers});
-    if (fail && path.startsWith(fail.path)) { const x = fail; fail = null; return x.abort ? route.abort() : reply(x.status,{message:"synthetic fault"}); }
+    if (fail && path.startsWith(fail.path)) {
+      const x = fail; fail = null;
+      if (x.delay) await new Promise(resolve=>setTimeout(resolve,x.delay));
+      if (x.abort) return route.abort();
+      if (x.status) return reply(x.status,{message:"synthetic fault"});
+    }
     if (path === "commits") return reply(200,[{sha:"main-head",commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
-    if (path === "branches/board-data") return reply(200,{commit:{sha:"board-head"}});
+    if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
     if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
-    if (path === "git/trees/board-head") return reply(200,{tree:boardTree});
+    if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
     if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
     if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) return reply(200,bySha.get(path.slice(10)));
-    if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:1});
+    if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:0});
+    if (path === "actions/workflows/board.yml/dispatches" && route.request().method()==="POST") {
+      // Simulate the producer publishing a new collection timestamp but no repaired
+      // closing price. The stale warning must remain after collection.
+      boardHead = "board-next";
+      snap.asof = new Date(Date.parse(snap.asof)+1000).toISOString();
+      boardTree = tree(board,"board-next");
+      return route.fulfill({status:204,headers});
+    }
     unexpected.push(path);
     return reply(404,{message:"synthetic missing"});
   });
