@@ -417,7 +417,8 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
     for (const width of [320, 375, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
       try {
-        await page.goto(server.url.replace("#/assets", "#/today"), { waitUntil: "networkidle" });
+        // F안 P5: 전략 블록은 시장 화면으로 이동. 같은 strategyPanel을 미리보기의 #/strategy에서 그대로 검사한다.
+        await page.goto(server.url.replace("#/assets", "#/strategy"), { waitUntil: "networkidle" });
         const card = page.locator(".st-fc");
         await card.waitFor();
         assert.equal(await card.locator(".fc-tile").count(), 3);

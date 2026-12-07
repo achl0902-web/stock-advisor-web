@@ -4,6 +4,7 @@
 <script type="module">
 import { state } from "./assets/store.js";
 import { renderToday } from "./assets/view-today.js";
+import { strategyPanel } from "./assets/view-home.js";
 import { renderAccounts } from "./assets/view-assets.js";
 document.documentElement.dataset.palette = "cobalt";
 const now = new Date();
@@ -33,7 +34,7 @@ state.strategy.forecast.items.find(x=>x.k==="regime").verify={metric:"rps",n:225
 state.strategy.forecast.items.find(x=>x.k==="expand").verify={metric:"rps",n:100,fallbackN:100,vsB1:.586,ciB1:{episode:[.398,.864],block:[.401,.86]},episodes:33,beatsB1:true};
 state.strategy.forecast.bottleneck.validity={label:"diagnostic",lastGate:{hit:.556,base:.633},top1:{hit:.612,base:.392},episodes:40};
 state.repo={raw:async()=>({items:[{date:days.at(-1),title:"미국 주요 경제지표 발표",kind:"cpi"}]})};
-function draw(){ if(location.hash.includes("assets"))renderAccounts(); else renderToday();
+function draw(){ if(location.hash.includes("assets"))renderAccounts(); else if(location.hash.includes("strategy")){ document.getElementById("view").innerHTML=`<div class="today-page">${strategyPanel()}</div>`; } else renderToday();
  document.querySelectorAll("#tabbar a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===(location.hash.includes("assets")?"assets":"today")?"page":"false"));
  setTimeout(()=>document.body.dataset.overflow=(document.documentElement.scrollWidth-innerWidth),200);
 }
