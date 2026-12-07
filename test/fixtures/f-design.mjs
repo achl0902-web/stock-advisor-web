@@ -1,5 +1,5 @@
 export const dates = ["2026-12-01", "2026-12-02"];
-export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false } = {}) {
+export function fixtureFiles({ missing = false, gap = false, gift = false, expanded = false, stale = false, large = false, missingCash = false, dense = false, long = false, provenance = false, lifecycleGap = false } = {}) {
   const holdings = symbol => [{ symbol, qty: 1, currency: "KRW", avg_price: 80 }];
   const accounts = {
     main: { label: "Synthetic A", holdings: holdings("SYN-A"), cash_krw: 0, cash_usd: 0 },
@@ -56,6 +56,25 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     }
     for(const px of Object.values(worth.px)){const [start,end]=px[1];px[1]=Array.from({length:n},(_,i)=>i===n-1?end:start);}
     worth.fx=Array(n).fill(1300);
+  }
+  if (provenance || lifecycleGap) {
+    // Mirror source PR #123's emitted format; synthetic only.
+    const t=worth.t, n=t.length;
+    worth.lifecycle={version:1,accounts:Object.fromEntries(Object.keys(accounts).map(k=>[k,{
+      segments:[[0,"config"]],configured_now:true,first_observed_index:0,last_observed_index:n-1,
+      opening_verified:false,closure_verified:false
+    }]))};
+    worth.price_basis={version:1,fx:t.map(d=>d),px:Object.fromEntries(Object.entries(worth.px)
+      .map(([s,[start,values]])=>[s,[start,values.map((v,j)=>v==null?null:t[start+j])]]))};
+    // US-like previous trading-day source label, already carried into a non-null valuation slot.
+    if (!gap) worth.price_basis.px["SYN-A"][1][0]="2026-11-30";
+    worth.price_basis.fx[0]="2026-11-30";
+    if (lifecycleGap) {
+      const k="pension", last=n-1;
+      worth.lifecycle.accounts[k]={segments:[[0,"config"],[last,"unobserved"]],
+        configured_now:true,first_observed_index:0,last_observed_index:last-1,opening_verified:false,closure_verified:false};
+      worth.v[k][last]=null;
+    }
   }
   const raw = {
     "config/accounts.json": accounts,
