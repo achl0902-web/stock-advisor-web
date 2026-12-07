@@ -44,5 +44,5 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  }
  }finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
  console.log("F2 production adversarial",JSON.stringify({rows:rows.length,failures:rows.filter(x=>x.status!=="PASS")}));
- assert.equal(rows.length,process.env.F3_JOURNEYS_ONLY?20:156);assert.equal(rows.filter(x=>x.status!=="PASS").length,0);
+ assert.equal(rows.length,process.env.F3_JOURNEYS_ONLY?20:184);assert.equal(rows.filter(x=>x.status!=="PASS").length,0);
 });
