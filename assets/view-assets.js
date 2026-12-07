@@ -153,8 +153,8 @@ function bindRange() {
   if (!t?.length) return;
   // 화면 위에서는 원래 자리, 아래로 스크롤하면 같은 DOM 손잡이를 고정 바에 옮긴다.
   // 복제 range 입력을 만들면 날짜·포커스·터치 상태가 어긋날 수 있으므로 절대 복제하지 않는다.
-  if (rangeScrollHandler) removeEventListener("scroll", rangeScrollHandler);
-  if (rangeResizeHandler) removeEventListener("resize", rangeResizeHandler);
+  if (rangeScrollHandler) window.removeEventListener("scroll", rangeScrollHandler);
+  if (rangeResizeHandler) window.removeEventListener("resize", rangeResizeHandler);
   const bar = view.querySelector(".range");
   const detail = bar.querySelector(".range-custom");
   const slot = bar.querySelector(".range-portable-slot");
@@ -171,7 +171,7 @@ function bindRange() {
   function movePreservingFocus(node, target, prepend = false) {
     const active = node.contains(document.activeElement) ? document.activeElement : null;
     if (prepend) target.prepend(node); else target.append(node);
-    if (active?.isConnected) active.focus({ preventScroll: true });
+    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
   }
   function toggleAccounts(open) {
     if (!filter) return;
@@ -182,7 +182,9 @@ function bindRange() {
       filterTarget.hidden = false;
       movePreservingFocus(filter, filterTarget);
     } else {
+      const selected = filter.contains(document.activeElement) ? document.activeElement : null;
       filterSlot.after(filter);
+      if (selected && !pinned) selected.focus({preventScroll:true});
       filterSlot.hidden = true;
       filterSlot.style.height = "";
       filterTarget.hidden = true;
@@ -199,13 +201,15 @@ function bindRange() {
   });
   const updatePosition = () => {
     if (!bar.isConnected) {
-      removeEventListener("scroll", rangeScrollHandler);
-      removeEventListener("resize", rangeResizeHandler);
-      rangeScrollHandler = rangeResizeHandler = null;
+      window.removeEventListener("scroll", updatePosition);
+      window.removeEventListener("resize", updatePosition);
+      if (rangeScrollHandler === updatePosition) rangeScrollHandler = null;
+      if (rangeResizeHandler === updatePosition) rangeResizeHandler = null;
       return;
     }
     const r = bar.getBoundingClientRect();
-    const shouldPin = detail.open && r.width > 0 && window.scrollY > 0 && r.bottom <= TOP;
+    const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
+    const shouldPin = detail.open && r.width > 0 && window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom);
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
@@ -224,7 +228,6 @@ function bindRange() {
     if (pinned) {
       // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
       // 고정값(56px) 대신 렌더링된 헤더 하단을 기준으로 붙인다.
-      const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
       floating.style.top = `${Math.max(0, headerBottom)}px`;
       floating.style.left = `${r.left}px`;
       floating.style.width = `${r.width}px`;
