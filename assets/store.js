@@ -335,6 +335,16 @@ function observationDate(value, maxDay) {
   return typeof value==="string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value && value<=maxDay ? value : null;
 }
+function historicalFx(w,i) {
+  for(let j=i;j>=0;j--){
+    const fx=w.fx?.[j];
+    if(Number.isFinite(fx)&&fx>0){
+      const fxSlotDate=w.t[j],fxDate=w.price_basis?.version===1?observationDate(w.price_basis.fx?.[j],fxSlotDate):null;
+      return {fx,fxDate,fxSlotDate};
+    }
+  }
+  return {fx:null,fxDate:null,fxSlotDate:null};
+}
 export function accountView(key) {
   const m = state.model, a = m.accounts[key];
   const snap = m.runs.find(r => r.accountKey === key && r.brief?.portfolio?.holdings?.length);
@@ -343,7 +353,22 @@ export function accountView(key) {
   const last = life?.invalid || life?.sources.at(-1)==="unobserved" ? -1 : history?.findLastIndex(v => Number.isFinite(v)) ?? -1;
   const fallback = life?.invalid || life?.sources.at(-1)==="unobserved" ? null : last >= 0 ? { total_krw: history[last] } : snap?.brief.portfolio;
   const value = valueAccount(a, m.quotes, m.fx, fallback, { requireVerified: true });
-  return { key, a, snap, ...value, fallbackWorthDate: !value.live && last >= 0 ? m.worth.t[last] : null };
+  if (value.live) return {key,a,snap,...value,fx:m.fx};
+  if (last >= 0) {
+    const date=m.worth.t[last], total=history[last], historical=viewOn(key,last);
+    // Reuse an internally consistent historical composition only. Published
+    // net worth is rounded to KRW; do not combine it with current holdings.
+    if (historical && Number.isFinite(historical.total) && historical.rows.every(r=>Number.isFinite(r.value)) &&
+        Number.isFinite(historical.cash) && Math.abs(historical.total-total)<=1) {
+      return {...historical,total,fallbackWorthDate:date,snap:null};
+    }
+    const fx=historical?.fx ?? historicalFx(m.worth,last).fx;
+    return {key,a:{...a,holdings:[],cash_krw:0,cash_usd:0},rows:[],cash:null,cashPct:null,
+      total,live:false,snap:null,fallbackWorthDate:date,fx,historyMissing:true,compositionUnavailable:true};
+  }
+  // A legacy decision snapshot has no verified historical FX or matched positions.
+  return {key,a:{...a,holdings:[],cash_krw:0,cash_usd:0},rows:[],cash:null,cashPct:null,
+    total:value.total,live:false,snap,fx:null,historyMissing:true,compositionUnavailable:true};
 }
 
 // 지난 어느 날(worth.t의 i번째)의 계좌 구성: networth의 pos(바뀐 날마다 보유 수량·현금)와 px(그날 종가)로 다시 잰다.
@@ -358,14 +383,7 @@ export function viewOn(key, i) {
   }
   let p = null;
   for (const r of rows) { if (r[0] <= i) p = r; else break; }
-  let fx = null, fxDate = null, fxSlotDate = null;
-  for (let j = i; j >= 0 && fx == null; j--) {
-    const x = w.fx?.[j];
-    if (Number.isFinite(x) && x > 0) {
-      fx = x; fxSlotDate = w.t[j];
-      fxDate = w.price_basis?.version===1 ? observationDate(w.price_basis.fx?.[j],fxSlotDate) : null;
-    }
-  }
+  const {fx,fxDate,fxSlotDate}=historicalFx(w,i);
   const price = s => {
     const e = w.px?.[s];
     if (!e || !Array.isArray(e[1])) return null;
@@ -393,8 +411,9 @@ export function viewOn(key, i) {
   const cash = cashMissingFx || !Number.isFinite(cashValue) ? null : cashValue;
   const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
   const total = !p || (life && !Number.isFinite(w.v?.[key]?.[i])) ? null : Number.isFinite(calculated) ? calculated : Number.isFinite(w.v?.[key]?.[i]) ? w.v[key][i] : null;
-  out.forEach(r => { r.weight = total && r.value != null ? r.value / total * 100 : null; });
-  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: cash != null && total ? cash / total * 100 : null, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
+  const compositionUnavailable = !Number.isFinite(calculated) || !Number.isFinite(total) || Math.abs(calculated-total)>1;
+  out.forEach(r => { r.weight = !compositionUnavailable && total && r.value != null ? r.value / total * 100 : null; });
+  return { key, a: { ...cfg, cash_krw: p?.[2] || 0, cash_usd: p?.[3] || 0 }, rows: out, cash, cashMissingFx, cashPct: !compositionUnavailable && cash != null && total ? cash / total * 100 : null, compositionUnavailable, total, live: false, snap: null, on: w.t[i], fx, fxDate, fxSlotDate, lifecycleSource:life?.sources[i] || null };
 }
 
 /* ---------- 평가액 추이 (board-data networth--history.json, 시세판을 열 때마다 다시 계산) ----------
@@ -488,8 +507,10 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
       by[k] = Number.isFinite(worth.v[k][i]) ? worth.v[k][i] : null;
       // 처음 생긴 날은 그날 평가액 전부가 들어온 돈(그날 거래내역 입출금은 그 안에 있다)
       const flow = worth.f?.[k]?.[i];
-      if (flow != null && !Number.isFinite(flow)) return { ...empty, invalid: true };
-      fl[k] = i === first[k] ? worth.v[k][i] : (flow ?? 0);
+      // The producer emits numeric flows even on zero-flow days. Missing or
+      // null means unknown, never zero. Do not manufacture investment gain.
+      if (!Number.isFinite(flow)) return { ...empty, invalid: true, missingFlow: [k] };
+      fl[k] = i === first[k] ? worth.v[k][i] : flow;
     }
     rows.push({ t, by, fl });
   }
