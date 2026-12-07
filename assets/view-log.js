@@ -49,10 +49,11 @@ export function renderRuns(initialQuery = null) {
     ${subtabs(TABS, "runs")}
     <div class="log-search">
       <label for="run-search">판단 검색</label>
-      <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
+      <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜·판단 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
     </div>
     ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], acct, "계좌")}
     <p class="hint foot" id="run-search-summary" role="status" aria-live="polite"></p>
+    <p class="log-result-basis hint">판단별 결과: 오늘까지 벤치마크 대비 초과수익 · 채점 전에는 판단 당시 가격</p>
     <div class="run-results" id="run-results"></div>
     ${left ? `<button class="btn btn-ghost" type="button" id="more-runs">이전 판단 ${Math.min(left, MORE_PAGE)}건 더 불러오기</button>` : ""}
     ${m.collectOnly || m.refCount ? `<p class="hint foot">${[
@@ -63,7 +64,10 @@ export function renderRuns(initialQuery = null) {
   search.value = query;
   search.addEventListener("input", () => { query = search.value; renderRunResults(); });
   renderRunResults();
-  bindChips(v => { acct = v; renderRuns(); });
+  bindChips(v => {
+    acct = v; renderRunResults();
+    view.querySelectorAll("[data-chip]").forEach(button => button.setAttribute("aria-pressed",String(button.dataset.chip===acct)));
+  });
   const more = document.getElementById("more-runs");
   more?.addEventListener("click", async () => {
     more.disabled = true;

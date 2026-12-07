@@ -66,7 +66,7 @@ async function verifyOcclusion(p){
 }
 const edits={
   account:["assets/view-assets.js",'panel.querySelector(".asset-header").innerHTML=assetHeader(v,keys);','void v;'],
-  filter:["assets/view-log.js",'acct = v; renderRuns();','void v; renderRuns();'],
+  filter:["assets/view-log.js",'acct = v; renderRunResults();','void v; renderRunResults();'],
   gift:["assets/view-assets.js",'giftMode = button.dataset.giftMode;','void button;'],
   period:["assets/view-assets.js",'    chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>','    if (window.__f3FrozenPerf === undefined) window.__f3FrozenPerf = summary.querySelector(".perf")?.innerHTML; else if (summary.querySelector(".perf")) summary.querySelector(".perf").innerHTML=window.__f3FrozenPerf;\n    chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>'],
   stale:["assets/view-today.js",'status.stale.map(x => x.sym).join("·")','"숨김"'],
