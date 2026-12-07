@@ -252,14 +252,15 @@ test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:60
   const browser=await launchBrowser();
   const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
   const override=Number(process.env.F_JOURNEY_WIDTH)||0;
-  const dir=resolve(root,"browser-artifacts","f-baseline",engine,"journeys"+(override?"-"+override:""));
+  const target=process.env.F_TARGET_ROOT?"before":"after";
+  const dir=resolve(root,"browser-artifacts","f-baseline",engine,target,"journeys"+(override?"-"+override:""));
   await mkdir(dir,{recursive:true});
   const results=[];
   try{
     for(const journey of cases) await t.test(journey.id+" "+journey.title,{timeout:45000},async()=>{
       const width=override||journey.width||390,height=journey.height||844;
       const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
-      const row={id:journey.id,title:journey.title,width,height,engine,clicks:0,keys:0,scrollPx:0,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
+      const row={id:journey.id,title:journey.title,width,height,engine,target,clicks:0,keys:0,scrollPx:0,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
       results.push(row);
       try{
         const m=await mockProduction(context,o,{expanded:true,...journey.options});
