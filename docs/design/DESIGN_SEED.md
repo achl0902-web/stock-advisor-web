@@ -1,0 +1,10 @@
+# Stock-Advisor-Web design seed (F)
+Purpose: correctly identify actual assets, period performance, required action with minimum manipulation. Preserve Today / Assets / Market / Log and existing default route. No invented figures or decorative content.
+- Structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → optional actual comparison → selection/range and collapsed gift settings → value and principal chart → one donut and holdings → calculation attribution. Phase 5 moved comparison and gift controls after measured scroll regression.
+- Existing palette variables in assets/tokens.css are authoritative. Accent means an active control or reference line, warning means a material state; positive/negative with sign/text, never color alone. Four palettes preserved.
+- Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 16px, basis 13px. Wrap full numbers; no unexplained truncation.
+- Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
+- Solid content surface; translucent floating control only when scrolling makes it necessary; reduce-transparency override, no decorative gradients. Native accessible semantics with existing custom visual controls. Do not draw new browser-default looking controls.
+- Acceptance: 320/390 normal viewport shows financial summary/status; 44px major touch targets; 200% computed text stress; one range and donut; no private requests in family mode. Native iOS/VoiceOver not run per user. CI evidence is not WCAG certification.
+
+- Red Team: avoid scroll compensation during focused controls; adapt account selection to one row when space permits; date entry precedes step controls; maintain visible period dates. Gift settings stay closed just below period presets and appear only with actual gift history. These placement decisions are subject to measured common-path scroll and focus checks.

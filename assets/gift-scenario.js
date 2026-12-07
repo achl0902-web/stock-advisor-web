@@ -25,7 +25,8 @@ export function withoutGifts(worth, keys) {
   const lastFx = [];
   let knownFx = null;
   for (let i = 0; i < worth.t.length; i++) {
-    knownFx = worth.fx?.[i] || knownFx;
+    const candidate=worth.fx?.[i];
+    if(Number.isFinite(candidate)&&candidate>0) knownFx=candidate;
     lastFx.push(knownFx);
   }
   for (const gift of gifts) {
@@ -35,14 +36,17 @@ export function withoutGifts(worth, keys) {
     if (at < 0 || !quote || !Array.isArray(quote[1]) || !worth.v?.[gift.account] || !worth.f?.[gift.account]) {
       return { worth: null, gifts, reason: "증여일이나 종목 가격 이력을 확인할 수 없습니다." };
     }
+    if (!Number.isFinite(worth.f[gift.account][at])) return {worth:null,gifts,reason:"증여일의 실제 입출금 기록이 확인되지 않습니다."};
     const [start, prices] = quote;
     const values = [];
     for (let i = at; i < worth.t.length; i++) {
       const price = prices[i - start], fx = isUsd ? lastFx[i] : 1;
-      if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(fx) || fx <= 0 || worth.v[gift.account][i] == null) {
+      if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(fx) || fx <= 0 || !Number.isFinite(worth.v[gift.account][i])) {
         return { worth: null, gifts, reason: "일부 날짜의 종가·환율·평가액이 없어 추정할 수 없습니다." };
       }
-      values.push(gift.qty * price * fx);
+      const value=gift.qty*price*fx;
+      if(!Number.isFinite(value)) return {worth:null,gifts,reason:"비정상 증여 평가액"};
+      values.push(value);
     }
     // 같은 계좌에 증여가 여러 번 있어도 원본 배열과 기존 가상 배열을 구분한다.
     if (v[gift.account] === worth.v[gift.account]) v[gift.account] = [...v[gift.account]];

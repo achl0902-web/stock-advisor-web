@@ -29,8 +29,9 @@ test("모바일 하단 도크와 스크롤 고정 슬라이더가 분리되고 r
   assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.tabbar\s*\{[^}]*bottom:\s*0;[^}]*width:\s*100%/);
   assert.match(css, /\.tabbar a\s*\{ border-radius: 12px; \}/);
   assert.doesNotMatch(assets, /\bonresize\s*=/);
-  assert.match(assets, /floating\.append\(portable\)/);
-  assert.match(assets, /slot\.append\(portable\)/);
+  assert.match(assets, /movePreservingFocus\(portable, floating, true\)/);
+  assert.match(assets, /movePreservingFocus\(portable, slot\)/);
+  assert.match(assets, /active\.focus\(\{ preventScroll: true \}\)/);
   assert.equal((assets.match(/\$\{sliderBox\(t, w\)\}/g) || []).length, 1);
   assert.match(assets, /addEventListener\("scroll", rangeScrollHandler, \{ passive: true \}\)/);
   assert.match(assets, /slot\.style\.height = `\$\{portable\.getBoundingClientRect\(\)\.height\}px`/);

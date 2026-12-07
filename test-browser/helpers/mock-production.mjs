@@ -1,0 +1,64 @@
+// Only synthetic requests. No request is ever forwarded to GitHub.
+import { fixtureFiles, dates } from "../../test/fixtures/f-design.mjs";
+export async function mockProduction(context, origin, options = {}) {
+  const { raw, board } = fixtureFiles(options);
+  const bySha = new Map();
+  const tree = (files, prefix) => Object.keys(files).map((path, i) => {
+    const sha = prefix + "-" + i;
+    bySha.set(sha, files[path]);
+    return { path, sha, type: "blob" };
+  });
+  const snap = board["market--snapshot.json"];
+  snap.asof = new Date().toISOString(); // collection time, not price date
+  snap.history_asof = snap.asof;
+  const mainTree = tree(raw, "main");
+  let boardHead = "board-head", boardTree = tree(board, "board");
+  const seen = [], unexpected = [];
+  let fail = null;
+  await context.addInitScript(({ origin, connected }) => {
+    if (location.origin === origin && connected && localStorage.getItem("sa:view") !== "family" && !sessionStorage.getItem("synthetic-initialized")) {
+      localStorage.setItem("sa:settings", JSON.stringify({owner:"synthetic",repo:"synthetic",token:"PRIVATE_CANARY_TOKEN"}));
+      sessionStorage.setItem("synthetic-initialized","1");
+    }
+  }, { origin, connected: options.connected !== false });
+  await context.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    if (u.origin === origin) return route.continue();
+    if (u.origin === "https://raw.githubusercontent.com") {
+      return route.fulfill({status:200,json:{date:dates[1],regime:"out",next:"out",axes:[true,false,true,true],votes:3,fresh:{valid_until:"2099-01-01",data_last:dates[1]},forecast:{v:2,date:dates[1],H:60,ck:[5,10,20,40,60],items:[{k:"regime",now:0,date:"2026-12-10",q1:"2026-12-08",q3:"2026-12-24",p:5,cdf:[.51,.59,.82,.93,.96]}]}},headers:{"access-control-allow-origin":"*"}});
+    }
+    if (u.origin !== "https://api.github.com") return route.abort();
+    const path = u.pathname.replace(/^\/repos\/synthetic\/synthetic\//,"");
+    seen.push({path, method:route.request().method()});
+    const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
+    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
+    const reply = (status, json) => route.fulfill({status,json,headers});
+    if (fail && path.startsWith(fail.path)) {
+      const x = fail; fail = null;
+      if (x.delay) await new Promise(resolve=>setTimeout(resolve,x.delay));
+      if (x.abort) return route.abort();
+      if (x.status) return reply(x.status,{message:"synthetic fault"});
+    }
+    if (path === "commits") return reply(200,[{sha:"main-head",commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
+    if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
+    if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
+    if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
+    if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
+    if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) {
+      const value=bySha.get(path.slice(10));
+      return typeof value==="string" ? route.fulfill({status:200,body:value,headers:{...headers,"content-type":"text/plain"}}) : reply(200,value);
+    }
+    if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:0});
+    if (path === "actions/workflows/board.yml/dispatches" && route.request().method()==="POST") {
+      // Simulate the producer publishing a new collection timestamp but no repaired
+      // closing price. The stale warning must remain after collection.
+      boardHead = "board-next";
+      snap.asof = new Date(Date.parse(snap.asof)+1000).toISOString();
+      boardTree = tree(board,"board-next");
+      return route.fulfill({status:204,headers});
+    }
+    unexpected.push(path);
+    return reply(404,{message:"synthetic missing"});
+  });
+  return {seen,unexpected,failNext: value => {fail=value;}};
+}

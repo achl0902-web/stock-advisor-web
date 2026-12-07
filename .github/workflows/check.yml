@@ -6,6 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Cancel superseded PR runs, including the expensive audit matrix.
+concurrency:
+  group: web-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   pages: read
@@ -24,10 +29,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: 실제 레이아웃 브라우저 검사 준비 (Chromium·WebKit)
+        id: browser_setup
         run: npx playwright install --with-deps chromium webkit
       - name: 모바일 반응형·계좌·기간 브라우저 회귀
         run: npm run check:browser
       - name: iPhone Safari 유사 WebKit 모바일 회귀
+        if: always() && steps.browser_setup.outcome == 'success'
         run: PLAYWRIGHT_BROWSER=webkit npm run check:browser
       - name: 실패한 모바일 화면 캡처 보관
         if: failure()
@@ -35,6 +42,13 @@ jobs:
         with:
           name: mobile-browser-failures
           path: browser-artifacts/
+          if-no-files-found: ignore
+      - name: F안 합성 기준선 캡처 보관
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-baseline-synthetic
+          path: browser-artifacts/f-baseline/
           if-no-files-found: ignore
       - name: 재생성한 차트 번들이 저장소의 배포본과 같은지 확인
         run: git diff --exit-code -- assets/sise.js
@@ -60,6 +74,58 @@ jobs:
         if: steps.pages_mode.outputs.enabled == 'true'
         with:
           path: _site
+  # Full audit uses identical fixtures and harness on frozen original/candidate.
+  # Baseline failures are evidence, not success of the candidate release.
+  f_journey_matrix:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'f-design/'))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        width: [320, 375, 390, 430, 768, 1024, 1440]
+    env:
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
+      F_JOURNEY_WIDTH: ${{ matrix.width }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6778e75f6f05ebe0f355210533f8f2a731ffd8fd
+          path: baseline-src
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Frozen baseline (known failures retained)
+        continue-on-error: true
+        env:
+          F_TARGET_ROOT: ${{ github.workspace }}/baseline-src
+        run: node --test test-browser/f-journeys.test.mjs
+      - name: Candidate (all 30 narrow assertions)
+        run: node --test test-browser/f-journeys.test.mjs
+      - name: Record status counts and ensure 30 rows for both targets
+        if: always()
+        run: |
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            for(const target of ["before","after"]){
+              const p="browser-artifacts/f-baseline/"+process.env.PLAYWRIGHT_BROWSER+"/"+target+"/journeys-"+process.env.F_JOURNEY_WIDTH+"/results.json";
+              const rows=JSON.parse(readFileSync(p));
+              if(rows.length!==30||new Set(rows.map(x=>x.id)).size!==30)throw Error("incomplete journey evidence: "+target);
+              console.log(target,rows.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{}));
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f-journey-${{ matrix.engine }}-${{ matrix.width }}
+          path: browser-artifacts/f-baseline/
+          if-no-files-found: error
   deploy:
     needs: test
     if: needs.test.outputs.deploy == 'true'
