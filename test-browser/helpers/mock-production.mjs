@@ -25,7 +25,7 @@ export async function mockProduction(context, origin, options = {}) {
     const u = new URL(route.request().url());
     if (u.origin === origin) return route.continue();
     if (u.origin === "https://raw.githubusercontent.com") {
-      return route.fulfill({status:200,json:{date:dates[1],regime:"out",next:"out",axes:[true,false,true,true],votes:3,fresh:{valid_until:"2099-01-01",data_last:dates[1]}},headers:{"access-control-allow-origin":"*"}});
+      return route.fulfill({status:200,json:{date:dates[1],regime:"out",next:"out",axes:[true,false,true,true],votes:3,fresh:{valid_until:"2099-01-01",data_last:dates[1]},forecast:{v:2,date:dates[1],H:60,ck:[5,10,20,40,60],items:[{k:"regime",now:0,date:"2026-12-10",q1:"2026-12-08",q3:"2026-12-24",p:5,cdf:[.51,.59,.82,.93,.96]}]}},headers:{"access-control-allow-origin":"*"}});
     }
     if (u.origin !== "https://api.github.com") return route.abort();
     const path = u.pathname.replace(/^\/repos\/synthetic\/synthetic\//,"");
