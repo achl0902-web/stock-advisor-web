@@ -147,7 +147,7 @@ let booting = null;
 function shareUnavailable() {
   // 비공개 저장소를 읽기 위한 토큰 입력을 공유 방문자에게 요구하지 않는다.
   setSync("공유 데이터 없음", "off");
-  view.innerHTML = `<section class="setup"><h1>자산을 표시할 수 없습니다</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p></section>`;
+  view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p></section>`;
 }
 async function boot() {
   if (booting) return booting;
