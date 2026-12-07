@@ -393,12 +393,12 @@ function trend(key, now, label, controls) {
   return `<div class="trend" data-trend="${trends.length - 1}">
     <div data-trend-summary>${state.model.worth?.t?.length ? "" : '<p class="hint">투자성과 이력이 없습니다. 시세 수집을 확인하세요.</p>'}</div>
     ${priceStatusBar()}
-    <div class="asset-controls">${controls}</div>
-    <div data-trend-chart></div>
     <details class="asset-comparison" data-asset-compare>
       <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
       <div data-compare-body></div>
     </details>
+    <div class="asset-controls">${controls}${giftSettings()}</div>
+    <div data-trend-chart></div>
   </div>`;
 }
 
@@ -549,7 +549,8 @@ function holdBlock(v) {
   const safe = a.safe_assets || {};
   // 종목 색은 설정 파일 순서를 따른다(비중이 바뀌어도 같은 종목은 같은 색). 현금은 회색.
   const slices = v.rows.map((r, i) => ({ key: r.h.symbol, label: m.names[r.h.symbol] || r.h.symbol, value: r.value || 0, color: SERIES[i % SERIES.length] }));
-  if (v.cash > 0) slices.push({ key: "cash", label: "현금", value: v.cash, color: CASH });
+  if (Number.isFinite(v.cash) && v.cash !== 0) slices.push({ key: "cash", label: "현금", value: v.cash, color: CASH });
+  const negativeComposition = Number.isFinite(v.cash) && v.cash < 0 || v.rows.some(r=>Number.isFinite(r.value) && r.value<0);
   const rows = v.rows.map(({ h, q, value, pl, weight }, i) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
@@ -561,7 +562,7 @@ function holdBlock(v) {
   const cashText = [a.cash_krw ? money(a.cash_krw, "KRW") : null, a.cash_usd ? money(a.cash_usd, "USD") : null].filter(Boolean).join(", ");
   const cashRow = v.cashMissingFx
     ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="tone-warn">환율 확인 필요</span></div><div class="hold-sub"><span>${cashText}</span><span>원화 환산·비중 계산 대기</span></div></li>`
-    : v.cash > 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash)}<small>${v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
+    : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash)}<small>${v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
   const basis = v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다." : v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요."
     : v.on
     ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 실제 종가일은 평가일과 다를 수 있습니다(미국·코인 거래일 및 휴장일 포함). ${v.lifecycleSource ? `보유 출처: ${v.lifecycleSource === "trade_history" ? "증권사 거래내역" : "계좌 설정 기록"}. ` : ""}${v.fx ? v.fxDate ? `실제 환율 관측일 ${esc(v.fxDate)}.` : "실제 환율 관측일 미확인." : ""}`
@@ -571,9 +572,10 @@ function holdBlock(v) {
     : v.snap ? `시세가 없는 종목이 있어 ${dateLabel(v.snap.at)} 분석 시점 값입니다. 시세 탭을 한 번 열면 새로 수집합니다.` : "시세가 일부 없어 현재 평가총액을 계산하지 못했습니다. 시세판에서 수집을 확인해 주세요.";
   const expo = v.on ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
   return `<div class="split">
-      ${v.total && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
-      <ul class="holds">${rows || (v.cash > 0 || v.cashMissingFx ? "" : `<li class="hint">${v.historyMissing ? "해당 날짜의 보유 기록 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
+      ${!negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
+      <ul class="holds">${rows || (Number.isFinite(v.cash) && v.cash !== 0 || v.cashMissingFx ? "" : `<li class="hint">${v.historyMissing ? "해당 날짜의 보유 기록 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
     </div>
+    ${negativeComposition ? `<p class="hint tone-warn">음수 잔고 또는 보유액이 있어 도넛 비중을 표시하지 않습니다. 목록의 비중은 순자산 기준이며 100%를 넘을 수 있습니다.</p>` : ""}
     <p class="hint">${basis}${expo ? ` 레버리지 반영 실효 노출 ${nf(1).format(expo)}%.` : ""}</p>`;
 }
 
@@ -601,7 +603,7 @@ function accountPanel(v, keys, live, now, controls) {
     <header class="panel-h asset-header">${assetHeader(v,keys)}</header>
     ${trend(keys,now,v.a.label || v.key,controls)}
     <div class="asset-holdings"><h2 class="asset-section-title">실제 보유 구성</h2><div data-account-extras>${accountExtras(v,live)}</div><div data-hold>${holdBlock(v)}</div></div>
-    <section class="asset-detail"><h2 class="asset-section-title">성과 상세</h2>${giftSettings()}<div data-trend-detail></div></section>
+    <section class="asset-detail"><h2 class="asset-section-title">성과 상세</h2><div data-trend-detail></div></section>
   </section>`;
 }
 function refreshPanel(panel, v, keys) {

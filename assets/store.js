@@ -431,6 +431,9 @@ export function livePositionsMatch(worth, accounts, keys) {
 export function inUsd(worth) {
   if (!worth?.fx?.some(x => x)) return null;
   if (usdMemo.has(worth)) return usdMemo.get(worth);
+  // Invalid non-null cash flows must not become null (and then implicit zero)
+  // during FX conversion. Preserve the original arithmetic contract by withholding USD.
+  if (Object.values(worth.f || {}).some(a=>!Array.isArray(a) || a.some(x=>x!=null && !Number.isFinite(x)))) return null;
   let last = null;
   const fx = worth.t.map((_, i) => { const x = worth.fx[i]; if (Number.isFinite(x) && x > 0) last = x; return last; });
   const conv = o => Object.fromEntries(Object.entries(o || {}).map(([k, a]) => [k, a.map((x, i) => Number.isFinite(x) && fx[i] ? x / fx[i] : null)]));

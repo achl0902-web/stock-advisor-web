@@ -44,7 +44,10 @@ export async function mockProduction(context, origin, options = {}) {
     if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
     if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
     if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
-    if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) return reply(200,bySha.get(path.slice(10)));
+    if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) {
+      const value=bySha.get(path.slice(10));
+      return typeof value==="string" ? route.fulfill({status:200,body:value,headers:{...headers,"content-type":"text/plain"}}) : reply(200,value);
+    }
     if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:0});
     if (path === "actions/workflows/board.yml/dispatches" && route.request().method()==="POST") {
       // Simulate the producer publishing a new collection timestamp but no repaired

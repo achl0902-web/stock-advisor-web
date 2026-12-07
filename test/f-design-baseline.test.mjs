@@ -140,3 +140,10 @@ test("producer v1: leading observation warning, gap spanning blocked, zero disti
   assert.equal(worthSeries(create([1,null,3,4],meta([[0,"config"]],0,3)),"a").sum,null);
   assert.equal(worthSeries(create([1,2,3,4],meta([null],0,3)),"a").sum,null);
 });
+
+
+test("F5 finance adversary: malformed cash flow cannot silently turn into zero on USD conversion",()=>{
+  const w={t:["2026-12-01","2026-12-02"],v:{main:[100,120]},f:{main:[0,"bad"]},fx:[1300,1300]};
+  assert.equal(worthSeries(w,"main").sum,null);
+  assert.equal(inUsd(w),null);
+});
