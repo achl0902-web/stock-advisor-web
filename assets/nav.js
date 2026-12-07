@@ -14,6 +14,7 @@ window.saHideCrypto = true;
     // Only this application's namespace, not other GitHub Pages projects on the origin.
     try {
       localStorage.setItem("sa:view", "family");
+      localStorage.removeItem("board:last"); // last private chart symbol
       Object.keys(localStorage).filter(k => k.startsWith("sa:") && k !== "sa:view" && k !== "sa:theme").forEach(k => localStorage.removeItem(k));
     } catch (e) { /* every private entry point also rejects family mode */ }
     try {
