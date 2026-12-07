@@ -122,11 +122,11 @@ function renderSetup(message) {
     const token = String(f.get("token")).trim();
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
-    state.model = null;
+    Object.assign(state,{repo:null,model:null,strategy:null});
     lastPath = null;
     const start = FAMILY ? "#/assets" : "#/today";
     if (location.hash !== start) location.hash = start;
-    boot();
+    if (booting) booting.finally(() => boot()); else boot();
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
@@ -154,7 +154,8 @@ async function boot() {
   document.body.classList.toggle("no-token", !cfg?.token);
   if (FAMILY) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
-  state.repo = new Repo(cfg);
+  const repo = new Repo(cfg);
+  state.repo = repo;
   const first = !state.model;
   if (first) view.innerHTML = `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">저장소를 읽는 중…</p></div>`;
   setSync("불러오는 중", "busy");
@@ -166,9 +167,10 @@ async function boot() {
       const count = Math.max(todayOnly ? 1 : FIRST_PAGE, state.model?.shown || 0);
       const assetOnly = FAMILY || ASSET_ROUTES.has(currentPath());
       const [model, strategy] = await Promise.all([
-        assetOnly ? loadAssetModel(state.repo) : loadModel(state.repo, onProgress, count),
+        assetOnly ? loadAssetModel(repo) : loadModel(repo, onProgress, count),
         assetOnly ? Promise.resolve(null) : fetchStrategyStatus(),
       ]);
+      if (window.saFamily || state.repo !== repo) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
       const at = new Date(model.head.date);
@@ -180,6 +182,9 @@ async function boot() {
         : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
       if (first || lastPath !== "settings") route({ keep: !first });
     } catch (e) {
+      if (window.saFamily || state.repo !== repo) return;
+      // Failed refresh must not leave a prior model available as current data via hash navigation.
+      Object.assign(state, {model:null,strategy:null});
       setSync("연결 실패", "off");
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         if (FAMILY) shareUnavailable(); else renderSetup(e.message);
