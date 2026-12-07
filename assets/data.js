@@ -33,7 +33,7 @@ export const settings = {
 
 // 가족 보기 전용: 주 계좌·시장만 담은 별도 비공개 저장소(stock-advisor advisor/share.py가 게시).
 // 가족 기기에는 이 저장소만 읽는 토큰을 따로 넣는다. 저장소 이름은 고정이라 원본(stock-advisor)을 가족 보기로 열 수 없다.
-export const SHARE_REPO = { owner: "achl0902-web", repo: "stock-advisor-share" };
+export const SHARE_REPO = { owner: "achl0902-web", repo: "stock-advisor" };
 export const shareSettings = {
   load() {
     if (!globalThis.window?.saFamily) return null;

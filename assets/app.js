@@ -145,7 +145,7 @@ function setSync(text, dot = "") {
 
 let booting = null;
 function shareUnavailable(message = "") {
-  // 개인 저장소 토큰은 받지 않는다. 주 계좌·시장만 담은 공유 저장소(stock-advisor-share)를 읽는 가족용 토큰만 받는다.
+  // 개인 저장소 토큰 대신 가족 기기용 읽기 전용 토큰을 받는다. 가족 보기는 주 계좌·시장만 보여 준다.
   setSync("공유 데이터 없음", "off");
   const had = !!shareSettings.load();
   view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p>
@@ -189,6 +189,8 @@ async function boot() {
       ]);
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
+      // 가족 보기: 내 화면과 같되 주 계좌만 남기고 나머지 계좌는 숨긴다.
+      if (FAMILY && model.accounts) model.accounts = model.accounts.main ? { main: model.accounts.main } : {};
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
       const at = new Date(model.head.date);
       const delayed = model.boardStale || [];
@@ -204,7 +206,7 @@ async function boot() {
       Object.assign(state, {model:null,strategy:null});
       setSync("연결 실패", "off");
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        if (FAMILY) shareUnavailable(e.status === 404 ? "공유 저장소를 찾을 수 없어요. 공유 데이터가 아직 게시되지 않았을 수 있어요." : "가족용 토큰으로 공유 저장소를 읽지 못했어요. 토큰을 다시 확인해 주세요."); else renderSetup(e.message);
+        if (FAMILY) shareUnavailable(e.status === 404 ? "저장소를 찾을 수 없어요. 토큰의 저장소 권한을 확인해 주세요." : "가족용 토큰으로 저장소를 읽지 못했어요. 토큰을 다시 확인해 주세요."); else renderSetup(e.message);
       }
       else {
         view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;

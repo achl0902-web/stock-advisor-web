@@ -1,6 +1,6 @@
 import { applyQuoteExpiry } from "../assets/freshness.js";
 // 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
-const SHARE = { owner: "achl0902-web", repo: "stock-advisor-share" };
+const SHARE = { owner: "achl0902-web", repo: "stock-advisor" };
 const isShare = c => !!c?.share && c.owner === SHARE.owner && c.repo === SHARE.repo;
 export function readGithubConfig() {
   if (globalThis.window?.saFamily) {
