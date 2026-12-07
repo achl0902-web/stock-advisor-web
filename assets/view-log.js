@@ -9,10 +9,18 @@ const PREMORTEM = { skip: "생략", pass: "통과", revise: "계획 수정", blo
 let acct = "all";
 let query = "";
 
+let scoped = false; // 자산에서 고른 계좌·기간으로 거르기(기본은 모든 판단)
 function matchedRuns() {
   const q = query.trim().toLocaleLowerCase("ko");
+  const sc = scoped ? state.assetScope?.() : null;
   return shownRuns().filter(r => {
     if (acct !== "all" && r.accountKey !== acct) return false;
+    if (sc) {
+      if (!sc.keys.includes(r.accountKey)) return false;
+      const day = r.at?.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) || "";
+      if (sc.from && day < sc.from) return false;
+      if (sc.to && day > sc.to) return false;
+    }
     if (!q) return true;
     const decision = DEC[r.dec?.decision]?.label || "";
     const day = r.at?.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) || "";
@@ -47,6 +55,15 @@ function logSentence() {
     <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/score">성적 자세히</a></p>`;
 }
 
+function scopeToggle() {
+  const sc = state.assetScope?.();
+  if (!sc) return "";
+  return `<div class="log-scope" role="group" aria-label="판단 범위">
+    <button type="button" data-scope="all" aria-pressed="${!scoped}">모든 판단</button>
+    <button type="button" data-scope="asset" aria-pressed="${scoped}">자산에서 고른 범위 <small>${esc(sc.label)}</small></button>
+  </div>`;
+}
+
 export function renderRuns(initialQuery = null) {
   if (initialQuery != null) query = String(initialQuery);
   const m = state.model;
@@ -62,6 +79,7 @@ export function renderRuns(initialQuery = null) {
       <label for="run-search">판단 검색</label>
       <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜·판단 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
     </div>
+    ${scopeToggle()}
     ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], acct, "계좌")}
     <p class="hint foot" id="run-search-summary" role="status" aria-live="polite"></p>
     <p class="log-result-basis hint">판단별 결과: 오늘까지 벤치마크 대비 초과수익 · 채점 전에는 판단 당시 가격</p>
@@ -75,6 +93,11 @@ export function renderRuns(initialQuery = null) {
   search.value = query;
   search.addEventListener("input", () => { query = search.value; renderRunResults(); });
   renderRunResults();
+  view.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
+    scoped = b.dataset.scope === "asset";
+    view.querySelectorAll("[data-scope]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    renderRunResults();
+  }));
   bindChips(v => {
     acct = v; renderRunResults();
     view.querySelectorAll("[data-chip]").forEach(button => button.setAttribute("aria-pressed",String(button.dataset.chip===acct)));

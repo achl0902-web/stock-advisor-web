@@ -659,6 +659,18 @@ function paintComparison() {
 // 한 화면에서 계좌를 조합해 합계·성과·보유 내역을 확인한다.
 export const renderAccounts = () => renderGroup();
 
+// 자산 화면에서 고른 계좌·기간을 다른 화면(기록)이 그대로 쓰도록 내보낸다(F안: 한 번 고른 범위를 화면 사이에서 공유).
+// 자산 화면을 아직 열지 않았다면 기본 선택(주 계좌·바이오, 1년)을 같은 규칙으로 계산한다. 새 상태 저장소를 만들지 않는다.
+export function assetScope() {
+  const t = state.model?.worth?.t;
+  if (!state.model?.accounts) return null;
+  const keys = selectedKeys();
+  const w = t?.length ? presetWindow(t) : null;
+  const preset = PERIODS.find(([k]) => k === win.preset)?.[1];
+  return { keys, from: w?.from || null, to: w?.to || null, label: `${keys.map(accountShort).join("·")} · ${preset || (w ? `${w.from}~${w.to}` : "전체 기간")}` };
+}
+state.assetScope = assetScope; // 기록 화면이 자산 모듈을 직접 불러오지 않고 쓰도록 공용 상태에 연결
+
 const colorOf = k => SERIES[accountKeys(state.model.accounts).indexOf(k) % SERIES.length]; // 같은 계좌는 어느 탭에서나 같은 색
 
 // 성과·평가액 추이·보유종목 구성에 포함할 계좌만 고른다. 기본은 주 계좌와 바이오.
