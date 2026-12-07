@@ -43,6 +43,7 @@ if (FAMILY) {
 
 function route({ keep = false } = {}) {
   let path = currentPath();
+  document.documentElement.classList.remove("has-period-dock"); // 자산 화면이 다시 그릴 때만 기간 칩 줄을 붙인다
   if (path === "") { location.replace("#/assets"); return; }
   // 없어진 DC·코인 상세 주소는 단일 통합 자산 화면으로 보낸다.
   if (["assets/pension", "assets/crypto", "assets/long"].includes(path)) { history.replaceState(null, "", "#/assets"); path = "assets"; }

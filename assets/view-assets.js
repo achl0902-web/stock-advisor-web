@@ -402,13 +402,13 @@ function trend(key, now, label, controls) {
   trends.push({ key, now, label });
   return `<div class="trend" data-trend="${trends.length - 1}">
     <div data-trend-summary>${state.model.worth?.t?.length ? "" : '<p class="hint">투자성과 이력이 없습니다. 시세 수집을 확인하세요.</p>'}</div>
+    <div data-trend-chart></div>
+    <div class="asset-controls">${controls}</div>
     ${priceStatusBar()}
     <details class="asset-comparison" data-asset-compare>
       <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
       <div data-compare-body></div>
     </details>
-    <div class="asset-controls">${controls}</div>
-    <div data-trend-chart></div>
   </div>`;
 }
 
@@ -477,6 +477,7 @@ function paintTrends(m, t) {
     // 가상 모드에는 실제 현재 평가액을 끼워 넣지 않는다. 양쪽 모두 같은 이력일에 비교한다.
     const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
     const source = inU ? inUsd(basis) : basis;
+    el.closest(".asset-workspace")?.classList.toggle("is-virtual", hypothetical);
     const { points, marks, sum, missing, invalid, coverage, missingFlow } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
     if (!sum) {
       const message = missingFlow?.length ? "입출금 기록이 누락된 계좌: "+missingFlow.map(accountShort).join(" · ")+". 전체 투자성과 계산을 보류합니다." : missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
@@ -524,6 +525,7 @@ function paintTrends(m, t) {
   });
   bindLines(view);
   paintComparison();
+  syncPeriodDock();
 }
 
 function limitBlock(a, v) {
@@ -776,7 +778,40 @@ function renderGroup() {
   };
   holdsAt = asOfIdx();
   bindRange();
+  periodDock();
   drawTrends();
+}
+
+// 기간 칩 줄(F안): 기간 프리셋이 스크롤 위치와 관계없이 엄지 닿는 곳에 늘 보인다.
+// 새 상태를 만들지 않고 본문의 [data-period]·기간 조작부를 그대로 누르거나 그곳으로 이동한다.
+function periodDock() {
+  const t = state.model.worth?.t;
+  if (!t?.length) return;
+  const src = [...view.querySelectorAll(".range-top [data-period]")];
+  const dock = document.createElement("nav");
+  dock.className = "period-dock";
+  dock.setAttribute("aria-label", "기간 빠르게 고르기 (아래 고정)");
+  dock.innerHTML = src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("") +
+    `<button type="button" class="period-dock-more" data-dock-more aria-label="기간 직접 선택·계좌·통화로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>`;
+  view.append(dock);
+  document.documentElement.classList.add("has-period-dock");
+  dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
+    view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
+  }));
+  dock.querySelector("[data-dock-more]").addEventListener("click", () => {
+    const target = view.querySelector(".asset-controls");
+    target?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const box = view.querySelector(".range-custom");
+    if (box && !box.open) box.open = true;
+    view.querySelector(".compare-pick")?.focus({ preventScroll: true });
+  });
+}
+// 본문 프리셋·슬라이더가 바뀌면 칩 줄의 눌림 상태를 맞춘다.
+function syncPeriodDock() {
+  view.querySelectorAll("[data-dock-period]").forEach(b => {
+    const src = view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`);
+    b.setAttribute("aria-pressed", src?.getAttribute("aria-pressed") || "false");
+  });
 }
 
 /* ---------- 관심가: 종목마다 가격선을 높은 값부터 세우고 그 사이에 현재가를 끼운다 ---------- */

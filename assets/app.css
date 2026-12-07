@@ -920,3 +920,55 @@ details.rung { display: block; }
 .top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .top-tools { margin-left: auto; }
 .sync { font-size: 12px; color: var(--dim); }
+
+/* ---------- F안 P3: 자산 화면 ----------
+   숫자 → 차트 → 조작 순서. 큰 숫자 하나가 1순위, 손익·수익률은 그 아래 한 줄에 붙인다(DESIGN_SEED §3·§6).
+   조작부는 상자 대신 칩, 그룹은 간격으로 나눈다. 가상 시나리오면 큰 숫자·선이 보라(§5). */
+.asset-workspace { background: transparent; border: 0; box-shadow: none; padding-inline: 0; }
+.asset-workspace .asset-header { border: 0; padding-bottom: 0; }
+.asset-scope-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.asset-scope { font-size: 15px; font-weight: 500; color: var(--sub); }
+.account-selection { font-size: 15px; color: var(--sub); margin: 0; }
+.asset-basis { font-size: 12px; color: var(--dim); }
+.asset-header .fig.total { font-size: clamp(36px, 11vw, 46px); font-weight: 600; letter-spacing: -.025em; line-height: 1.05; margin: 6px 0 2px; }
+.asset-workspace .perf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; grid-template-columns: none; }
+.asset-workspace .perf > div { display: contents; }
+.asset-workspace .perf span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 라벨은 낭독기에 남기고, 화면은 숫자 한 줄 + 아래 기간 줄 */
+.asset-workspace .perf b { font-size: 18px; font-weight: 600; }
+.asset-workspace .asset-period-label { order: 9; font-size: 12px; color: var(--dim); margin: 6px 0 0; }
+.asset-workspace [data-trend-summary] { display: flex; flex-direction: column; }
+.asset-workspace [data-trend-summary] .asset-period-label { order: 2; }
+.asset-workspace [data-trend-chart] { margin-top: 18px; }
+.asset-workspace [data-trend-chart] > .asset-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.asset-workspace .asset-controls { margin-top: 28px; }
+.asset-workspace .asset-section-title { font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin-top: 40px; }
+.asset-workspace .compare-pick, .asset-workspace .seg button { border-radius: 999px; }
+.asset-workspace .seg { background: color-mix(in srgb, var(--ink) 8%, transparent); border: 0; border-radius: 999px; padding: 2px; }
+.asset-workspace .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.asset-workspace .compare-pick { border: 0; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.asset-workspace .compare-pick[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.is-virtual .fig.total, .is-virtual .perf b { color: var(--virtual); }
+.is-virtual [data-trend-chart] .ln-path { stroke: var(--virtual); } .is-virtual [data-trend-chart] .ln-area { fill: var(--virtual-wash); } .is-virtual [data-trend-chart] .ln-end { background: var(--virtual); }
+.gift-scenario-label { color: var(--virtual); }
+:root[data-palette="editorial"] .asset-workspace .seg, :root[data-palette="editorial"] .asset-workspace .compare-pick { background: none; border-radius: 0; }
+:root[data-palette="editorial"] .asset-workspace .seg button[aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
+:root[data-palette="editorial"] .asset-workspace .asset-section-title { font-size: 13px; letter-spacing: .04em; font-weight: 700; border-top: 1px solid var(--ink); padding-top: 12px; }
+
+/* 기간 칩 줄: 도크 바로 위에 떠 있는 조작 레이어(유리). 넓은 화면은 오른쪽 위. */
+.period-dock { position: fixed; z-index: 29; left: 50%; translate: -50% 0; bottom: calc(var(--tab-h) + 22px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; width: min(calc(100vw - 16px), 440px); height: 44px; padding: 0 4px; border-radius: 22px;
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px rgba(0,0,0,.28); font-family: var(--font-ui); }
+.period-dock button { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
+.period-dock button[aria-pressed="true"] { color: var(--accent-ink); font-weight: 600; }
+.period-dock button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 4px 1px; border-radius: 18px; background: var(--accent); z-index: -1; }
+.period-dock button:disabled { color: var(--dim); opacity: .55; cursor: default; }
+.period-dock .period-dock-more { flex: none; width: 44px; display: grid; place-items: center; border-left: .5px solid var(--line); }
+.period-dock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.period-dock button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
+html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(safe-area-inset-bottom, 0px)); }
+.date-editing .period-dock { visibility: hidden; pointer-events: none; }
+:root[data-palette="editorial"] .period-dock { border-radius: 0; box-shadow: inset 0 0 0 1px var(--ink); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+:root[data-palette="editorial"] .period-dock button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+:root[data-palette="editorial"] .period-dock button[aria-pressed="true"]::before { display: none; }
+@media (min-width: 1024px) { .period-dock { left: auto; right: 28px; translate: none; top: 16px; bottom: auto; width: 420px; } }
