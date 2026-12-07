@@ -595,3 +595,41 @@ test("F0B J19/R26: direct family URLs never use a private API or display token i
     await context.close();
   } finally {await browser?.close();await server.close();}
 });
+
+test("F2: family lock revokes active personal tabs and cached data", { timeout: 60000 }, async () => {
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try {
+    browser=await launchBrowser();
+    const context=await browser.newContext();
+    const origin=new URL(server.url).origin;
+    const mock=await mockProduction(context,origin);
+    const personal=await context.newPage();
+    await personal.goto(origin+"/log.html#/assets");
+    await personal.locator(".range-custom[open]").waitFor();
+    await personal.evaluate(()=>{
+      localStorage.setItem("sa:b3:synthetic-secret","PRIVATE_CANARY_BLOB");
+      sessionStorage.setItem("sa:synthetic-private","PRIVATE_CANARY_SESSION");
+    });
+    const shared=await context.newPage();
+    await shared.goto(origin+"/log.html?view=family#/assets");
+    await shared.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+    await personal.waitForURL("**/log.html?view=family#/assets");
+    await personal.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+    const before=mock.seen.length;
+    for (const page of [personal,shared]) {
+      await page.reload();
+      await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+      assert.doesNotMatch(await page.locator("body").innerText(),/PRIVATE_CANARY|Synthetic A|Synthetic B/);
+      const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
+      assert.doesNotMatch(stored,/PRIVATE_CANARY/);
+      assert.equal(await page.locator("#settings-link").count(),0);
+    }
+    await personal.goto(origin+"/index.html?view=all#market");
+    await personal.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+    await personal.goBack();
+    await personal.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
+    assert.equal(mock.seen.length,before,"no private API after family lock");
+    await context.close();
+  } finally {await browser?.close();await server.close();}
+});
