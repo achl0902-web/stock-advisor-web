@@ -761,3 +761,78 @@ test("source v1: production asset route distinguishes raw observation dates, leg
     }
   }finally{await browser?.close();await server.close();}
 });
+
+
+test("F4: first-viewport hierarchy and optional actual comparison with equal endpoints", {timeout:90000}, async()=>{
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const server=await serveDemo(); let browser;
+  try{
+    browser=await launchBrowser();
+    const origin=new URL(server.url).origin;
+    for(const width of [320,390,768,1440]){
+      const context=await browser.newContext({viewport:{width,height:844},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
+      try{
+        await mockProduction(context,origin,{expanded:true,gift:true,provenance:true});
+        const page=await context.newPage();await page.goto(origin+"/log.html#/assets");
+        await page.locator(".perf").waitFor();
+        const geometry=await page.evaluate(()=>{
+          const selectors=[".asset-scope",".asset-basis","[data-total]",".asset-period-label",".perf",".price-status",".account-filter",".range","[data-trend-chart]","[data-asset-compare]",".asset-holdings",".asset-detail"];
+          return selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {s,top:r.top,bottom:r.bottom};});
+        });
+        assert.ok(geometry.every((r,i)=>!i||r.top>=geometry[i-1].top),"document order matches visual hierarchy");
+        assert.ok(geometry.slice(0,6).every(r=>r.bottom<=844),"scope, basis, amount, period, performance and status above fold");
+        const compare=page.locator("[data-asset-compare]");
+        assert.equal(await compare.getAttribute("open"),null);
+        await compare.locator("summary").click();
+        const rows=compare.locator("tbody tr");
+        await rows.nth(2).waitFor(); // details toggle is dispatched asynchronously by browsers
+        assert.equal(await rows.count(),3);
+        const actualRows=await rows.allTextContents();
+        assert.match(actualRows[0],/50[.,]00%/);
+        assert.match(actualRows[1],/20[.,]00%/);
+        assert.match(actualRows[2],/5[.,]00%/);
+        assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+        await page.locator(".gift-settings > summary").click();await page.locator("[data-gift-mode=without]").click();
+        assert.deepEqual(await rows.allTextContents(),actualRows,"comparison must remain actual");
+        await page.locator("[data-unit=USD]").click();
+        assert.match(await compare.locator("[data-compare-body]").innerText(),/USD/);
+        assert.equal(await page.locator(".slider").count(),1);
+        assert.equal(await page.locator(".donut").count(),1);
+        assert.equal(await page.locator(".account-filter").count(),1);
+      }finally{await context.close();}
+    }
+  }finally{await browser?.close();await server.close();}
+});
+
+test("F4 design alternatives: three real renders on identical synthetic production DOM", {timeout:90000},async()=>{
+  const {mockProduction}=await import("./helpers/mock-production.mjs");
+  const {writeFile}=await import("node:fs/promises");
+  const server=await serveDemo();let browser;
+  try{
+    browser=await launchBrowser();
+    const origin=new URL(server.url).origin, engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
+    const dir=resolve(root,"browser-artifacts","f-baseline",engine,"phase4-design");
+    await mkdir(dir,{recursive:true});
+    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    await mockProduction(context,origin,{expanded:true,provenance:true});
+    const page=await context.newPage();await page.goto(origin+"/log.html#/assets");await page.locator(".perf").waitFor();
+    const variants=[
+      ["A-editorial",""],
+      ["B-compact",".asset-workspace .asset-header>.total{font-size:30px}.asset-workspace .perf b,.asset-workspace .perf>div:last-child b{font-size:19px}.asset-controls{padding-top:8px}.asset-workspace .asset-header{gap:2px}"],
+      ["C-layered",".asset-workspace [data-trend-summary]{padding:12px;border-radius:12px;background:var(--raised)}.asset-controls{padding:12px;border:1px solid var(--line);border-radius:12px}.asset-workspace .asset-header>.total{font-size:38px}"]
+    ];
+    const evidence=[];
+    for(const [name,css] of variants){
+      const sheet=await page.addStyleTag({content:css||"/* selected production variant */"});
+      const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,summaryBottom:document.querySelector(".price-status").getBoundingClientRect().bottom,rangeBottom:document.querySelector(".range").getBoundingClientRect().bottom,chartTop:document.querySelector("[data-trend-chart]").getBoundingClientRect().top,scrollHeight:document.documentElement.scrollHeight}));
+      await page.screenshot({path:resolve(dir,name+".png"),fullPage:true});
+      evidence.push({name,...metrics});await sheet.evaluate(el=>el.remove());
+    }
+    for(const theme of ["storm","cobalt","espresso"]){
+      await page.evaluate(t=>document.documentElement.dataset.palette=t,theme);
+      await page.screenshot({path:resolve(dir,"A-"+theme+".png"),fullPage:true});
+    }
+    await writeFile(resolve(dir,"variants.json"),JSON.stringify(evidence,null,2));
+    await context.close();
+  }finally{await browser?.close();await server.close();}
+});

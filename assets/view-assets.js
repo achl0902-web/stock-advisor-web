@@ -161,6 +161,9 @@ function bindRange() {
   const portable = slot.querySelector(".range-portable");
   const floating = bar.querySelector(".range-float");
   const filter = view.querySelector(".account-filter");
+  // Portal the single floating shell to the view root: WebKit can otherwise
+  // anchor fixed descendants to the nested workspace/container on reflow.
+  view.append(floating);
   const filterButton = floating.querySelector("[data-float-accounts]");
   const filterTarget = floating.querySelector(".float-account-slot");
   const filterSlot = document.createElement("div");
@@ -192,6 +195,11 @@ function bindRange() {
     }
     filterOpen = open;
     filterButton.setAttribute("aria-expanded",String(open));
+    filterButton.textContent = open ? "계좌 선택 닫기" : "계좌 선택";
+    // Only one task at a time in the constrained floating area. The original
+    // slider stays mounted; closing restores it without a second state store.
+    portable.hidden = open;
+    floating.scrollTop=0;
   }
   filterButton.addEventListener("click",()=>{
     toggleAccounts(!filterOpen);
@@ -206,18 +214,21 @@ function bindRange() {
   });
   const updatePosition = () => {
     if (!bar.isConnected) {
-      window.removeEventListener("scroll", updatePosition);
-      window.removeEventListener("resize", updatePosition);
+      bar.ownerDocument.defaultView?.removeEventListener("scroll", updatePosition);
+      bar.ownerDocument.defaultView?.removeEventListener("resize", updatePosition);
       if (rangeScrollHandler === updatePosition) rangeScrollHandler = null;
       if (rangeResizeHandler === updatePosition) rangeResizeHandler = null;
       return;
     }
     const r = bar.getBoundingClientRect();
+
     const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
     // While the disclosed account control is being used, changing holdings can
     // shrink the page and move the scroll boundary. Do not move a live control.
     const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
+      const wasPinned=pinned;
+      pinned=shouldPin;
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
         floating.hidden = false;
@@ -228,9 +239,8 @@ function bindRange() {
         movePreservingFocus(portable, slot);
         slot.style.height = "";
         floating.hidden = true;
-        if (focusedFloatControl) filter?.querySelector("button")?.focus({preventScroll:true});
+        if (focusedFloatControl && wasPinned) filter?.querySelector("button")?.focus({preventScroll:true});
       }
-      pinned = shouldPin;
     }
     if (pinned) {
       // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
@@ -378,10 +388,18 @@ function keepPlace(redraw) {
 }
 
 // 성과 칸 자리: 그리기는 drawTrends가 한다. key: 계좌·계좌 목록, now: {계좌: 지금 평가액}
-function trend(key, now, label) {
-  if (!state.model.worth?.t?.length) return `<p class="hint">투자성과와 평가액 추이는 시세 탭을 한 번 열면 계산됩니다.</p>`;
+function trend(key, now, label, controls) {
   trends.push({ key, now, label });
-  return `<div class="trend" data-trend="${trends.length - 1}"></div>`;
+  return `<div class="trend" data-trend="${trends.length - 1}">
+    <div data-trend-summary>${state.model.worth?.t?.length ? "" : '<p class="hint">투자성과 이력이 없습니다. 시세 수집을 확인하세요.</p>'}</div>
+    ${priceStatusBar()}
+    <div class="asset-controls">${controls}</div>
+    <div data-trend-chart></div>
+    <details class="asset-comparison" data-asset-compare>
+      <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
+      <div data-compare-body></div>
+    </details>
+  </div>`;
 }
 
 // 투자손익을 나눠 보기: 판 것(실현) + 배당·이자 + 아직 들고 있는 것의 평가손익 변화. 기간 중 판 종목 목록
@@ -439,6 +457,8 @@ function paintTrends(m, t) {
   const w = presetWindow(t);
   view.querySelectorAll("[data-trend]").forEach(el => {
     const { key, now, label } = trends[+el.dataset.trend] || {};
+    const summary = el.querySelector("[data-trend-summary]"), chart = el.querySelector("[data-trend-chart]");
+    const detail = view.querySelector("[data-trend-detail]");
     if (!key) return;
     const inU = usd(), fxNow = m.fx;
     const nowU = inU ? (fxNow && now ? Object.fromEntries(Object.entries(now).map(([k, x]) => [k, x / fxNow])) : null) : now;
@@ -454,13 +474,16 @@ function paintTrends(m, t) {
       const message = missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
         : "이 기간의 전체 평가 기록을 확인할 수 없습니다.";
-      el.innerHTML = `<p class="hint tone-warn" role="status">${esc(message)}</p>`; return;
+      summary.innerHTML = `<p class="asset-period-label">성과 기간 ${esc(w.from)} – ${esc(w.to)} · ${inU ? "USD" : "KRW"}</p><p class="hint tone-warn" role="status">${esc(message)}</p>`;
+      chart.innerHTML = ""; if (detail) detail.innerHTML = "";
+      return;
     }
     const shownMarks = window.saFamily ? [] : hypothetical ? marks.filter(x => !/증여/.test(x.label)) : marks;
     const legend = shownMarks.length ? `<ul class="ln-legend">${shownMarks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
     const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
     const delta = hypothetical && real ? `<p class="gift-delta">실제 증여 반영 대비 손익 <b class="fig tone-${tone(sum.pnl - real.pnl)}">${won(sum.pnl - real.pnl)}</b>${sum.rate != null && real.rate != null ? ` · 수익률 <b class="fig">${(sum.rate - real.rate >= 0 ? "+" : "") + nf(2).format(sum.rate - real.rate)}%p</b>` : ""}</p>` : "";
-    el.innerHTML = `
+    summary.innerHTML = `
+      <p class="asset-period-label">성과 기간 <span class="fig">${esc(w.from)} – ${esc(w.to)}</span> · ${inU ? "USD" : "KRW"}</p>
       ${hypothetical ? `<div class="gift-scenario-label">가상 시나리오 · 증여하지 않고 계속 보유</div>` : ""}
       ${scenario && !hypothetical ? `<p class="hint tone-warn">증여 미반영 비교를 계산할 수 없습니다. ${esc(scenario.reason)}</p>` : ""}
       <div class="perf">
@@ -469,14 +492,17 @@ function paintTrends(m, t) {
       </div>
       ${delta}
       ${coverage?.length ? `<p class="hint tone-warn">기간 중 최초 관측: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(x.from)}`).join(" · ")}. 실제 계좌 개설일은 미확인입니다. 관측 전 잔고·손익은 알 수 없으며 기존 방식대로 최초 관측액을 기초 자금으로 계산합니다.</p>` : ""}
-      ${sum.to !== "지금" && sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
+      ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
+      `;
+    chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
       ${line(points, { fmt: inU ? usdShort : krwShort, marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
       ${hypothetical ? `<p class="hint">가상 평가는 마지막 자산 이력까지의 종가를 사용하며, 증여 이후 주가·환율 변화만 반영합니다. 추가 배당·세금·거래 비용과 이후 매매 변경은 제외합니다. 위쪽 현재 자산과 아래 보유종목은 실제 잔고입니다.</p>` : ""}
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
-      <p class="perf-baseline hint">${sum.from < w.from
+      `;
+    if (detail) detail.innerHTML = `<p class="perf-baseline hint">${sum.from < w.from
         ? `선택 시작일 ${esc(rangeDate(w.from))}의 손익까지 포함하도록 전일 종가(${esc(rangeDate(sum.from))})를 기초로 계산합니다.`
         : `기록 시작일 ${esc(rangeDate(sum.from))} 평가액을 기초로 계산합니다.`}</p>
       <dl class="facts perf-facts">
@@ -489,6 +515,7 @@ function paintTrends(m, t) {
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   bindLines(view);
+  paintComparison();
 }
 
 function limitBlock(a, v) {
@@ -552,22 +579,55 @@ function holdBlock(v) {
 
 // 계좌 칸: 이름·평가액, 성과 추이, 목표, 보유종목 구성. 구성(data-hold)과 평가액(data-total)은 끝날을 옮기면 그 자리에서 바뀐다
 // (live: 성과 추이 끝에 붙일 지금 평가액은 끝날과 상관없이 지금 값)
-function accountPanel(v, color, { trendKey = null, now = undefined, live = v, context = "" } = {}) {
-  const { a, key } = v;
-  return `<section class="panel account" data-key="${esc(key)}">
-    ${head(key === "all" ? (window.saFamily ? "공유 자산 합계" : "선택 계좌 합계") : a.label || key, `<b class="fig total">${color ? `<i class="sw" style="background:${color}"></i>` : ""}<span data-total>${amt(v.total)}</span></b>`)}
-    ${context ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(context)}</p>` : ""}
-    ${a.purpose ? `<details class="purpose"><summary>${esc(a.purpose.split(/(?<=다\.)\s/)[0])}</summary><p>${esc(a.purpose)}</p></details>` : ""}
-    ${trend(trendKey ?? key, now !== undefined ? now : live.live ? { [key]: live.total } : null, a.label || key)}
-    ${goalBlock(a)}${limitBlock(a, live)}
-    <div data-hold>${holdBlock(v)}</div>
+function assetHeader(v, keys) {
+  const title = keys.length===1 ? (v.a.label || accountShort(keys[0])) : "선택 계좌 합계";
+  const scope=keys.map(accountShort).join(" · ");
+  const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
+  const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
+  const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
+  const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? liveBasis : "평가 기준 미확인";
+  return `<h2 class="asset-scope">${esc(title)}</h2>
+    ${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}
+    <p class="asset-basis">${esc(basis)} · 실제 평가액</p>
+    <b class="fig total"><span data-total>${amt(v.total)}</span></b>`;
+}
+function accountExtras(v, live) {
+  const a=v.a;
+  return `${goalBlock(a)}${limitBlock(a,live)}
+    ${a.purpose ? `<details class="purpose"><summary>${esc(a.purpose.split(/(?<=다\\.)\\s/)[0])}</summary><p>${esc(a.purpose)}</p></details>` : ""}`;
+}
+function accountPanel(v, keys, live, now, controls) {
+  return `<section class="panel account asset-workspace" data-key="${esc(v.key)}">
+    <header class="panel-h asset-header">${assetHeader(v,keys)}</header>
+    ${trend(keys,now,v.a.label || v.key,controls)}
+    <div class="asset-holdings"><h2 class="asset-section-title">실제 보유 구성</h2><div data-account-extras>${accountExtras(v,live)}</div><div data-hold>${holdBlock(v)}</div></div>
+    <section class="asset-detail"><h2 class="asset-section-title">성과 상세</h2>${giftSettings()}<div data-trend-detail></div></section>
   </section>`;
 }
-// 끝날이 바뀌면 칸의 평가액과 구성만 바꾼다
-function refreshPanel(panel, v) {
+function refreshPanel(panel, v, keys) {
   if (!panel || !v) return;
-  panel.querySelector("[data-total]").innerHTML = amt(v.total);
-  panel.querySelector("[data-hold]").innerHTML = holdBlock(v);
+  panel.dataset.key=v.key;
+  panel.querySelector(".asset-header").innerHTML=assetHeader(v,keys);
+  panel.querySelector("[data-hold]").innerHTML=holdBlock(v);
+}
+// All configured accounts, actual history only, identical requested and actual endpoints.
+// Use the existing return calculation unchanged; never rank non-comparable windows.
+function paintComparison() {
+  const disclosure=view.querySelector("[data-asset-compare]");
+  if (!disclosure?.open) return;
+  const m=state.model, w=m.worth, body=disclosure.querySelector("[data-compare-body]");
+  if (!w?.t?.length) {body.textContent="비교할 평가 이력이 없습니다.";return;}
+  const period=presetWindow(w.t), basis=usd()?inUsd(w):w;
+  const start=w.t[Math.max(0,w.t.indexOf(period.from)-1)];
+  const rows=compareKeys().map(k=>{
+    const result=worthSeries(basis,k,period);
+    const s=result.sum;
+    const comparable=s && s.from===start && s.to===period.to && !result.coverage?.length;
+    return `<tr><th scope="row">${esc(accountShort(k))}</th><td>${comparable ? esc(won(s.pnl)) : "–"}</td><td class="fig ${comparable ? "tone-"+tone(s.pnl) : ""}">${comparable && s.rate!=null ? pct(s.rate,2) : "–"}</td></tr>`;
+  }).join("");
+  body.innerHTML=`<p class="hint">실제 이력 · ${esc(start)} 기초 → ${esc(period.to)} 기말 · ${usd()?"USD":"KRW"}. 현재 시세와 가상 증여는 제외합니다.</p>
+    <table class="asset-compare-table"><thead><tr><th scope="col">계좌</th><th scope="col">투자손익</th><th scope="col">수익률</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="hint">– : 동일 기준일의 이력 또는 유효한 투자원금 미확인. 합계 선택은 변경하지 않습니다.</p>`;
 }
 
 // 한 화면에서 계좌를 조합해 합계·성과·보유 내역을 확인한다.
@@ -662,23 +722,17 @@ function renderGroup() {
   // 끝날의 구성: 끝 손잡이가 마지막 날이면 지금, 아니면 그날
   const views = () => keys.map(viewAt);
   const selectedView = (vs = views()) => keys.length === 1 ? vs[0] : mergedView(vs);
-  // 단일 계좌면 해당 계좌의 목표·위험자산 한도까지, 복수면 통합 성과를 한 칸에 표시한다.
-  const panelOf = () => keys.length === 1
-    ? accountPanel(selectedView(), color[keys[0]], { live: live[0] })
-    : accountPanel(selectedView(), null, { trendKey: keys, now: nowAll, live: mergedView(live), context: keys.map(accountShort).join(" · ") });
-  trends = [];
-  view.innerHTML = `
-    ${priceStatusBar()}
+  // Build controls once: account switching must not replace focused controls or the slider.
+  const controls=`
     <div class="account-filter" role="group" aria-label="합계와 추이에 포함할 계좌">
       <span class="account-filter-title">포함할 계좌</span>
-      <div class="compare-picks">${options.map(k => `<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>
-    </div>
-    ${rangeBox({ units: true })}
-    ${!fam ? giftSettings() : ""}
-    <div class="accounts">
-      ${panelOf()}
-    </div>
-    ${worthNote(keys)}`;
+      <div class="compare-picks">${options.map(k=>`<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>
+    </div>${rangeBox({units:true})}`;
+  trends=[];
+  const liveView=()=>keys.length===1?live[0]:mergedView(live);
+  view.innerHTML=`<div class="accounts">${accountPanel(selectedView(),keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
+  const comparison=view.querySelector("[data-asset-compare]");
+  comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
   view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
     const k = button.dataset.compareKey;
@@ -688,15 +742,19 @@ function renderGroup() {
     live = keys.map(accountView);
     nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
     view.querySelectorAll("[data-compare-key]").forEach(x => x.setAttribute("aria-pressed", String(compared.has(x.dataset.compareKey))));
-    keepPlace(() => {
+    const redraw = () => {
       const panel = view.querySelector(".accounts > .panel.account");
-      trends = [];
-      panel.insertAdjacentHTML("afterend", panelOf());
-      panel.remove();
+      trends[0]={key:keys,now:nowAll,label:selectedView().a.label || "선택 계좌"};
+      refreshPanel(panel,selectedView(),keys);
+      panel.querySelector("[data-account-extras]").innerHTML=accountExtras(selectedView(),liveView());
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
       if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
-    });
+    };
+    // A floating filter is the active task; do not compensate page scroll for
+    // changed summary/holding heights while its control is open.
+    if (button.closest(".range-float")) redraw(); else keepPlace(redraw);
+    rangeScrollHandler?.();
   }));
   view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
     giftMode = button.dataset.giftMode;
@@ -705,7 +763,7 @@ function renderGroup() {
   }));
   // 끝 손잡이를 옮기면 선택 계좌의 평가액·종목도 그날 것으로 변경한다.
   holds = () => {
-    refreshPanel(view.querySelector(".accounts > .panel.account"), selectedView());
+    refreshPanel(view.querySelector(".accounts > .panel.account"), selectedView(),keys);
   };
   holdsAt = asOfIdx();
   bindRange();

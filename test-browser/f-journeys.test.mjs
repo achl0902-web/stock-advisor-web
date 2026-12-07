@@ -80,11 +80,19 @@ const cases=[
     assert.match(await p.locator(".fc-date-main").innerText(),/12\/10/);
     assert.match(await p.locator(".fc-date-range").innerText(),/12\/8~12\/24/);
   }},
-  {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",limit:"PARTIAL: 순차 비교; F안 동시 비교는 Phase 4",run:async({p,o})=>{
+  {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o,target})=>{
     await openAsset(p,o);const date=await fromThumb(p).getAttribute("aria-valuetext");
     await single(p,"main");await checkRate(p,"20.00");
     await single(p,"pension");await checkRate(p,"5.00");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),date);
+    const disclosure=p.locator("[data-asset-compare]");
+    if(target==="before")return "PARTIAL: 원본 순차 비교; 동시 비교 미제공";
+    await disclosure.locator("summary").click();
+    const table=disclosure.locator("table");await table.waitFor();
+    assert.match(await table.locator("tr").filter({hasText:"주 계좌"}).innerText(),/20[.,]00%/);
+    assert.match(await table.locator("tr").filter({hasText:"퇴직연금"}).innerText(),/5[.,]00%/);
+    assert.equal(await selected(p,"pension").getAttribute("aria-pressed"),"true");
+    assert.equal(await selected(p,"main").getAttribute("aria-pressed"),"false");
   }},
   {id:"J08",title:"주·바이오·DC 연속 비교",run:async({p,o})=>{
     await openAsset(p,o);
@@ -187,6 +195,12 @@ const cases=[
   {id:"R22",title:"하단 계좌 및 기간 조작",width:320,options:{dense:true},run:async({p,o})=>{
     await openAsset(p,o);await pinned(p);await p.locator("[data-float-accounts]").click();
     await p.locator(".range-float [data-compare-key=pension]").click();assert.equal(await amount(p),390);
+    const geometry=await p.evaluate(()=>{
+      const b=document.querySelector("[data-float-accounts]"), f=document.querySelector(".range-float");
+      const bounds=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};
+      return {button:bounds(b),floating:bounds(f),scroll:scrollY,innerHeight,innerWidth,hidden:f.hidden,expanded:b.getAttribute("aria-expanded"),position:getComputedStyle(f).position,visibility:getComputedStyle(f).visibility,top:f.style.top};
+    });
+    assert.ok(!geometry.hidden && geometry.expanded==="true" && geometry.button.y>=0 && geometry.button.bottom<=geometry.innerHeight+1,JSON.stringify(geometry));
     await p.locator("[data-float-accounts]").click();await fromThumb(p).focus();
     await p.keyboard.press("ArrowRight");assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
     assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
@@ -238,12 +252,21 @@ const cases=[
     assert.ok(m.seen.some(x=>x.path==="git/trees/board-next"));
     assert.ok(old.includes("지연"));
   }},
-  {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},limit:"PARTIAL: F안 별도 계좌 비교 미구현",run:async({p,o})=>{
+  {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},run:async({p,o,target})=>{
     await openAsset(p,o);await single(p,"main");const before=await amount(p);
+    const disclosure=p.locator("[data-asset-compare]");
+    let real;
+    if(target!=="before"){
+      await disclosure.locator("summary").click();await disclosure.locator("table").waitFor();
+      real=await disclosure.locator("tbody").innerText();
+      assert.match(real,/50[.,]00%/);
+    }
     await p.locator(".gift-settings > summary").click();await virtual(p).click();
     assert.equal(await amount(p),before);assert.equal(await p.locator(".donut").count(),1);
     assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
+    if(target!=="before")assert.equal(await disclosure.locator("tbody").innerText(),real);
     await actual(p).click();assert.equal(await p.locator(".gift-scenario-label").count(),0);
+    if(target==="before")return "PARTIAL: 원본 별도 계좌 비교 미제공";
   }}
 ];
 
@@ -279,9 +302,10 @@ test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:60
         p.setDefaultTimeout(12000);
         p.on("pageerror",e=>row.errors.push(String(e.message)));
         try{
-          await journey.run({p,o,m});
+          const limitation=await journey.run({p,o,m,target});
           assert.deepEqual(row.errors,[]);
-          row.status=journey.limit?journey.limit.split(":")[0]:"PASS";
+          row.limit=limitation||row.limit;
+          row.status=row.limit?row.limit.split(":")[0]:"PASS";
         }catch(e){row.status="FAIL";row.error=String(e.message);throw e;}
         finally{
           await p.screenshot({path:resolve(dir,journey.id+".png"),timeout:5000}).catch(()=>{});
