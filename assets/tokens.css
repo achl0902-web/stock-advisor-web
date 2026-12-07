@@ -198,3 +198,30 @@
  .tabbar a[aria-current="page"] { box-shadow: inset -2px 0 0 var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) { .tabbar * { transition: none; animation: none; } }
+
+/* ---------- F안 P2: 조작 레이어 ----------
+   유리 재질은 하단 도크(와 이후 기간 칩 줄)에만 쓴다. 콘텐츠 위에 유리를 겹치지 않는다(DESIGN_SEED §7).
+   에디토리얼은 유리 대신 종이 띠와 위 괘선. 투명도 줄이기 설정에서는 불투명 패널. */
+:root { --glass: color-mix(in srgb, var(--panel) 66%, transparent); --glass-edge: color-mix(in srgb, var(--ink) 14%, transparent); --glass-blur: blur(24px) saturate(1.6); }
+html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); --glass-blur: none; }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--panel); --glass-blur: none; } }
+@media (max-width: 1023px) {
+  :root { --tab-h: 62px; }
+  .tabbar {
+    left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: 440px; margin: 0 auto;
+    height: var(--tab-h); min-height: 0; padding: 4px; gap: 0;
+    border: 0; border-radius: 31px;
+    background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px rgba(0, 0, 0, .28);
+  }
+  .tabbar a { border-radius: 27px; flex-direction: column; flex-wrap: nowrap; gap: 3px; font-size: 11px; font-weight: 500; min-height: 0; }
+  .tabbar svg { width: 22px; height: 22px; }
+  .tabbar a[aria-current="page"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: none; }
+  :root[data-palette="editorial"] .tabbar { left: 0; right: 0; bottom: 0; max-width: none; border-radius: 0; height: calc(58px + env(safe-area-inset-bottom, 0px)); padding: 0 0 env(safe-area-inset-bottom, 0px); box-shadow: inset 0 1px 0 var(--ink); }
+  :root[data-palette="editorial"] .tabbar a { border-radius: 0; font-size: 14px; }
+  :root[data-palette="editorial"] .tabbar svg { display: none; }
+  :root[data-palette="editorial"] .tabbar a[aria-current="page"] { background: none; font-weight: 700; box-shadow: inset 0 2px 0 var(--ink); }
+}
+@media (min-width: 1024px) {
+  .tabbar a[aria-current="page"] { color: var(--ink); box-shadow: inset -2px 0 0 var(--ink); }
+}
