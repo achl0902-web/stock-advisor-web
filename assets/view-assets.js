@@ -62,8 +62,9 @@ function rangeBox({ units = false } = {}) {
   if (!unitOn) unit = "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
-  const w = presetWindow(t);
   const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
+  if (win.preset && win.preset!=="all" && +win.preset>span+7) win.preset="all";
+  const w = presetWindow(t);
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
   return `<section class="range" aria-label="기간">
     <div class="range-top"><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${win.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div>${unitSeg}</div>
@@ -362,7 +363,8 @@ function bindRange() {
   view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
     unit = btn.dataset.unit;
     view.querySelectorAll("[data-unit]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
-    view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw); }); // 합계·계좌·종목 평가액
+    view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw, Number(x.dataset.fx)); }); // 합계·계좌·종목 평가액
+    holds?.();
     drawTrends();
   }));
   view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => {
@@ -423,12 +425,10 @@ function realizedBlock(sum) {
 const usd = () => unitOn && unit === "USD";
 const full = v => !Number.isFinite(v) ? "–" : usd() ? "$" + nf(0).format(Math.round(v)) : nf(0).format(Math.round(v)) + "원";
 const won = v => (v > 0 ? "+" : v < 0 ? "−" : "") + full(Math.abs(v));
-// 평가액 줄임 표기(1.24억원 ↔ $92.9K, 지금 환율). data-krw를 달아 두면 원/$를 바꿀 때 그 자리에서 글자만 바꾼다
-// 끝날을 지난 날로 옮겼으면 그날 환율, 아니면 지금 환율
-const rate = () => { const i = asOfIdx(); return i == null ? state.model.fx : viewFx(i); };
-const viewFx = i => { const fx = state.model.worth?.fx || []; for (let j = i; j >= 0; j--) if (Number.isFinite(fx[j]) && fx[j] > 0) return fx[j]; return null; };
-const short = v => !Number.isFinite(v) ? "–" : usd() ? (Number.isFinite(rate()) && rate() > 0 ? usdShort(v / rate()) : "–") : krwShort(v);
-const amt = v => !Number.isFinite(v) ? "–" : `<span data-krw="${v}">${esc(short(v))}</span>`;
+// Every displayed value carries its own valuation FX; never use a global
+// current rate for a historical fallback or unknown valuation basis.
+const short = (v,fx) => !Number.isFinite(v) ? "–" : usd() ? (Number.isFinite(fx) && fx>0 ? usdShort(v/fx) : "–") : krwShort(v);
+const amt = (v,fx) => !Number.isFinite(v) ? "–" : `<span data-krw="${v}" data-fx="${Number.isFinite(fx)&&fx>0?fx:""}">${esc(short(v,fx))}</span>`;
 
 // 끝 손잡이가 마지막 날이 아니면 그 날의 위치(구성·종목을 그날 것으로), 마지막 날이면 null(지금 시세)
 function asOfIdx() {
@@ -469,9 +469,9 @@ function paintTrends(m, t) {
     // 가상 모드에는 실제 현재 평가액을 끼워 넣지 않는다. 양쪽 모두 같은 이력일에 비교한다.
     const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
     const source = inU ? inUsd(basis) : basis;
-    const { points, marks, sum, missing, invalid, coverage } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
+    const { points, marks, sum, missing, invalid, coverage, missingFlow } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
     if (!sum) {
-      const message = missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
+      const message = missingFlow?.length ? "입출금 기록이 누락된 계좌: "+missingFlow.map(accountShort).join(" · ")+". 전체 투자성과 계산을 보류합니다." : missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
         : "이 기간의 전체 평가 기록을 확인할 수 없습니다.";
       summary.innerHTML = `<p class="asset-period-label">성과 기간 ${esc(w.from)} – ${esc(w.to)} · ${inU ? "USD" : "KRW"}</p><p class="hint tone-warn" role="status">${esc(message)}</p>`;
@@ -555,24 +555,24 @@ function holdBlock(v) {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
     return `<li class="hold">
-      <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${esc(m.names[h.symbol] || h.symbol)}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value)}<small>${weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
+      <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${esc(m.names[h.symbol] || h.symbol)}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${pct(pl)}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
     </li>`;
   }).join("");
   const cashText = [a.cash_krw ? money(a.cash_krw, "KRW") : null, a.cash_usd ? money(a.cash_usd, "USD") : null].filter(Boolean).join(", ");
   const cashRow = v.cashMissingFx
     ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="tone-warn">환율 확인 필요</span></div><div class="hold-sub"><span>${cashText}</span><span>원화 환산·비중 계산 대기</span></div></li>`
-    : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash)}<small>${v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
-  const basis = v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다." : v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요."
+    : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash,v.fx)}<small>${!v.compositionUnavailable && v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
+  const basis = v.compositionUnavailable ? "평가액과 같은 기준의 보유 구성·비중을 확인할 수 없습니다." : v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다." : v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요."
     : v.on
     ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 실제 종가일은 평가일과 다를 수 있습니다(미국·코인 거래일 및 휴장일 포함). ${v.lifecycleSource ? `보유 출처: ${v.lifecycleSource === "trade_history" ? "증권사 거래내역" : "계좌 설정 기록"}. ` : ""}${v.fx ? v.fxDate ? `실제 환율 관측일 ${esc(v.fxDate)}.` : "실제 환율 관측일 미확인." : ""}`
     : v.live
     ? `최근 확보한 시세로 계산했습니다${m.boardAt ? ` (시세판 ${dateLabel(m.boardAt)} 수집)` : ""}. 실시간 가격과 다를 수 있습니다.`
     : v.fallbackWorthDate ? `시세가 없거나 종가 검증에 실패해 ${esc(dayText(v.fallbackWorthDate))} 자산 이력의 평가총액을 대신 표시합니다. 일부 보유 비중은 확인할 수 없습니다.`
     : v.snap ? `시세가 없는 종목이 있어 ${dateLabel(v.snap.at)} 분석 시점 값입니다. 시세 탭을 한 번 열면 새로 수집합니다.` : "시세가 일부 없어 현재 평가총액을 계산하지 못했습니다. 시세판에서 수집을 확인해 주세요.";
-  const expo = v.on ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
+  const expo = v.on || v.compositionUnavailable ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
   return `<div class="split">
-      ${!negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
+      ${!v.compositionUnavailable && !negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
       <ul class="holds">${rows || (Number.isFinite(v.cash) && v.cash !== 0 || v.cashMissingFx ? "" : `<li class="hint">${v.historyMissing ? "해당 날짜의 보유 기록 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
     </div>
     ${negativeComposition ? `<p class="hint tone-warn">음수 잔고 또는 보유액이 있어 도넛 비중을 표시하지 않습니다. 목록의 비중은 순자산 기준이며 100%를 넘을 수 있습니다.</p>` : ""}
@@ -587,11 +587,11 @@ function assetHeader(v, keys) {
   const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
   const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
-  const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.on ? v.on+" 평가" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.live ? liveBasis : "평가 기준 미확인";
+  const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
   return `<h2 class="asset-scope">${esc(title)}</h2>
     ${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}
-    <p class="asset-basis">${esc(basis)} · 실제 평가액</p>
-    <b class="fig total"><span data-total>${amt(v.total)}</span></b>`;
+    <p class="asset-basis">${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</p>
+    <b class="fig total"><span data-total>${amt(v.total,v.fx)}</span></b>`;
 }
 function accountExtras(v, live) {
   const a=v.a;
