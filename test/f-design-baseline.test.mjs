@@ -67,3 +67,26 @@ test("invalid price, quantity, FX or cash must not produce NaN/Infinity totals",
     assert.equal(valueAccount(acct,{"SYN-A":{price}},fx).total,null);
   }
 });
+
+
+test("lifecycle: existing position with missing early valuation is not treated as a new deposit",()=>{
+  const t=["2026-12-01","2026-12-02","2026-12-03"];
+  const w={t,v:{main:[100,120,130],pension:[null,200,210]},f:{main:[0,0,0],pension:[0,0,0]},pos:{pension:[[0,{S:1},0,0]]}};
+  assert.equal(worthSeries(w,["main","pension"]).sum,null);
+  const opened={...w,pos:{pension:[[1,{S:1},0,0]]}};
+  const s=worthSeries(opened,["main","pension"]).sum;
+  assert.deepEqual([s.base,s.end,s.flows,s.principal,s.pnl,s.rate],[100,340,200,300,40,40/300*100]);
+});
+test("lifecycle: closed account with explicit zero and withdrawal; zero/negative principal has no rate",()=>{
+  const t=["2026-12-01","2026-12-02","2026-12-03"];
+  const w={t,v:{main:[100,110,0]},f:{main:[0,0,-110]},pos:{main:[[0,{S:1},0,0],[2,{},0,0]]}};
+  const s=worthSeries(w,"main").sum;
+  assert.deepEqual([s.end,s.flows,s.principal,s.pnl,s.rate],[0,-110,-10,10,null]);
+  const zero=worthSeries({...w,v:{main:[100,100,0]},f:{main:[0,0,-100]}},"main").sum;
+  assert.deepEqual([zero.principal,zero.pnl,zero.rate],[0,0,null]);
+});
+test("invalid realized or income breakdown is withheld without altering verified aggregate PNL",()=>{
+  const w={t:dates,v:{main:[100,120]},f:{main:[0,0]},realized:{main:[[dates[1],"S",Infinity]]},income:{main:[[dates[1],"배당",3]]}};
+  const s=worthSeries(w,"main").sum;
+  assert.equal(s.pnl,20);assert.equal(s.rate,20);assert.equal(s.realized,undefined);assert.equal(s.breakdownInvalid,true);
+});
