@@ -36,6 +36,13 @@ jobs:
           name: mobile-browser-failures
           path: browser-artifacts/
           if-no-files-found: ignore
+      - name: F안 합성 기준선 캡처 보관
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-baseline-synthetic
+          path: browser-artifacts/f-baseline/
+          if-no-files-found: ignore
       - name: 재생성한 차트 번들이 저장소의 배포본과 같은지 확인
         run: git diff --exit-code -- assets/sise.js
       - name: Check Pages publishing source
