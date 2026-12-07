@@ -846,7 +846,20 @@ function StockBoardApp() {
       jsxs("header", {
         className: "top",
         children: [
-          jsx("h1", { className: "brand", children: "시장" }),
+          jsxs("div", {
+            className: "market-title",
+            children: [
+              jsx("h1", { className: "brand", children: "시장" }),
+              !window.saFamily && jsxs("nav", {
+                className: "market-links",
+                "aria-label": "시장 추가 분석",
+                children: [
+                  jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
+                  jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
+                ],
+              }),
+            ],
+          }),
           jsxs("div", {
             className: "top-right",
             children: [
@@ -975,13 +988,7 @@ function StockBoardApp() {
         children: [
           jsx("h2", {className:"panel-h", children:"지수와 매크로"}),
           jsx(MacroTicker, { snap: t, reg: h, active: u, pick: y }),
-          jsxs("div", {
-            className: "market-links",
-            children: [
-              !window.saFamily && jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
-              !window.saFamily && jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
-            ],
-          }),
+
         ],
       }),
       (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u }),

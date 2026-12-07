@@ -63,7 +63,8 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .tape { overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; scroll-snap-type: x proximity; }
 .tape::-webkit-scrollbar { display: none; }
 .tape-track { display: flex; gap: 6px; width: max-content; }
-.market-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.market-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.market-links { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
 .market-links a { display: inline-flex; min-height: 44px; align-items: center; padding: 4px 0; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; color: var(--sub); }
 .market-links a:focus-visible, .market-links a:hover { color: var(--accent); border-color: var(--accent); }
 .tick { scroll-snap-align: start; width: 132px; display: grid; gap: 1px; padding: 8px 10px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s; }
@@ -264,7 +265,6 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .fresh-times { min-width: 0; }
 
 .top-right .btn { flex-shrink: 0; max-width: 100%; }
-.market-links { gap: 4px 14px; }
 .tick { border-radius: 0; background: transparent; border: 0; border-left: 1px solid var(--line); width: 132px; padding: 6px 9px; }
 .tick.is-active { border-left: 2px solid var(--accent); box-shadow: none; }
 .tick-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
@@ -291,6 +291,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
  .top-right { justify-content: flex-start; flex-basis: 100%; gap: 4px 8px; }
  .fresh { flex: 1 1 130px; }
  .fresh-times span { white-space: normal; }
+ .market-title { flex-basis: 100%; justify-content: space-between; gap: 4px 10px; }
  .market-links { gap: 4px 12px; }
 }
 </style>

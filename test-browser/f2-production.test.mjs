@@ -23,7 +23,7 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  ["N38","market",async p=>({chartEvidence:await verifyZoom(p)})],
  ["N39","market",async p=>{await p.getByRole("tab",{name:"가격선"}).click();await p.locator(".panel-ladder").waitFor()}],
  ["N40","market",async p=>({chartEvidence:await verifyLatest(p)})],
- ["N41","market",async p=>{await p.getByRole("link",{name:"ETF 구성 감시"}).click();await p.waitForURL(/market\/etf/)}],
+ ["N41","market",async p=>{const link=p.getByRole("link",{name:"ETF 구성 감시"});const first=await initialTarget(link);if(!process.env.F_TARGET_ROOT)assert.ok(first.inViewport&&first.hit,JSON.stringify(first));await link.click();await p.waitForURL(/market\/etf/);return {initialTarget:first}}],
  ["N42","market",async p=>{await p.getByRole("tab",{name:"히트맵"}).click();await p.locator(".heat").waitFor()}],
  ["N43","log",async p=>{await p.locator("#run-search").fill("unmatched");assert.match(await p.locator("#run-results").innerText(),/검색 결과가 없습니다/);await p.locator("#run-search").fill("");assert.ok(await p.locator(".rr").count())}],
  ["N44","log",async p=>{const before=await p.locator(".rr").allTextContents();assert.ok(before.some(x=>x.includes("Synthetic A"))&&before.some(x=>x.includes("Synthetic B")));await p.locator('[data-chip=pension]').click();const after=await p.locator(".rr").allTextContents();assert.ok(after.length>0&&after.length<before.length);assert.ok(after.every(x=>x.includes("Synthetic B")));await p.locator('[data-chip=all]').click();assert.deepEqual(await p.locator(".rr").allTextContents(),before)}],
