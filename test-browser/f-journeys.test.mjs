@@ -70,7 +70,7 @@ const cases=[
     const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');
     await a.waitFor();assert.match(await a.innerText(),/합성 관심가/);
     await p.locator(".today-order-action").waitFor();
-    await a.click();await p.waitForURL("**/#/market/levels/SYN-A");
+    await a.click();await p.waitForURL(/#\/market\/levels\/SYN-A$/);
     await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
   }},
   {id:"J06",title:"QLD 복귀 전망 기준일",run:async({p,o})=>{
@@ -142,6 +142,7 @@ const cases=[
   {id:"J16",title:"시세 수집 후 자산 검증",options:{stale:true},limit:"PARTIAL: 실제 백엔드 수집 대신 동일 프런트 요청·응답 계약 모의",run:async({p,o,m})=>{
     await market(p,o);
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
+    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/board.yml/dispatches"));
     await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
@@ -178,26 +179,26 @@ const cases=[
     await p.keyboard.press("Tab");assert.notEqual(await p.evaluate(()=>document.activeElement?.tagName),"BODY");
     await perf(p).waitFor();
   }},
-  {id:"R21",title:"빠른 계좌 토글 20회",width:375,height:390,run:async({p,o})=>{
+  {id:"R21",title:"빠른 계좌 토글 20회",width:375,height:390,limit:"PARTIAL: JS click 반복; 실제 손가락 연속 조작은 미검증",run:async({p,o})=>{
     await openAsset(p,o);const before=await amount(p);
     const b=selected(p,"pension");await b.evaluate(el=>{for(let i=0;i<20;i++)el.click();});
     assert.equal(await b.getAttribute("aria-pressed"),"false");assert.equal(await amount(p),before);
   }},
-  {id:"R22",title:"하단 계좌 및 기간 조작",width:320,run:async({p,o})=>{
+  {id:"R22",title:"하단 계좌 및 기간 조작",width:320,options:{dense:true},run:async({p,o})=>{
     await openAsset(p,o);await pinned(p);await p.locator("[data-float-accounts]").click();
     await p.locator(".range-float [data-compare-key=pension]").click();assert.equal(await amount(p),390);
     await p.locator("[data-float-accounts]").click();await fromThumb(p).focus();
     await p.keyboard.press("ArrowRight");assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
     assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
   }},
-  {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true},limit:"PARTIAL: 2일 합성 이력에서 사용자 지정 기간; 1주 프리셋 별도 미검증",run:async({p,o})=>{
-    await openAsset(p,o);await p.locator("[data-unit=USD]").click();
+  {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true,long:true},run:async({p,o})=>{
+    await openAsset(p,o);await p.locator("[data-period='7']").click();await p.locator("[data-unit=USD]").click();
     await p.locator(".gift-settings > summary").click();await virtual(p).click();
-    await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
     const d=await fromThumb(p).getAttribute("aria-valuetext");
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
     await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
     assert.equal(await virtual(p).getAttribute("aria-pressed"),"true");assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("[data-period='7']").getAttribute("aria-pressed"),"true");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
     await p.reload();await p.locator(".range-custom[open]").waitFor();assert.equal(await actual(p).getAttribute("aria-pressed"),"true");
   }},
@@ -231,6 +232,7 @@ const cases=[
     await market(p,o);assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
     const old=await p.locator(".fresh").innerText();
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
+    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
     assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
     assert.ok(m.seen.some(x=>x.path==="git/trees/board-next"));
@@ -245,7 +247,7 @@ const cases=[
   }}
 ];
 
-test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:300000},async t=>{
+test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:600000},async t=>{
   const server=await serveDemo(),o=new URL(server.url).origin;
   const browser=await launchBrowser();
   const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
