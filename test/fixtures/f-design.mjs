@@ -144,7 +144,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
   for (const row of snap.watch) {
     row.yf=row.code; row.market="KR"; row.doc=row.code; row.prev=row.last-10;
     row.chg_pct=(row.last/row.prev-1)*100; row.spark=[row.prev,row.last];
-    row.accounts=[]; row.orders=[]; row.fills=[]; row.levels=[];
+    row.accounts=[]; row.orders=[]; row.fills=[]; row.levels=[]; row.lines=f3Orders&&row.code==="SYN-B"?[{price:200,label:"합성 도달 조건"}]:[];
     let bars={sym:row.yf,d:{t:dates,o:[row.prev,row.prev],h:[row.prev,row.last],l:[row.prev,row.prev],c:[row.prev,row.last],v:[100,100]}};
     if (f3History) {
       const days=[];
