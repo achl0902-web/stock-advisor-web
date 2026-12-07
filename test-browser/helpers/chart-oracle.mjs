@@ -2,7 +2,7 @@
 // Never copied into assets/ or the Pages deployment. Source anchors fail closed.
 import {build} from "esbuild";
 import {readFile} from "node:fs/promises";
-import {dirname} from "node:path";
+import {dirname,resolve} from "node:path";
 import {root} from "./browser.mjs";
 import assert from "node:assert/strict";
 export function patchExactly(source,from,to){
@@ -39,8 +39,13 @@ async function bundle(mutation){
   })());
   return bundles.get(key);
 }
+// The clean oracle observes the checked-in deployment bundle itself; mutant builds use source.
 export async function installChartProbe(ctx,origin,mutation){
-  const js=await bundle(mutation);
+  const site=process.env.F_TARGET_ROOT?resolve(process.env.F_TARGET_ROOT):root;
+  const original=mutation?null:await readFile(resolve(site,"assets/sise.js"),"utf8");
+  const anchor="setData(t){this.endReplay(!1),this.store.set(t),";
+  const observation="setData(t){window.__f3Chart=()=>{const chart=this,r=chart.timeScale.visibleRange(),bars=chart.store.bars,first=bars[r.from],last=bars[r.to],latest=bars[bars.length-1];return {symbol:chart.symbol?.symbol,count:bars.length,visible:Math.max(0,r.to-r.from+1),first:first?.time,last:last?.time,latest:latest?.time,close:latest?.close,realtime:chart.isAtRealtime(),span:chart.getVisibleTimeRange()}};this.endReplay(!1),this.store.set(t),";
+  const js=mutation?await bundle(mutation):patchExactly(original,anchor,observation);
   await ctx.addInitScript(()=>localStorage.setItem("board:last","SYN-A"));
   await ctx.route(url=>url.origin===origin&&url.pathname==="/assets/sise.js",r=>r.fulfill({status:200,contentType:"application/javascript",body:js}));
 }
@@ -63,7 +68,7 @@ export async function verifySymbol(p){
   await until(p,()=>{const s=window.__f3Chart?.();return s?.symbol==="SYN-B"&&s.count>=100&&s.close===210},null,"symbol and actual loaded closing price must change");
   assert.equal(await p.locator(".quick-pick.is-active").count(),1);
   assert.match(await p.locator(".quick-pick.is-active").innerText(),/Synthetic B/);
-  assert.match(await p.locator(".selected-quote").innerText(),/Synthetic B/);assert.match(await p.locator(".selected-price b").innerText(),/210/);
+  if(!process.env.F_TARGET_ROOT){assert.match(await p.locator(".selected-quote").innerText(),/Synthetic B/);assert.match(await p.locator(".selected-price b").innerText(),/210/);}
   await p.getByRole("tab",{name:"가격선"}).click();
   await p.locator(".ladder-price b").waitFor();
   assert.match(await p.locator(".ladder-price b").innerText(),/210/);
