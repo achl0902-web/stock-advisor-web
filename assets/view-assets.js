@@ -235,7 +235,11 @@ function bindRange() {
     if (pinned) {
       // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
       // 고정값(56px) 대신 렌더링된 헤더 하단을 기준으로 붙인다.
-      floating.style.top = `${Math.max(0, headerBottom)}px`;
+      const top = Math.max(0, headerBottom);
+      const dock = document.querySelector(".tabbar")?.getBoundingClientRect();
+      const dockHeight = dock && dock.bottom >= innerHeight - 2 && dock.width > innerWidth / 2 ? dock.height : 0;
+      floating.style.maxHeight = `${Math.max(44, innerHeight - top - dockHeight - 8)}px`;
+      floating.style.top = `${top}px`;
       floating.style.left = `${r.left}px`;
       floating.style.width = `${r.width}px`;
     }
