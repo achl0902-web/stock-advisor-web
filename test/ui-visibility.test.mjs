@@ -17,8 +17,8 @@ function paletteTokens() {
     const vars = Object.fromEntries(
       [...match[2].matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])
     );
-    if (!match[1]) base = vars;
-    palettes.set(match[1] ?? "black", { ...base, ...vars });
+    if (!match[1]) { base = { ...base, ...vars }; continue; }
+    palettes.set(match[1], { ...base, ...vars });
   }
   return palettes;
 }
@@ -35,26 +35,30 @@ function contrast(a, b) {
   return (levels[0] + 0.05) / (levels[1] + 0.05);
 }
 
-test("모든 테마의 입력 경계 3:1 및 보조 텍스트 4.5:1 대비를 유지한다", () => {
+test("모든 화면 모양의 입력 경계 3:1 및 글자 4.5:1 대비를 유지한다", () => {
   const palettes = paletteTokens();
-  assert.deepEqual([...palettes.keys()], ["black", "storm", "cobalt", "espresso"]);
+  assert.deepEqual([...palettes.keys()], ["graphite", "midnight", "stone", "porcelain", "editorial"]);
   for (const [name, palette] of palettes) {
     for (const surface of ["--panel", "--raised"]) {
       assert.ok(contrast(palette["--line-strong"], palette[surface]) >= 3,
         name + ": " + surface + " controls need a 3:1 visible boundary");
     }
-    assert.ok(contrast(palette["--dim"], palette["--panel"]) >= 4.5,
-      name + ": secondary labels need a 4.5:1 contrast");
+    for (const text of ["--ink", "--sub", "--dim", "--up-ink", "--down-ink", "--flat", "--warn", "--virtual"]) {
+      for (const surface of ["--bg", "--panel", "--raised"]) {
+        assert.ok(contrast(palette[text], palette[surface]) >= 4.5,
+          name + ": " + text + " on " + surface + " needs a 4.5:1 contrast");
+      }
+    }
+    assert.ok(contrast(palette["--accent-ink"], palette["--accent"]) >= 4.5, name + ": text on the accent needs 4.5:1");
     assert.notEqual(palette["--warn"], palette["--accent"],
       name + ": warnings must not use the primary action color");
-    if (name === "storm") assert.equal(palette["--warn"], "#ffe078",
-      "orange action should use a yellow warning hue");
+    assert.notEqual(palette["--virtual"], palette["--up"], name + ": hypothetical values must not look like gains");
   }
 });
 
 test("브랜드 포인트는 테마 선택기와 실제 토큰이 일치한다", () => {
   for (const palette of paletteTokens().values()) {
-    assert.ok(theme.includes('accent: "' + palette["--accent"] + '"'));
+    assert.ok(theme.toLowerCase().includes('accent: "' + palette["--accent"].toLowerCase() + '"'));
   }
   assert.match(theme, /\.theme-btn\{width:44px;height:44px/);
   assert.match(theme, /focus-visible/);

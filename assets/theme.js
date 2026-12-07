@@ -1,18 +1,24 @@
-// 판단 일지·시세판·QLD 백테스터 공용 테마. 기본은 블랙 라임.
+// 판단 일지·시세판·QLD 백테스터 공용 화면 모양(Look). 기본은 그래파이트.
 // 선택은 이 기기(localStorage "sa:theme")에만 저장하고, <html data-palette>로 적용한다. 색 값은 tokens.css(백테스터는 ui.css)에 있다.
-// 화면이 깜빡이지 않게 <head>에서 동기로 읽는다. [data-theme-switch] 자리에 지금 테마 단추를 그리고, 누르면 고르는 목록이 열린다.
+// 화면이 깜빡이지 않게 <head>에서 동기로 읽는다. [data-theme-switch] 자리에 지금 모양 단추를 그리고, 누르면 고르는 목록이 열린다.
+// 이전 팔레트 id(black·cobalt·espresso·storm)는 가장 가까운 새 모양으로 옮긴다.
 (function () {
   var KEY = "sa:theme";
-  var THEMES = [ // base 60 · panel 30 · accent 10
-    { id: "black", label: "블랙 라임", base: "#000000", panel: "#121212", accent: "#c8ff2e" },
-    { id: "espresso", label: "에스프레소 민트", base: "#140f0b", panel: "#201913", accent: "#6cf5cf" },
-    { id: "storm", label: "스톰 오렌지", base: "#3a3e44", panel: "#17181b", accent: "#ff783d" },
-    { id: "cobalt", label: "코발트 옐로", base: "#18204a", panel: "#0c1029", accent: "#ffd60a" },
+  var THEMES = [ // base · panel · accent (목록의 색 견본)
+    { id: "graphite", label: "그래파이트", base: "#000000", panel: "#161618", accent: "#f5f5f7" },
+    { id: "midnight", label: "미드나이트", base: "#0a0f1c", panel: "#121a2b", accent: "#9cc8ff" },
+    { id: "stone", label: "스톤", base: "#141311", panel: "#1d1b18", accent: "#a9c7a1" },
+    { id: "porcelain", label: "포슬린", base: "#f6f6f3", panel: "#ffffff", accent: "#17181a" },
+    { id: "editorial", label: "에디토리얼", base: "#f5f2ec", panel: "#fbf9f5", accent: "#1a1a18" },
   ];
+  var LEGACY = { black: "graphite", cobalt: "midnight", espresso: "stone", storm: "graphite" };
   var byId = function (id) { return THEMES.filter(function (t) { return t.id === id; })[0]; };
   function read() {
-    try { var v = localStorage.getItem(KEY); return byId(v) ? v : "black"; }
-    catch (e) { return "black"; }
+    try {
+      var v = localStorage.getItem(KEY);
+      if (LEGACY[v]) { v = LEGACY[v]; localStorage.setItem(KEY, v); }
+      return byId(v) ? v : "graphite";
+    } catch (e) { return "graphite"; }
   }
   function apply(id) {
     document.documentElement.setAttribute("data-palette", id);
@@ -29,7 +35,7 @@
     apply(id);
     document.querySelectorAll("[data-theme-switch]").forEach(function (el) {
       var t = byId(id), btn = el.querySelector(".theme-btn");
-      if (btn) { paint(btn, t); btn.setAttribute("aria-label", "테마: " + t.label); }
+      if (btn) { paint(btn, t); btn.setAttribute("aria-label", "화면 모양: " + t.label); }
       el.querySelectorAll("[role=menuitemradio]").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.palette === id)); });
     });
     window.dispatchEvent(new CustomEvent("sa-theme", { detail: id }));
@@ -43,12 +49,12 @@
     btn.className = "theme-dot theme-btn";
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-label", "테마: " + cur.label);
+    btn.setAttribute("aria-label", "화면 모양: " + cur.label);
     paint(btn, cur);
     var menu = document.createElement("div");
     menu.className = "theme-menu";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "테마");
+    menu.setAttribute("aria-label", "화면 모양");
     menu.hidden = true;
     THEMES.forEach(function (t) {
       var b = document.createElement("button");
