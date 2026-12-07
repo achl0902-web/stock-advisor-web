@@ -203,7 +203,7 @@
    유리 재질은 하단 도크(와 이후 기간 칩 줄)에만 쓴다. 콘텐츠 위에 유리를 겹치지 않는다(DESIGN_SEED §7).
    에디토리얼은 유리 대신 종이 띠와 위 괘선. 투명도 줄이기 설정에서는 불투명 패널. */
 :root { --glass: color-mix(in srgb, var(--panel) 66%, transparent); --glass-edge: color-mix(in srgb, var(--ink) 14%, transparent); --glass-blur: blur(24px) saturate(1.6); }
-:root[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); --glass-blur: none; }
+html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); --glass-blur: none; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--panel); --glass-blur: none; } }
 @media (max-width: 1023px) {
   :root { --tab-h: 62px; }
