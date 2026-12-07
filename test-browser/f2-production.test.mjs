@@ -1,0 +1,46 @@
+// F2 adversarial production checks. Synthetic responses only, existing engine.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdir,writeFile} from "node:fs/promises";
+import {resolve} from "node:path";
+import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {mockProduction} from "./helpers/mock-production.mjs";
+const screens={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".range-custom[open]"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
+test("F2 production: 20 separate adversarial paths and cross-palette layout",{timeout:600000},async()=>{
+ const server=await serveDemo(),origin=new URL(server.url).origin,b=await launchBrowser(),engine=process.env.PLAYWRIGHT_BROWSER||"chromium",dir=resolve(root,"browser-artifacts/f-baseline/f2-production",engine);
+ await mkdir(dir,{recursive:true});const rows=[];
+ async function open(ctx,p,screen){let [path,ready]=screens[screen];await p.goto(origin+path);await p.locator(ready).first().waitFor({timeout:12000})}
+ const cases=[
+ ["N31","today",async p=>{assert.ok(await p.locator(".today-actions").evaluate(e=>e.compareDocumentPosition(document.querySelector(".today-wealth"))&Node.DOCUMENT_POSITION_FOLLOWING))}],
+ ["N32","today",async p=>{await p.locator(".today-actions a[href*=market]").first().click();await p.waitForURL(/market\/levels/)}],
+ ["N33","today",async p=>{await p.locator(".today-order-action").first().click();await p.locator("#run-search").waitFor();assert.ok(await p.locator("#run-search").inputValue())}],
+ ["N34","today",async p=>{assert.match(await p.locator(".strategy").innerText(),/미국 종가 기준/);await p.locator(".fc-date-main").waitFor()}],
+ ["N35","today",async p=>{await p.locator(".today-wealth a").click();await p.locator(".range-custom[open]").waitFor()}],
+ ["N36","market",async p=>{const q=p.locator(".quick-pick");assert.ok(await q.count()>1);await q.nth(1).click();await p.locator(".quick-pick.is-active").waitFor()}],
+ ["N37","market",async p=>{await p.getByRole("button",{name:"차트를 과거로 이동"}).click();await p.locator(".stage").waitFor()}],
+ ["N38","market",async p=>{await p.getByRole("button",{name:"차트 가로축 확대"}).click();await p.locator(".stage").waitFor()}],
+ ["N39","market",async p=>{await p.getByRole("tab",{name:"가격선"}).click();await p.locator(".panel-ladder").waitFor()}],
+ ["N40","market",async p=>{await p.getByRole("button",{name:"최신 시세 위치로 이동"}).click();await p.locator(".stage").waitFor()}],
+ ["N41","market",async p=>{await p.getByRole("link",{name:"ETF 구성 감시"}).click();await p.waitForURL(/market\/etf/)}],
+ ["N42","market",async p=>{await p.getByRole("tab",{name:"히트맵"}).click();await p.locator(".heat").waitFor()}],
+ ["N43","log",async p=>{await p.locator("#run-search").fill("unmatched");assert.match(await p.locator("#run-results").innerText(),/검색 결과가 없습니다/);await p.locator("#run-search").fill("");assert.ok(await p.locator(".rr").count())}],
+ ["N44","log",async p=>{await p.locator(".chips button").last().click();assert.ok(await p.locator(".chips [aria-pressed=true]").count())}],
+ ["N45","log",async p=>{await p.locator(".rr").first().click();await p.locator(".run").waitFor();assert.match(await p.locator(".run").innerText(),/주문/)}],
+ ["N46","log",async p=>{await p.locator('a[href="#/log/score"]').click();await p.locator(".bars").waitFor();assert.match(await p.locator("#view").innerText(),/벤치마크/)}],
+ ["N47","assets",async p=>{await p.locator('[data-compare-key=pension]').click();assert.equal(await p.locator('[data-compare-key=pension]').getAttribute("aria-pressed"),"true")}],
+ ["N48","assets",async p=>{const v=await p.locator(".account [data-total] [data-krw]").getAttribute("data-krw");await p.locator(".gift-settings summary").click();await p.locator("[data-gift-mode=without]").click();assert.equal(await p.locator(".account [data-total] [data-krw]").getAttribute("data-krw"),v);assert.equal(await p.locator(".donut").count(),1)}],
+ ["N49","assets",async p=>{let x=p.locator('.slider input[data-end=from]');let old=await x.getAttribute("aria-valuetext");await x.focus();await p.keyboard.press("ArrowRight");assert.notEqual(await x.getAttribute("aria-valuetext"),old)}],
+ ["N50","assets",async p=>{await p.locator('[data-unit=USD]').click();await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();assert.equal(await p.locator('[data-unit=USD]').getAttribute("aria-pressed"),"true")}]
+ ];
+ try{
+ for(const [id,screen,fn] of cases){const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"}),rec={id,screen,status:"UNVERIFIED"};try{await mockProduction(ctx,origin,{expanded:true,gift:true});const p=await ctx.newPage();await open(ctx,p,screen);await p.evaluate(()=>{window.f2cost={clicks:0,keys:0,scrollPx:0,last:scrollY};document.addEventListener("click",()=>f2cost.clicks++,true);document.addEventListener("keydown",()=>f2cost.keys++,true);addEventListener("scroll",()=>{f2cost.scrollPx+=Math.abs(scrollY-f2cost.last);f2cost.last=scrollY})});await fn(p);Object.assign(rec,await p.evaluate(()=>window.f2cost||{}));rec.status="PASS"}catch(e){rec.status="FAIL";rec.error=String(e).slice(0,500)}finally{rows.push(rec);await ctx.close()}}
+ for(const theme of ["black","espresso","storm","cobalt"])for(const width of [320,375,390,430,768,1024,1440])for(const screen of Object.keys(screens))for(const mode of theme==="black"&&[320,390,1440].includes(width)?["normal","text200","short"]:["normal"]){
+ const ctx=await b.newContext({viewport:{width,height:mode==="short"?390:width<768?844:1000},reducedMotion:"reduce"}),rec={screen,theme,width,mode,status:"UNVERIFIED"};try{await mockProduction(ctx,origin,{expanded:true,gift:true,stale:true});await ctx.addInitScript(t=>localStorage.setItem("sa:theme",t),theme);const p=await ctx.newPage();await open(ctx,p,screen);
+ if(mode==="text200")await p.evaluate(()=>{const nodes=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement&&e.children.length===0&&e.textContent.trim()).map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]);for(const [e,f] of nodes)if(f)e.style.fontSize=f*2+"px"});
+ Object.assign(rec,await p.evaluate(()=>({overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),scrollPx:Math.max(0,document.documentElement.scrollHeight-innerHeight),palette:document.documentElement.dataset.palette})));rec.status=rec.overflow>0||rec.palette!==theme?"FAIL":"PASS";if(rec.status==="FAIL"||[390,1440].includes(width)&&mode==="normal")await p.screenshot({path:resolve(dir,[screen,theme,width,mode].join("-")+".png"),fullPage:true,timeout:8000});
+ }catch(e){rec.status="FAIL";rec.error=String(e).slice(0,500)}finally{rows.push(rec);await ctx.close()}
+ }
+ }finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
+ console.log("F2 production adversarial",JSON.stringify({rows:rows.length,failures:rows.filter(x=>x.status!=="PASS")}));
+ assert.equal(rows.length,156);assert.equal(rows.filter(x=>x.status!=="PASS").length,0);
+});
