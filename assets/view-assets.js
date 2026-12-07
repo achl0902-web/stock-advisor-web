@@ -195,6 +195,7 @@ function bindRange() {
     }
     filterOpen = open;
     filterButton.setAttribute("aria-expanded",String(open));
+    floating.scrollTop=0;
   }
   filterButton.addEventListener("click",()=>{
     toggleAccounts(!filterOpen);
@@ -216,11 +217,11 @@ function bindRange() {
       return;
     }
     const r = bar.getBoundingClientRect();
-    const slotRect = slot.getBoundingClientRect();
+
     const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
     // While the disclosed account control is being used, changing holdings can
     // shrink the page and move the scroll boundary. Do not move a live control.
-    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && slotRect.bottom <= Math.max(TOP, headerBottom)));
+    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
     if (shouldPin !== pinned) {
       if (shouldPin) {
         slot.style.height = `${portable.getBoundingClientRect().height}px`;
