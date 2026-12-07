@@ -68,6 +68,7 @@ function rangeBox({ units = false } = {}) {
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
   return `<section class="range" aria-label="기간">
     <div class="range-top"><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${win.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div>${unitSeg}</div>
+    ${giftSettings()}
     <details class="range-custom" open>
       <summary class="range-summary"><span>기간 슬라이더</span><span class="range-dates"><b class="fig" data-label="from">${esc(rangeDate(w.from))}</b><span>~</span><b class="fig" data-label="to">${esc(rangeDate(w.to))}</b></span></summary>
       <div class="range-custom-controls">
@@ -75,7 +76,7 @@ function rangeBox({ units = false } = {}) {
           ${sliderBox(t, w)}
           ${handlePicker()}
         </div></div>
-        <div class="range-detail-options"><details class="range-fine">
+        <details class="range-fine">
           <summary>정밀 조정 · 날짜 직접 선택</summary>
           <div class="range-fine-controls">
             <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
@@ -89,7 +90,7 @@ function rangeBox({ units = false } = {}) {
               ${[["from", "시작일"], ["to", "종료일"]].map(([end, label]) => `<div class="range-step-pair" role="group" aria-label="${label} 조정"><span>${label}</span><button type="button" data-step-end="${end}" data-step="-1" aria-label="${label} ${rangeStepDays}일 전">−${rangeStepDays}일</button><button type="button" data-step-end="${end}" data-step="1" aria-label="${label} ${rangeStepDays}일 후">+${rangeStepDays}일</button></div>`).join("")}
             </div>
           </div>
-        </details>${giftSettings()}</div>
+        </details>
       </div>
     </details>
     <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
