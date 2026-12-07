@@ -1,6 +1,6 @@
 # Stock-Advisor-Web design seed (F)
 Purpose: correctly identify actual assets, period performance, required action with minimum manipulation. Preserve Today / Assets / Market / Log and existing default route. No invented figures or decorative content.
-- Structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → selection/range → value and principal chart → optional actual comparison → one donut and holdings → detailed settings and attribution.
+- Structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → optional actual comparison → selection/range and collapsed gift settings → value and principal chart → one donut and holdings → calculation attribution. Phase 5 moved comparison and gift controls after measured scroll regression.
 - Existing palette variables in assets/tokens.css are authoritative. Accent means an active control or reference line, warning means a material state; positive/negative with sign/text, never color alone. Four palettes preserved.
 - Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 16px, basis 13px. Wrap full numbers; no unexplained truncation.
 - Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
