@@ -2,8 +2,8 @@
 | ID | Evidence / remaining |
 |---|---|
 | M01–03 | #127 synthetic financial oracle and producer v1/legacy dates. F5 additional malformed flow and missing comparison tests pending. Source publication and external DC completeness not established. |
-| M04–06 | #127 passed; F4 WebKit R22 regression #130/#134; new one-task overlay #136 pending. |
-| M07–10 | #127 text-size 200% proxy, seven widths, short viewport, focus/keyboard; F4 re-run required. Native iOS/VoiceOver excluded per user, NOT_RUN. No full WCAG certification. |
+| M04–06 | #127 passed; F4 WebKit R22 regression #130/#134; one-task overlay #136 passed in all 14 matrix jobs. |
+| M07–10 | #127 text-size 200% proxy, seven widths, short viewport, focus/keyboard; F4 #136 both engines passed. Native iOS/VoiceOver excluded per user, NOT_RUN. No full WCAG certification. |
 | M11–12 | Synthetic fail-closed and cross-tab canary test; actual approved share dataset BLOCKED_PRODUCT; no private data offered. |
 | M13–14 | Mock real production fetch/dispatch, stale price, delay/connection fault tests; real producer dispatch not performed. |
 | M15 | Existing today, chart, order, strategy routes; F5 record/detail/score/ETF/alias tests added, pending CI. |
