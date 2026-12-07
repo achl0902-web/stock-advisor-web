@@ -255,6 +255,40 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .empty-card .brand { color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* F2R market workspace: one chart surface, a compact index tape and tools.
+   Keep Funnest canvas sizing, chart controls, data feed and React bundle unchanged. */
+.top, .top-right { min-width: 0; }
+.top-right { flex: 1 1 240px; }
+.brand, .fresh-times span, .btn { white-space: normal; overflow-wrap: anywhere; }
+.fresh { flex: 1 1 150px; max-width: 100%; }
+.fresh-times { min-width: 0; }
+.top-right a.btn[href="log.html#/today"] { display: none; } /* existing Today tab supplies the same route */
+.top-right .btn { flex-shrink: 0; max-width: 100%; }
+.market-links { gap: 4px 14px; }
+.market-links a { border: 0; border-radius: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 4px; }
+.tick { border-radius: 0; background: transparent; border: 0; border-left: 1px solid var(--line); width: 132px; padding: 6px 9px; }
+.tick.is-active { border-left: 2px solid var(--accent); box-shadow: none; }
+.tick-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.tick-row { flex-wrap: wrap; }
+.tick-last { white-space: normal; overflow-wrap: anywhere; }
+.stage { border-radius: 6px; }
+.panel-watch, .panel-ladder, .heat { border-radius: 0; background: transparent; border: 0; border-top: 1px solid var(--line); padding: 10px 0; }
+.panel-watch > .panel-h { margin-left: 0; }
+.w-row { border-radius: 4px; }
+.w-name b, .w-name small, .ladder-top .panel-h { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.w-quote, .ladder-price, .pos > div, .sectors li > * { min-width: 0; overflow-wrap: anywhere; }
+.seg-wide { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
+.seg-wide button { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 4px; }
+.quick-pick { border-radius: 5px; white-space: normal; overflow-wrap: anywhere; }
+.chart-mobile-nav button { border-radius: 5px; overflow-wrap: anywhere; }
+.sectors li { grid-template-columns: minmax(0, 92px) minmax(0, 1fr) minmax(0, 62px); }
+@media (max-width: 430px) {
+ .top-right { justify-content: flex-start; flex-basis: 100%; gap: 4px 8px; }
+ .fresh { flex: 1 1 130px; }
+ .fresh-times span { white-space: normal; }
+ .market-links { gap: 4px 12px; }
+}
 </style>
 </head>
 <body>
