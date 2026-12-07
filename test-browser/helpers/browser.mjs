@@ -21,10 +21,11 @@ const mime = {
 };
 
 export async function serveDemo() {
+  const siteRoot = process.env.F_TARGET_ROOT ? resolve(process.env.F_TARGET_ROOT) : root;
   const server = createServer(async (req, res) => {
     const requested = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    const path = resolve(root, "." + requested);
-    if (!path.startsWith(root + sep)) {
+    const path = resolve(siteRoot, "." + requested);
+    if (!path.startsWith(siteRoot + sep)) {
       res.writeHead(403).end();
       return;
     }
