@@ -9,7 +9,7 @@ export async function mockProduction(context, origin, options = {}) {
     return { path, sha, type: "blob" };
   });
   const snap = board["market--snapshot.json"];
-  snap.asof = new Date().toISOString(); // collection time, not price date
+  snap.asof = options.fixedTime || new Date().toISOString(); // collection time, not price date
   snap.history_asof = snap.asof;
   const mainTree = tree(raw, "main");
   let boardHead = "board-head", boardTree = tree(board, "board");
