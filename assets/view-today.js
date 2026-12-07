@@ -35,7 +35,7 @@ function actionSummary() {
   const dates = upcoming(levelItems(), 2);
   return `<section class="panel today-actions">
     ${head("확인할 항목")}
-    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : `<p class="hint">표시 대상 관심가 중 도달한 조건 없음</p>`}
+    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : `<p class="hint">${alerts.length ? "표시 대상 관심가 중 도달한 조건 없음" : "표시할 가격 확인 가능 관심가 없음"}</p>`}
     ${orders.length ? `<h3>체결 확인 전 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small>${o.side === "sell" ? "매도" : "매수"} · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
@@ -66,8 +66,9 @@ export function renderToday() {
   view.innerHTML = `<div class="today-page">
     <div class="today-heading"><h1>오늘</h1></div>
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
-    <div class="today-primary">${actionSummary()}${strategyPanel()}</div>
-    <div class="today-secondary">${wealthSummary()}${judgmentSummary()}
+    <div class="today-overview">${actionSummary()}${wealthSummary()}</div>
+    <div class="today-primary">${strategyPanel()}</div>
+    <div class="today-secondary">${judgmentSummary()}
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
   const target = view.querySelector("[data-today-events]");
