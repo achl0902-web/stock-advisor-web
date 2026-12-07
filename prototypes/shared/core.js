@@ -97,8 +97,8 @@ export const today = {
   regular: [{ name: "QLD 정기 적립", date: "12/10", amount: 1_500_000, account: "주 계좌" }, { name: "DC 정기 납입", date: "12/25", amount: 600_000, account: "퇴직연금 DC" }],
   events: [{ date: "12/10", label: "미국 CPI" }, { date: "12/17", label: "FOMC 금리 결정" }, { date: "12/19", label: "미국 쿼드러플 위칭" }],
 };
-export const isCalm = () => new URLSearchParams(location.search).has("calm");
-export const actions = () => isCalm() ? { orders: [], hits: [] } : { orders: today.orders, hits: today.alerts.map(a => ({ ...a, d: a.last / a.target - 1 })).filter(a => Math.abs(a.d) < .025) };
+export const isCalm = () => { try { return new URLSearchParams(location.search).has("calm") || localStorage.getItem("proto-calm") === "1"; } catch { return false; } };
+export const actions = () => ({ orders: today.orders, hits: isCalm() ? [] : today.alerts.map(a => ({ ...a, d: a.last / a.target - 1 })).filter(a => Math.abs(a.d) < .025) });
 
 // ---------- 시장 ----------
 const spark = (n, d, v) => walk(100, d, v).slice(-n);
@@ -124,18 +124,24 @@ export const decisions = Array.from({ length: 200 }, (_, k) => {
   const i = LAST - Math.floor(k * 2.2 + rnd() * 2), h = names[Math.floor(rnd() * names.length)], r = rnd();
   const verdict = r < .45 ? "매수" : r < .8 ? "관망" : "매도", graded = i < LAST - 10;
   const excess = graded ? (gauss() * 4 + (verdict === "관망" ? 0 : .6)).toFixed(1) : null;
-  return { id: "d" + k, date: dates[Math.max(0, i)], name: h[1], ticker: h[2], account: h[0], verdict, executed: verdict !== "관망" && rnd() < .8, price: Math.round(50 + rnd() * 400), excess, hit: graded ? excess > 0 : null,
+  return { id: "d" + k, date: dates[Math.max(0, i)], name: h[1], ticker: h[2], account: h[0], verdict, executed: verdict !== "관망" && rnd() < .8, price: 0, excess, hit: graded ? excess > 0 : null,
     reason: verdict === "매수" ? "관심가 도달, 추세 유지" : verdict === "관망" ? "조건 미충족, 대기" : "목표 비중 초과" };
 }).sort((a, b) => a.date < b.date ? 1 : -1);
+{ const base = { QLD: 104, SGOV: 100.5, NVDA: 180, MSFT: 470, TSM: 270, "005930": 53000, "000660": 490000, "196170": 450000, "207940": 1020000, "141080": 88000, "360750": 21500, "308620": 11800, "KRW-BTC": 140000000 };
+  const usdT = new Set(["QLD", "SGOV", "NVDA", "MSFT", "TSM"]);
+  for (const d of decisions) { const b = base[d.ticker] || 100, age = (LAST - dates.indexOf(d.date)) / LAST; d.cur = usdT.has(d.ticker) ? "USD" : "KRW"; d.price = +(b * (1 - age * .25 + (rnd() - .5) * .06)).toFixed(d.cur === "USD" ? 2 : 0);
+    if (d.verdict !== "관망") { d.limit = +(d.price * (d.verdict === "매수" ? .985 : 1.015)).toFixed(d.cur === "USD" ? 2 : 0); d.fill = d.executed ? d.limit : null; } } }
 export const score = (() => { const g = decisions.filter(d => d.hit !== null); return { n: g.length, hit: g.filter(d => d.hit).length / g.length, avgExcess: g.reduce((s, d) => s + +d.excess, 0) / g.length }; })();
 
 // ---------- 포맷 ----------
+export const cv = (v, cur, i = LAST) => cur === "USD" ? v / fx[i] : v;
 const nf = new Intl.NumberFormat("ko-KR");
 export const won = v => nf.format(Math.round(v)) + "원";
 export const usd = v => "$" + new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 export const money = (v, cur) => cur === "USD" ? usd(v) : won(v);
 export const signed = (v, cur) => (v > 0 ? "+" : v < 0 ? "−" : "") + money(Math.abs(v), cur);
 export const pct = (r, d = 2) => (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r * 100).toFixed(d) + "%";
+export const short = (v, cur) => cur === "USD" ? "$" + new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(v / fx[LAST]) : manwon(v);
 export const manwon = v => { const a = Math.abs(Math.round(v)), eok = Math.floor(a / 1e8), man = Math.floor(a % 1e8 / 1e4); return (v < 0 ? "−" : "") + (eok ? eok + "억 " : "") + (man ? nf.format(man) + "만" : "") + "원"; };
 export const tone = v => v > 0 ? "up" : v < 0 ? "down" : "flat";
 export const kdate = iso => { const [y, m, d] = iso.split("-"); return `${+m}월 ${+d}일`; };
@@ -205,19 +211,18 @@ export function donut(host, items, { size = 200, thick = 18, gap = .012, onSelec
 }
 
 // ---------- 이중 손잡이 기간 슬라이더 (네이티브 range 2개 겹침: 키보드·터치·접근성 보존) ----------
-export function rangeSlider(host, { s, e, onInput, onCommit }) {
+export function rangeSlider(host, { s, e, lo = 0, hi = LAST, onInput, onCommit, label = "" }) {
   host.innerHTML = `<div class="rs"><div class="rs-track"><div class="rs-fill"></div></div>
-    <input type="range" class="rs-in rs-s" min="0" max="${LAST}" value="${s}" aria-label="시작일">
-    <input type="range" class="rs-in rs-e" min="0" max="${LAST}" value="${e}" aria-label="종료일"></div>`;
-  const [is, ie] = host.querySelectorAll("input"), fill = host.querySelector(".rs-fill");
-  const paint = () => { fill.style.left = (+is.value / LAST * 100) + "%"; fill.style.right = (100 - +ie.value / LAST * 100) + "%"; is.setAttribute("aria-valuetext", dates[+is.value]); ie.setAttribute("aria-valuetext", dates[+ie.value]); };
+    <input type="range" class="rs-in rs-s" min="${lo}" max="${hi}" value="${Math.max(lo, s)}" aria-label="${label}시작일">
+    <input type="range" class="rs-in rs-e" min="${lo}" max="${hi}" value="${Math.min(hi, e)}" aria-label="${label}종료일"></div>`;
+  const [is, ie] = host.querySelectorAll("input"), fill = host.querySelector(".rs-fill"), W = hi - lo || 1;
+  const paint = () => { fill.style.left = ((+is.value - lo) / W * 100) + "%"; fill.style.right = (100 - (+ie.value - lo) / W * 100) + "%"; is.setAttribute("aria-valuetext", dates[+is.value]); ie.setAttribute("aria-valuetext", dates[+ie.value]); };
   const fix = which => { if (+is.value > +ie.value - 1) which === "s" ? is.value = +ie.value - 1 : ie.value = +is.value + 1; paint(); onInput?.(+is.value, +ie.value); };
   is.addEventListener("input", () => fix("s")); ie.addEventListener("input", () => fix("e"));
   is.addEventListener("change", () => onCommit?.(+is.value, +ie.value)); ie.addEventListener("change", () => onCommit?.(+is.value, +ie.value));
-  // 두 손잡이가 겹친 영역에서 더 가까운 손잡이가 위로 오게
-  host.addEventListener("pointerdown", ev => { const r = host.getBoundingClientRect(), v = (ev.clientX - r.left) / r.width * LAST; const near = Math.abs(v - is.value) < Math.abs(v - ie.value) ? is : ie; is.style.zIndex = near === is ? 3 : 2; ie.style.zIndex = near === ie ? 3 : 2; }, true);
+  host.addEventListener("pointerdown", ev => { const r = host.getBoundingClientRect(), v = lo + (ev.clientX - r.left) / r.width * W; const near = Math.abs(v - is.value) < Math.abs(v - ie.value) ? is : ie; is.style.zIndex = near === is ? 3 : 2; ie.style.zIndex = near === ie ? 3 : 2; }, true);
   paint();
-  return { set(s2, e2) { is.value = s2; ie.value = e2; paint(); } };
+  return { set(s2, e2) { is.value = Math.max(lo, s2); ie.value = Math.min(hi, e2); paint(); } };
 }
 
 export const h = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? (Array.isArray(v[i]) ? v[i].join("") : v[i] ?? "") : ""), "");
