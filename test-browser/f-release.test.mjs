@@ -76,3 +76,21 @@ test("F5 M01/M02: actual comparison never assigns a return to an unobserved acco
     await p.getByText("전체 투자성과 계산을 보류합니다.",{exact:false}).waitFor();
   });
 });
+
+
+test("F5 UX: direct comparison requires one disclosure, no viewport scroll or selection mutation", {timeout:45000},async()=>{
+  await withPage({expanded:true,gift:true},async(p,o)=>{
+    await p.goto(o+"/log.html#/assets");await p.locator(".perf").waitFor();
+    const disclosure=p.locator("[data-asset-compare]");
+    const initial=await p.evaluate(()=>scrollY);
+    const rect=await disclosure.locator("summary").boundingBox();
+    assert.ok(rect && rect.y>=0 && rect.y+rect.height<=700,"comparison entry is in the initial viewport, above dock");
+    await disclosure.locator("summary").click();await disclosure.locator("tbody tr").nth(2).waitFor();
+    assert.equal(await p.evaluate(()=>scrollY),initial);
+    assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+    const real=await disclosure.locator("tbody").innerText();
+    assert.match(real,/50[.,]00%/);
+    assert.ok(await p.locator(".gift-settings").evaluate(e=>e.closest(".asset-controls")!==null),"gift is a period-detail option");
+    assert.equal(await p.locator(".gift-settings").getAttribute("open"),null);
+  });
+});
