@@ -220,7 +220,10 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
 
 // 자산 탭 전용 경량 로딩. 수천 개의 runs 파일 트리와 최근 판단 20건은 기록 탭을 열 때만 읽는다.
 export async function loadAssetModel(repo) {
-  const [head, accounts, alerts, alertState, board, worth] = await Promise.all([
+  // Complete the entire read batch before surfacing a connection failure.
+  // Retrying or reloading while old parallel board requests are still in flight
+  // can leave obsolete reads running alongside the next connection.
+  const results = await Promise.allSettled([
     repo.headOnly(),
     repo.raw("config/accounts.json"),
     repo.raw("config/price_alerts.json"),
@@ -228,6 +231,9 @@ export async function loadAssetModel(repo) {
     repo.board("market--snapshot.json", pickBoard),
     repo.board("networth--history.json"),
   ]);
+  const failed = results.find(x=>x.status==="rejected");
+  if (failed) throw failed.reason;
+  const [head, accounts, alerts, alertState, board, worth] = results.map(x=>x.value);
   const base = levelsModel({ accounts, alerts, alertState, board });
   // 일부 시세가 빠졌다고 수천 개 판단 파일 트리와 최근 20건을 내려받지 않는다.
   // 계좌의 마지막 평가 이력(worth.v)을 대체 총액으로 쓰며, 없다면 미확인으로 표시한다.
