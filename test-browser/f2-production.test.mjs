@@ -17,7 +17,7 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  ["N32","today",async p=>{await p.locator(".today-actions a[href*=market]").first().click();await p.waitForURL(/market\/levels/)}],
  ["N33","today",async p=>{await p.locator(".today-order-action").first().click();await p.locator("#run-search").waitFor();assert.ok(await p.locator("#run-search").inputValue())}],
  ["N34","today",async p=>{assert.match(await p.locator(".strategy").innerText(),/미국 종가 기준/);await p.locator(".fc-date-main").waitFor()}],
- ["N35","today",async p=>{const a=p.locator(".today-wealth a");assert.ok(await a.evaluate(e=>{const r=e.getBoundingClientRect(),dock=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,dock?.top??innerHeight)}),"Today asset entry must be in initial mobile viewport");await a.click();await p.locator(".range-custom[open]").waitFor()}],
+ ["N35","today",async p=>{const a=p.locator(".today-wealth a");/* F안: 자산이 첫 탭이자 기본 화면이라 오늘의 자산 바로가기는 맨 아래 한 줄. 첫 화면 노출 대신 도달·이동만 확인 */await a.evaluate(e=>e.scrollIntoView({block:"center"}));assert.ok(await a.evaluate(e=>{const r=e.getBoundingClientRect(),dock=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,dock?.top??innerHeight)}),"Today asset entry must be reachable above the dock");await a.click();await p.locator(".range-custom[open]").waitFor()}],
  ["N36","market",async p=>({chartEvidence:await verifySymbol(p)})],
  ["N37","market",async p=>({chartEvidence:await verifyPast(p)})],
  ["N38","market",async p=>({chartEvidence:await verifyZoom(p)})],

@@ -13,11 +13,9 @@ function wealthSummary() {
   const views = keys.map(accountView);
   const rows = keys.map((key, i) => ({ key, value: views[i].total }));
   const total = views.length ? mergedView(views).total : null;
-  return `<section class="panel today-wealth">
-    ${head("운용 계좌", `<a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>`)}
-    <div class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</div>
-    <p class="hint">주 계좌·바이오 등 운용 계좌 합계입니다. ${cryptoHidden() ? "DC는" : "DC·코인은"} 자산 화면에서 별도로 선택해 더할 수 있습니다.</p>
-    <div class="today-accounts">${rows.map(r => `<span>${esc(accountShort(r.key))} <b class="fig">${r.value == null ? "–" : krwShort(r.value)}</b></span>`).join("")}</div>
+  void rows; void cryptoHidden;
+  return `<section class="today-wealth" aria-label="운용 계좌 합계">
+    <a href="#/assets"><span>운용 계좌</span><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${icon("next")}</a>
   </section>`;
 }
 
@@ -38,13 +36,12 @@ function actionSummary() {
   const dates = upcoming(items, 2);
   return `<section class="panel today-actions">
     <div class="today-action-intro">
-      ${head("확인할 항목")}
-      <p class="today-action-count"><span>조건 도달 <b class="fig">${reached.length}</b></span><span>미체결 주문 <b class="fig">${orders.length}</b></span><span>시세 미확인 <b class="fig">${unknown.length}</b></span></p>
+      <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : "오늘은 새로 할 일이 없어요"}</h2>
+      <p class="today-sentence-sub">${reached.length ? "조건을 확인하고 판단을 기록하세요" : orders.length ? `체결을 기다리는 주문 ${orders.length}건은 아래에 있어요` : dates.length ? `다음 일정 · ${esc(dates[0].item.name)} ${dday(dates[0].date, today)}` : "지켜보기만 하면 돼요"}</p>
     </div>
-    ${wealthSummary()}
     <div class="today-action-details">
-    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : `<p class="hint">${alerts.length ? "확인 가능한 관심가 중 도달한 조건 없음" : unknown.length ? "시세 미확인 조건은 도달 여부를 판단할 수 없습니다." : "등록된 미발동 가격 조건 없음"}</p>`}
-    ${orders.length ? `<h3>체결 확인 전 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
+    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : ""}
+    ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small>${o.side === "sell" ? "매도" : "매수"} · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
@@ -52,6 +49,7 @@ function actionSummary() {
     ${approaching.length ? `<h3 class="today-reference">미도달 관심가 · 참고 ${approaching.length}건</h3>${alertRows(approaching.slice(0,3))}${approaching.length>3 ? `<a class="more" href="${marketLevels}">전체 관심가 보기${icon("next")}</a>` : ""}` : ""}
     ${dates.length ? `<h3>관심 일정</h3><ul class="today-list">${dates.map(d => `<li class="today-order"><span><b>${esc(d.item.name)}</b><small>${esc(d.msg)}</small></span><span class="today-result">${dday(d.date, today)}</span></li>`).join("")}</ul>` : ""}
     </div>
+    ${wealthSummary()}
   </section>`;
 }
 

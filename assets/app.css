@@ -982,3 +982,17 @@ html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(
           mask: linear-gradient(90deg, rgba(0,0,0,.28) var(--a), #000 var(--a), #000 var(--b), rgba(0,0,0,.28) var(--b)); }
 .slider-overview path { fill: none; stroke: var(--sub); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .range-float .slider { height: 48px; } .range-float .slider-overview { display: none; } .range-float .slider-track { top: 22px; } .range-float .slider input { inset: 2px 0; }
+/* ---------- F안 P4: 오늘 ----------
+   0·0·0 카운터 대신 문장 한 줄이 화면의 주인공. 새로 할 일(조건 도달)과 상태(체결 대기 주문)를 구분하고,
+   관망일에는 행동을 유도하지 않는다. 운용 계좌는 자산 화면과 중복이라 맨 아래 한 줄 바로가기(DESIGN_SEED §2·§12). */
+.today-page .today-actions { background: transparent; border: 0; box-shadow: none; padding-inline: 0; }
+.today-sentence { font-size: clamp(24px, 7vw, 30px); font-weight: 600; letter-spacing: -.02em; line-height: 1.3; margin: 14px 0 4px; text-wrap: balance; }
+.today-sentence-sub { margin: 0; color: var(--sub); font-size: 15px; }
+.today-actions h3 { margin: 36px 0 6px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.today-actions h3:first-of-type { margin-top: 32px; }
+.today-wealth { margin-top: 32px; border-top: 1px solid var(--line); }
+.today-wealth a { display: flex; align-items: center; gap: 10px; min-height: 52px; text-decoration: none; color: var(--sub); font-size: 15px; }
+.today-wealth a b { margin-left: auto; color: var(--ink); font-size: 17px; font-weight: 600; }
+:root[data-palette="editorial"] .today-sentence { font-family: var(--font-fig); }
+:root[data-palette="editorial"] .today-actions h3 { border-top: 1px solid var(--ink); padding-top: 12px; color: var(--ink); letter-spacing: .04em; }
+.today-action-details:not(:has(*)) { display: none; }
