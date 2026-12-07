@@ -776,11 +776,13 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
         const page=await context.newPage();await page.goto(origin+"/log.html#/assets");
         await page.locator(".perf").waitFor();
         const geometry=await page.evaluate(()=>{
-          const selectors=[".asset-scope",".asset-basis","[data-total]",".asset-period-label",".perf",".price-status","[data-asset-compare]",".account-filter",".range","[data-trend-chart]",".asset-holdings",".asset-detail"];
+          // F안(2026-12-07 사용자 승인): 숫자 → 기간 → 차트 → 조작부(계좌·기간) → 시세 상태 → 계좌 비교 → 보유 → 상세.
+          const selectors=[".asset-scope",".asset-basis","[data-total]",".perf",".asset-period-label","[data-trend-chart]",".account-filter",".range",".price-status","[data-asset-compare]",".asset-holdings",".asset-detail"];
           return selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {s,top:r.top,bottom:r.bottom};});
         });
         assert.ok(geometry.every((r,i)=>!i||r.top>=geometry[i-1].top),"document order matches visual hierarchy");
-        assert.ok(geometry.slice(0,7).every(r=>r.bottom<=844),"scope, basis, amount, period, performance and status above fold");
+        assert.ok(geometry.slice(0,5).every(r=>r.bottom<=844),"scope, basis, amount, performance and period above fold");
+        assert.ok(geometry[5].top<=844,"value chart starts in the first viewport");
         const compare=page.locator("[data-asset-compare]");
         assert.equal(await compare.getAttribute("open"),null);
         await compare.locator("summary").click();
