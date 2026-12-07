@@ -734,3 +734,12 @@ details.rung { display: block; }
 .fc-gate-list { margin:0; padding:0; list-style:none; }
 .fc-gate-list li>div:last-child { justify-items:end; }
 .fc-trade .fc-risk-value { margin-left:auto; }
+
+/* F Phase 3: one account control, moved only on explicit disclosure. */
+.range-float { max-height: max(100px, calc(100dvh - 140px - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior-y: contain; }
+.float-account-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.float-account-button[hidden], .float-account-slot[hidden] { display: none; }
+.float-account-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.float-account-slot .account-filter { padding: 4px 0; background: transparent; }
+.float-account-slot .compare-picks { margin-top: 4px; }
+.float-account-slot .compare-pick { min-height: 44px; }
