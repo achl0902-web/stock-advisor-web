@@ -480,6 +480,7 @@ function paintTrends(m, t) {
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
       </dl>
+      ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   bindLines(view);
