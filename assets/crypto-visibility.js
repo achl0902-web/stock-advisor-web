@@ -1,4 +1,4 @@
-// 비트코인(코인) 숨김. 스위치는 assets/nav.js의 window.saHideCrypto 한 줄이고, 일반·가족 보기 모두에 적용한다.
+// 비트코인(코인) 숨김. 일반 보기와 시장에 적용한다. 가족 자산만 store.js에서 명시적으로 예외 처리한다.
 // 데이터는 지우지 않고 화면에서만 뺀다. 다시 보이려면 그 줄을 false로 바꾸면 된다(시세판 번들을 다시 빌드할 필요 없음).
 export const cryptoHidden = () => !!globalThis.saHideCrypto;
 

@@ -121,3 +121,21 @@ test("달러 현금 환산에 필요한 환율이 없으면 부분 합계를 전
   assert.equal(result.cashMissingFx, true);
   assert.equal(result.cashPct, null);
 });
+
+
+test("공유 자산 로딩은 BTC 평가액을 포함하고 개인 자산 및 다른 계좌는 제외한다", async () => {
+  const accounts = { main: { holdings: [{ symbol: "QLD", qty: 2, currency: "USD" }] }, crypto: { kind: "crypto", holdings: [{ symbol: "BTC", qty: 0.25, currency: "KRW", market: "CRYPTO" }] }, bio: { holdings: [] }, pension: { holdings: [] } };
+  const snapshot = { asof: "2026-12-08T09:00:00+09:00", watch: [{ code: "QLD", market: "US", last: 70, date: "2026-12-07" }], macro: [{ sym: "KRW=X", last: 1300 }, { sym: "BTC-KRW", last: 100000000, date: "2026-12-08" }] };
+  const worth = { t: ["2026-12-07"], v: { main: [182000], crypto: [25000000] } };
+  const repo = { headOnly: async () => ({}), raw: async path => path === "config/accounts.json" ? accounts : null, board: async (file, pick = x => x) => file === "market--snapshot.json" ? pick(snapshot) : worth };
+  const prior = globalThis.saHideCrypto;
+  globalThis.saHideCrypto = true;
+  try {
+    const shared = await loadAssetModel(repo, { sharedAssets: true });
+    assert.deepEqual(Object.keys(shared.accounts), ["main", "crypto"]);
+    assert.equal(valueAccount(shared.accounts.crypto, shared.quotes, shared.fx, null).total, 25000000);
+    assert.equal(shared.worth.v.crypto[0], 25000000);
+    const personal = await loadAssetModel(repo);
+    assert.deepEqual(Object.keys(personal.accounts), ["main", "bio", "pension"]);
+  } finally { if (prior === undefined) delete globalThis.saHideCrypto; else globalThis.saHideCrypto = prior; }
+});

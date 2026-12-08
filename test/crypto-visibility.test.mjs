@@ -41,3 +41,14 @@ test("숨김이면 크립토 계좌·코인 관심가·코인 판단을 화면 �
   assert.equal(isCryptoRun("20261124-1824-BTC", syms), true);
   assert.equal(isCryptoRun("20261201-0930-QLD", syms), false);
 }));
+
+
+test("공유 자산만 비트코인 계좌를 포함하고 다른 계좌와 코인 관심가는 제외한다", () => withFlag(true, () => {
+  const all = { ...accounts, bio: { holdings: [{ symbol: "PRIVATE_BIO" }] }, pension: { holdings: [{ symbol: "PRIVATE_DC" }] } };
+  const shared = levelsModel({ accounts: all, alerts, sharedAssets: true });
+  assert.deepEqual(Object.keys(shared.accounts), ["main", "crypto"]);
+  assert.deepEqual(shared.alerts.items.map(i => i.code), ["QLD"]);
+  assert.deepEqual(Object.keys(levelsModel({ accounts: all, alerts }).accounts), ["main", "bio", "pension"]);
+  assert.equal(boardWithoutCrypto(snapshot).crypto, null);
+  assert.equal(Object.keys(all).length, 4);
+}));
