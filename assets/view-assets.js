@@ -1,5 +1,5 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
-import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, HISTORICAL_BROKERS } from "./store.js";
+import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
@@ -32,8 +32,8 @@ let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: �
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
-const historicalIncluded = new Set(HISTORICAL_BROKERS); // default ON on new entry
-const archiveKeys = () => window.saFamily ? [] : historicalAccountKeys(state.model?.worth);
+let historicalIncluded = true; // default include on new entry
+const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
 
 function presetWindow(t) {
   if (win.preset === "all") return { from: t[0], to: t.at(-1) };
@@ -119,8 +119,9 @@ function rangeBox({ units = false } = {}) {
 
 function giftSettings() {
   const hasGift = giftEvents(state.model.worth, compareKeys()).length;
-  const available = archiveKeys();
-  if (window.saFamily || (!hasGift && !available.length)) return "";
+  const available = historicalAccountKeys(state.model.worth);
+  const ready = available.length === HISTORICAL_BROKERS.length;
+  if (window.saFamily) return "";
   return `<details class="gift-settings" ${giftMode === "without" ? "open" : ""}>
     <summary>상세 설정</summary>
     <div class="gift-settings-body">
@@ -130,10 +131,13 @@ function giftSettings() {
         <button type="button" data-gift-mode="without" aria-pressed="${giftMode === "without"}">증여하지 않았다면</button>
       </div>
       <p class="hint">기본은 실제 잔고입니다. 가상 모드는 증여 당시 주식을 매도하지 않고 계속 보유했다고 가정한 성과만 비교합니다. 실제 보유 종목·잔고·거래내역은 바뀌지 않습니다.</p>` : ""}
-      ${available.length ? `<span>과거 증권계좌 포함</span>
-      <div class="history-scope" role="group" aria-label="과거 증권계좌 포함 여부">
-        ${HISTORICAL_BROKERS.map(k => `<button type="button" data-history-key="${k}" aria-pressed="${historicalIncluded.has(k) && available.includes(k)}" ${available.includes(k)?"":"disabled"}><span>${esc(accountShort(k))}</span><b data-history-state>${!available.includes(k)?"이력 미수집":historicalIncluded.has(k)?"ON":"OFF"}</b></button>`).join("")}
-      </div><p class="hint">현재 운용계좌와 별개로 과거 자산·성과 이력에 포함합니다. 조회 종료일 잔액은 0원이며 이후 실제 잔고를 조회하지 않습니다.</p>` : ""}
+      <span>과거 증권계좌</span>
+      <div class="seg gift-mode history-mode" role="group" aria-label="과거 증권계좌 포함 여부">
+        <button type="button" data-history-mode="include" aria-pressed="${ready && historicalIncluded}" ${ready?"":"disabled"}>포함</button>
+        <button type="button" data-history-mode="exclude" aria-pressed="${!ready || !historicalIncluded}" ${ready?"":"disabled"}>제외</button>
+      </div>
+      <p class="hint">나무증권 · 토스증권</p>
+      ${ready?"":'<p class="hint tone-warn" role="status">두 계좌의 평가 이력이 모두 준비되면 함께 포함할 수 있습니다.</p>'}
     </div>
   </details>`;
 }
@@ -694,7 +698,7 @@ let comparedFamily = null;
 const HANDOFF = "sa:asset-handoff:v1";
 function storeMarketHandoff() {
   if (window.saFamily || !comparedReady) return;
-  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode,historical:[...historicalIncluded]})); } catch {}
+  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode,historical:historicalIncluded})); } catch {}
 }
 document.addEventListener("click", e => {
   if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]')) storeMarketHandoff();
@@ -717,12 +721,12 @@ function restoreMarketHandoff(options) {
       Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
     unit = saved.unit === "USD" ? "USD" : "KRW";
     giftMode = saved.giftMode === "without" ? "without" : "actual";
-    if (Array.isArray(saved.historical)) { historicalIncluded.clear(); for (const k of HISTORICAL_BROKERS) if (saved.historical.includes(k)) historicalIncluded.add(k); }
+    historicalIncluded = saved.historical !== false;
   } catch {}
 }
 export function resetAssetScenario() {
   giftMode = "actual";
-  for (const k of HISTORICAL_BROKERS) historicalIncluded.add(k);
+  historicalIncluded = true;
   try { sessionStorage.removeItem(HANDOFF); } catch {}
 }
 function activeKeys() {
@@ -730,7 +734,7 @@ function activeKeys() {
   return window.saFamily ? keys.filter(k => k === "main" || k === "crypto") : keys;
 }
 function compareKeys() {
-  return [...activeKeys(), ...archiveKeys().filter(k => historicalIncluded.has(k))];
+  return [...activeKeys(), ...archiveKeys()];
 }
 function selectedKeys() {
   const keys = activeKeys();
@@ -742,7 +746,7 @@ function selectedKeys() {
   }
   for (const k of [...compared]) if (!keys.includes(k)) compared.delete(k);
   if (!compared.size && keys.length) compared.add(keys[0]);
-  return [...keys.filter(k => compared.has(k)), ...archiveKeys().filter(k => historicalIncluded.has(k))];
+  return [...keys.filter(k => compared.has(k)), ...archiveKeys()];
 }
 
 // 추이를 무엇으로 계산했는지: 거래내역이 있는 계좌는 그 기간, 나머지는 계좌 설정 변경 기록부터
@@ -794,7 +798,7 @@ function renderGroup() {
     live = keys.map(accountView);
     nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
     view.querySelectorAll("[data-compare-key]").forEach(x => x.setAttribute("aria-pressed", String(compared.has(x.dataset.compareKey))));
-    view.querySelectorAll("[data-history-key]").forEach(x => { if (!x.disabled) { const on=historicalIncluded.has(x.dataset.historyKey); x.setAttribute("aria-pressed",String(on)); x.querySelector("[data-history-state]").textContent=on?"ON":"OFF"; } });
+    view.querySelectorAll("[data-history-mode]").forEach(x => { if (!x.disabled) x.setAttribute("aria-pressed",String((x.dataset.historyMode === "include") === historicalIncluded)); });
     const redraw = () => {
       const panel = view.querySelector(".accounts > .panel.account");
       trends[0]={key:keys,now:nowAll,label:selectedView().a.label || "선택 계좌"};
@@ -821,10 +825,9 @@ function renderGroup() {
     else compared.add(k);
     redrawSelection(button);
   }));
-  view.querySelectorAll("[data-history-key]").forEach(button => button.addEventListener("click", () => {
-    const k=button.dataset.historyKey;
-    if (!archiveKeys().includes(k)) return;
-    if (historicalIncluded.has(k)) historicalIncluded.delete(k); else historicalIncluded.add(k);
+  view.querySelectorAll("[data-history-mode]").forEach(button => button.addEventListener("click", () => {
+    if (historicalAccountKeys(state.model.worth).length !== HISTORICAL_BROKERS.length) return;
+    historicalIncluded = button.dataset.historyMode === "include";
     redrawSelection(button);
   }));
   view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
