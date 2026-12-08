@@ -1,5 +1,5 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
-import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle } from "./store.js";
+import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
@@ -32,6 +32,8 @@ let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: �
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
+const historicalIncluded = new Set(HISTORICAL_BROKERS); // default ON on new entry
+const archiveKeys = () => window.saFamily ? [] : historicalAccountKeys(state.model?.worth);
 
 function presetWindow(t) {
   if (win.preset === "all") return { from: t[0], to: t.at(-1) };
@@ -115,16 +117,22 @@ function rangeBox({ units = false } = {}) {
 }
 
 function giftSettings() {
-  if (window.saFamily || !giftEvents(state.model.worth, compareKeys()).length) return "";
+  const hasGift = giftEvents(state.model.worth, compareKeys()).length;
+  const available = archiveKeys();
+  if (window.saFamily || (!hasGift && !available.length)) return "";
   return `<details class="gift-settings" ${giftMode === "without" ? "open" : ""}>
     <summary>상세 설정</summary>
     <div class="gift-settings-body">
-      <span>증여 시나리오</span>
+      ${hasGift ? `<span>증여 시나리오</span>
       <div class="seg gift-mode" role="group" aria-label="증여에 따른 투자성과 계산 방식">
         <button type="button" data-gift-mode="actual" aria-pressed="${giftMode === "actual"}">증여 반영</button>
         <button type="button" data-gift-mode="without" aria-pressed="${giftMode === "without"}">증여하지 않았다면</button>
       </div>
-      <p class="hint">기본은 실제 잔고입니다. 가상 모드는 증여 당시 주식을 매도하지 않고 계속 보유했다고 가정한 성과만 비교합니다. 실제 보유 종목·잔고·거래내역은 바뀌지 않습니다.</p>
+      <p class="hint">기본은 실제 잔고입니다. 가상 모드는 증여 당시 주식을 매도하지 않고 계속 보유했다고 가정한 성과만 비교합니다. 실제 보유 종목·잔고·거래내역은 바뀌지 않습니다.</p>` : ""}
+      ${available.length ? `<span>과거 증권계좌 포함</span>
+      <div class="history-scope" role="group" aria-label="과거 증권계좌 포함 여부">
+        ${HISTORICAL_BROKERS.map(k => `<button type="button" data-history-key="${k}" aria-pressed="${historicalIncluded.has(k) && available.includes(k)}" ${available.includes(k)?"":"disabled"}><span>${esc(accountShort(k))}</span><b data-history-state>${!available.includes(k)?"이력 미수집":historicalIncluded.has(k)?"ON":"OFF"}</b></button>`).join("")}
+      </div><p class="hint">현재 운용계좌와 별개로 과거 자산·성과 이력에 포함합니다. 조회 종료일 잔액은 0원이며 이후 실제 잔고를 조회하지 않습니다.</p>` : ""}
     </div>
   </details>`;
 }
@@ -495,7 +503,7 @@ function paintTrends(m, t) {
     const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
     const source = inU ? inUsd(basis) : basis;
     el.closest(".asset-workspace")?.classList.toggle("is-virtual", hypothetical);
-    const { points, marks, sum, missing, invalid, coverage, missingFlow } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
+    const { points, marks, sum, missing, invalid, coverage, missingFlow, archiveGaps } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
     if (!sum) {
       const message = missingFlow?.length ? "입출금 기록이 누락된 계좌: "+missingFlow.map(accountShort).join(" · ")+". 전체 투자성과 계산을 보류합니다." : missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
@@ -517,6 +525,7 @@ function paintTrends(m, t) {
         <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
       </div>
       ${delta}
+      ${archiveGaps?.length ? `<p class="hint tone-warn">일부 과거 시세 누락(${archiveGaps.map(accountShort).join(" · ")}): 추이에는 빈 구간으로 표시하며 확인된 기초·기말과 입출금으로만 성과를 계산합니다.</p>` : ""}
       ${coverage?.length ? `<p class="hint tone-warn">기간 중 최초 관측: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(x.from)}`).join(" · ")}. 실제 계좌 개설일은 미확인입니다. 관측 전 잔고·손익은 알 수 없으며 기존 방식대로 최초 관측액을 기초 자금으로 계산합니다.</p>` : ""}
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
@@ -672,7 +681,7 @@ export function assetScope() {
 }
 state.assetScope = assetScope; // 기록 화면이 자산 모듈을 직접 불러오지 않고 쓰도록 공용 상태에 연결
 
-const colorOf = k => SERIES[accountKeys(state.model.accounts).indexOf(k) % SERIES.length]; // 같은 계좌는 어느 탭에서나 같은 색
+const colorOf = k => SERIES[[...accountKeys(state.model.accounts),...HISTORICAL_BROKERS].indexOf(k) % SERIES.length]; // 같은 계좌는 어느 탭에서나 같은 색
 
 // 성과·평가액 추이·보유종목 구성에 포함할 계좌만 고른다. 기본은 주 계좌와 바이오.
 const compared = new Set();
@@ -683,7 +692,7 @@ let comparedFamily = null;
 const HANDOFF = "sa:asset-handoff:v1";
 function storeMarketHandoff() {
   if (window.saFamily || !comparedReady) return;
-  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode})); } catch {}
+  try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode,historical:[...historicalIncluded]})); } catch {}
 }
 document.addEventListener("click", e => {
   if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]')) storeMarketHandoff();
@@ -706,19 +715,23 @@ function restoreMarketHandoff(options) {
       Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
     unit = saved.unit === "USD" ? "USD" : "KRW";
     giftMode = saved.giftMode === "without" ? "without" : "actual";
+    if (Array.isArray(saved.historical)) { historicalIncluded.clear(); for (const k of HISTORICAL_BROKERS) if (saved.historical.includes(k)) historicalIncluded.add(k); }
   } catch {}
 }
 export function resetAssetScenario() {
   giftMode = "actual";
+  for (const k of HISTORICAL_BROKERS) historicalIncluded.add(k);
   try { sessionStorage.removeItem(HANDOFF); } catch {}
 }
-function compareKeys() {
+function activeKeys() {
   const keys = accountKeys(state.model.accounts);
-  if (window.saFamily) return keys.filter(k => k === "main" || k === "crypto");
-  return keys;
+  return window.saFamily ? keys.filter(k => k === "main" || k === "crypto") : keys;
+}
+function compareKeys() {
+  return [...activeKeys(), ...archiveKeys().filter(k => historicalIncluded.has(k))];
 }
 function selectedKeys() {
-  const keys = compareKeys();
+  const keys = activeKeys();
   if (!comparedReady || comparedFamily !== !!window.saFamily) {
     comparedReady = true;
     comparedFamily = !!window.saFamily;
@@ -727,7 +740,7 @@ function selectedKeys() {
   }
   for (const k of [...compared]) if (!keys.includes(k)) compared.delete(k);
   if (!compared.size && keys.length) compared.add(keys[0]);
-  return keys.filter(k => compared.has(k));
+  return [...keys.filter(k => compared.has(k)), ...archiveKeys().filter(k => historicalIncluded.has(k))];
 }
 
 // 추이를 무엇으로 계산했는지: 거래내역이 있는 계좌는 그 기간, 나머지는 계좌 설정 변경 기록부터
@@ -750,7 +763,7 @@ function worthNote(keys) {
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
 function renderGroup() {
   const fam = !!window.saFamily;
-  const options = compareKeys();
+  const options = activeKeys();
   restoreMarketHandoff(options);
   if (fam || !giftEvents(state.model.worth, options).length) giftMode = "actual";
   let keys = selectedKeys();
@@ -774,14 +787,12 @@ function renderGroup() {
   const comparison=view.querySelector("[data-asset-compare]");
   comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
-  view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
-    const k = button.dataset.compareKey;
-    if (compared.has(k)) { if (compared.size === 1) return; compared.delete(k); }
-    else compared.add(k);
+  const redrawSelection = button => {
     keys = selectedKeys();
     live = keys.map(accountView);
     nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
     view.querySelectorAll("[data-compare-key]").forEach(x => x.setAttribute("aria-pressed", String(compared.has(x.dataset.compareKey))));
+    view.querySelectorAll("[data-history-key]").forEach(x => { if (!x.disabled) { const on=historicalIncluded.has(x.dataset.historyKey); x.setAttribute("aria-pressed",String(on)); x.querySelector("[data-history-state]").textContent=on?"ON":"OFF"; } });
     const redraw = () => {
       const panel = view.querySelector(".accounts > .panel.account");
       trends[0]={key:keys,now:nowAll,label:selectedView().a.label || "선택 계좌"};
@@ -789,12 +800,30 @@ function renderGroup() {
       panel.querySelector("[data-account-extras]").innerHTML=accountExtras(selectedView(),liveView());
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
-      if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
+      if (state.model.worth?.t?.length) {
+        const overview = panel.querySelector(".slider-overview");
+        const markup = overviewPath(state.model.worth.t);
+        if (overview) overview.outerHTML = markup;
+        else if (markup) panel.querySelector(".slider")?.insertAdjacentHTML("afterbegin",markup);
+        paintTrends(state.model, state.model.worth.t);
+      }
     };
     // A floating filter is the active task; do not compensate page scroll for
     // changed summary/holding heights while its control is open.
     if (button.closest(".range-float")) redraw(); else keepPlace(redraw);
     rangeScrollHandler?.();
+  };
+  view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
+    const k = button.dataset.compareKey;
+    if (compared.has(k)) { if (compared.size === 1) return; compared.delete(k); }
+    else compared.add(k);
+    redrawSelection(button);
+  }));
+  view.querySelectorAll("[data-history-key]").forEach(button => button.addEventListener("click", () => {
+    const k=button.dataset.historyKey;
+    if (!archiveKeys().includes(k)) return;
+    if (historicalIncluded.has(k)) historicalIncluded.delete(k); else historicalIncluded.add(k);
+    redrawSelection(button);
   }));
   view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
     giftMode = button.dataset.giftMode;
