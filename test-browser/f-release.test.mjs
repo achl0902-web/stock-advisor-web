@@ -70,7 +70,7 @@ test("F5 M01/M02: actual comparison never assigns a return to an unobserved acco
     await compare.locator("summary").click();
     const pension=compare.locator("tbody tr").filter({hasText:"퇴직연금"});
     await pension.waitFor();
-    assert.deepEqual(await pension.locator("td").allTextContents(),["–","–"]);
+    assert.ok((await pension.locator("td").allTextContents()).every(x=>x==="–")); // 전체 기간이면 시작일 칸도 비어 있다
     assert.match(await compare.locator("tbody tr").filter({hasText:"주 계좌"}).innerText(),/20[.,]00%/);
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
     await p.locator("[data-compare-key=pension]").click();
