@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assetQuotesComplete, accountView, loadAssetModel, pickBoard, quoteStatus, state, valueAccount } from "../assets/store.js";
+import { assetQuotesComplete, accountView, loadAssetModel, pickBoard, quoteStatus, state, valueAccount, viewOn } from "../assets/store.js";
 
 test("loadAssetModel: 판단 기록 트리/실행 파일 없이 계좌와 시세만 읽는다", async () => {
   const calls = [];
@@ -138,4 +138,32 @@ test("공유 자산 로딩은 BTC 평가액을 포함하고 개인 자산 및 �
     const personal = await loadAssetModel(repo);
     assert.deepEqual(Object.keys(personal.accounts), ["main", "bio", "pension"]);
   } finally { if (prior === undefined) delete globalThis.saHideCrypto; else globalThis.saHideCrypto = prior; }
+});
+
+
+test("BTC 평단은 동일 수량의 과거 입금일 종가 평단을 현재와 과거 평가에 이어 쓴다", () => {
+  const qty = 0.25, avg = 100000000, px = 60000000;
+  const account = { kind: "crypto", holdings: [{ symbol: "BTC", market: "CRYPTO", currency: "KRW", qty }] };
+  const worth = { t: ["2026-11-13", "2026-11-14", "2026-12-08"], pos: { crypto: [[0, {BTC:qty}, 0, 0, {BTC:avg}], [1, {BTC:qty}, 0, 0, {}]] }, v:{crypto:[25000000,15000000,15000000]}, px:{BTC:[0,[avg,px,px]]}, cur:{BTC:"KRW"} };
+  const quotes = { BTC: {price:px, verified:true} };
+  const prev = state.model;
+  state.model = {accounts:{crypto:account}, worth, quotes, runs:[]};
+  try {
+    const current = accountView("crypto"), historical = viewOn("crypto", 1);
+    for (const row of [current.rows[0], historical.rows[0]]) {
+      assert.equal(row.h.avg_price, avg);
+      assert.equal(row.pl, -40);
+      assert.equal(row.value, 15000000);
+    }
+    assert.equal(account.holdings[0].avg_price, undefined, "원본 설정 불변");
+    account.holdings[0].avg_price = 75000000;
+    assert.ok(Math.abs(accountView("crypto").rows[0].pl + 20) < 1e-8, "실제 설정 평단 우선");
+    delete account.holdings[0].avg_price;
+    account.holdings[0].qty = 0.3;
+    assert.equal(accountView("crypto").rows[0].pl, null, "새 입금의 평단 미확인 시 보류");
+    account.holdings[0].qty = qty;
+    worth.pos.crypto = [[0,{BTC:qty},0,0,{BTC:avg}],[1,{BTC:0.3},0,0,{}],[2,{BTC:qty},0,0,{}]];
+    assert.equal(accountView("crypto").rows[0].pl, null, "같은 수량으로 되돌아와도 중간 변경은 건너뛰지 않음");
+    assert.equal(viewOn("crypto",2).rows[0].pl, null);
+  } finally {state.model = prev;}
 });
