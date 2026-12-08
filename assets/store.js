@@ -133,14 +133,16 @@ function absorb(m, runs) {
 }
 
 // 계좌·관심가·시세(이름 포함). 판단 일지와 시세판 홈이 같이 쓴다. 이름은 시세판 < 알림 설정 순으로 덮어쓴다(뒤쪽이 한글 이름).
-export function levelsModel({ accounts, alerts, alertState, board }) {
+export function levelsModel({ accounts, alerts, alertState, board, sharedAssets = false }) {
   // 비트코인 숨김이면 크립토 계좌와 코인 관심가를 화면 모델에서 뺀다(원본 파일은 그대로)
   if (cryptoHidden()) {
     const syms = cryptoSymbols(accounts);
     const cryptoLabels = new Set(Object.values(accounts || {}).filter(a => a?.kind === "crypto").map(a => a.label));
-    accounts = withoutCryptoAccounts(accounts);
+    if (!sharedAssets) accounts = withoutCryptoAccounts(accounts);
     if (alerts?.items) alerts = { ...alerts, items: alerts.items.filter(it => it.market !== "CRYPTO" && !syms.has(it.code) && !cryptoLabels.has(it.account)) };
   }
+  // Shared assets allow only the main and Bitcoin accounts; the market and journal keep the global crypto filter.
+  if (sharedAssets) accounts = Object.fromEntries(Object.entries(accounts || {}).filter(([key]) => key === "main" || key === "crypto"));
   const names = {};
   for (const [code, q] of Object.entries(board?.quotes || {})) if (q.name) names[code] = q.name;
   for (const it of alerts?.items || []) names[it.code] = it.name;
@@ -219,7 +221,7 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
 }
 
 // 자산 탭 전용 경량 로딩. 수천 개의 runs 파일 트리와 최근 판단 20건은 기록 탭을 열 때만 읽는다.
-export async function loadAssetModel(repo) {
+export async function loadAssetModel(repo, { sharedAssets = false } = {}) {
   // Complete the entire read batch before surfacing a connection failure.
   // Retrying or reloading while old parallel board requests are still in flight
   // can leave obsolete reads running alongside the next connection.
@@ -234,7 +236,7 @@ export async function loadAssetModel(repo) {
   const failed = results.find(x=>x.status==="rejected");
   if (failed) throw failed.reason;
   const [head, accounts, alerts, alertState, board, worth] = results.map(x=>x.value);
-  const base = levelsModel({ accounts, alerts, alertState, board });
+  const base = levelsModel({ accounts, alerts, alertState, board, sharedAssets });
   // 일부 시세가 빠졌다고 수천 개 판단 파일 트리와 최근 20건을 내려받지 않는다.
   // 계좌의 마지막 평가 이력(worth.v)을 대체 총액으로 쓰며, 없다면 미확인으로 표시한다.
   return {
