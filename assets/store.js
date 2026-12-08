@@ -347,8 +347,33 @@ function historicalFx(w,i) {
   }
   return {fx:null,fxDate:null,fxSlotDate:null};
 }
+// BTC 입금일 종가로 계산된 과거 평단을 동일 수량 구간에서만 이어 쓴다.
+// 실제 평단, 수량 변경, 미관측 구간은 덮거나 건너뛰지 않는다.
+function btcHistoryAverage(w, i, qty) {
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isInteger(i) || i < 0) return null;
+  const rows = w?.pos?.crypto;
+  if (!Array.isArray(rows)) return null;
+  const life = accountLifecycle(w, "crypto");
+  if (life?.invalid || life?.sources[i] === "unobserved") return null;
+  const firstObserved = life ? life.sources.lastIndexOf("unobserved", i) + 1 : 0;
+  for (let j = rows.length - 1; j >= 0; j--) {
+    const p = rows[j];
+    if (p[0] > i) continue;
+    if (p[0] < firstObserved || p[1]?.BTC !== qty) return null;
+    const avg = p[4]?.BTC;
+    if (Number.isFinite(avg) && avg > 0) return avg;
+  }
+  return null;
+}
+
 export function accountView(key) {
-  const m = state.model, a = m.accounts[key];
+  const m = state.model;
+  const config = m.accounts[key];
+  const a = key === "crypto" ? {...config, holdings: config.holdings.map(h => {
+    if (h.symbol !== "BTC" || h.currency !== "KRW" || (Number.isFinite(h.avg_price) && h.avg_price > 0)) return h;
+    const avg = btcHistoryAverage(m.worth, (m.worth?.t?.length || 0) - 1, h.qty);
+    return avg == null ? h : {...h, avg_price: avg};
+  })} : config;
   const snap = m.runs.find(r => r.accountKey === key && r.brief?.portfolio?.holdings?.length);
   const history = m.worth?.v?.[key];
   const life = accountLifecycle(m.worth,key);
@@ -405,7 +430,9 @@ export function viewOn(key, i) {
     const conf = (cfg.holdings || []).find(h => String(h.symbol) === s) || {};
     const currency = w.cur?.[s] || conf.currency || (/^\d/.test(s) ? "KRW" : "USD");
     const q = price(s), px = q?.price, k = currency === "USD" ? fx : 1;
-    const avg = p[4]?.[s] ?? null; // 그날 평단(거래내역 이동평균, 설정 이력의 평단, 받기만 한 코인은 받은 날 종가)
+    const recordedAvg = p[4]?.[s];
+    const avg = Number.isFinite(recordedAvg) && recordedAvg > 0 ? recordedAvg :
+      key === "crypto" && s === "BTC" && currency === "KRW" ? btcHistoryAverage(w, i, qty) : null; // 받은 날 종가 기반 평단 포함
     return { h: { ...conf, symbol: s, qty, currency, avg_price: avg }, q, value: px != null && k && Number.isFinite(qty * px * k) ? qty * px * k : null, pl: px != null && Number.isFinite(avg) && avg > 0 ? (px / avg - 1) * 100 : null };
   });
   const cashMissingFx = !!p?.[3] && !fx;
