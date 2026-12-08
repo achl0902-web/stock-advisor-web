@@ -145,13 +145,13 @@ function setSync(text, dot = "") {
 
 let booting = null;
 function shareUnavailable(message = "") {
-  // 개인 저장소 토큰 대신 가족 기기용 읽기 전용 토큰을 받는다. 가족 보기는 주 계좌·시장만 보여 준다.
+  // 개인 저장소 토큰 대신 가족 기기용 읽기 전용 토큰을 받는다. 가족 보기는 주 계좌·비트코인 자산과 시장만 보여 준다.
   setSync("공유 데이터 없음", "off");
   const had = !!shareSettings.load();
   view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p>
     ${message ? note(message) : ""}
     <form id="share-form" autocomplete="off" class="share-form">
-      <p class="hint">가족용 읽기 토큰을 받았다면 여기에 넣으세요. 이 토큰은 <b>주 계좌와 시장만 담긴 공유 저장소</b>만 읽고, 이 기기에만 저장됩니다.</p>
+      <p class="hint">가족용 읽기 토큰을 받았다면 여기에 넣으세요. 이 토큰은 <b>승인된 자산과 시장을 담은 공유 저장소</b>만 읽고, 이 기기에만 저장됩니다.</p>
       <label>가족용 읽기 토큰<input name="share_token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" required></label>
       <button class="btn" type="submit">공유 화면 열기</button>
     </form>
@@ -184,13 +184,12 @@ async function boot() {
       const count = Math.max(todayOnly ? 1 : FIRST_PAGE, state.model?.shown || 0);
       const assetOnly = FAMILY || ASSET_ROUTES.has(currentPath());
       const [model, strategy] = await Promise.all([
-        assetOnly ? loadAssetModel(repo) : loadModel(repo, onProgress, count),
+        assetOnly ? loadAssetModel(repo, { sharedAssets: FAMILY }) : loadModel(repo, onProgress, count),
         assetOnly ? Promise.resolve(null) : fetchStrategyStatus(),
       ]);
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
-      // 가족 보기: 내 화면과 같되 주 계좌만 남기고 나머지 계좌는 숨긴다.
-      if (FAMILY && model.accounts) model.accounts = model.accounts.main ? { main: model.accounts.main } : {};
+      // 가족 자산의 계좌 허용 목록은 loadAssetModel에서 적용한다.
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
       const at = new Date(model.head.date);
       const delayed = model.boardStale || [];
