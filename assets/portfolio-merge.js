@@ -12,7 +12,8 @@ export function mergedView(views) {
     previous.value = previous.value != null && r.value != null ? previous.value + r.value : null;
     previous.cost = previous.cost != null && cost != null ? previous.cost + cost : null;
   }
-  const bases = new Set(views.map(v => v.on ? `history:${v.on}`
+  const basisViews = views.filter(v => !v.historyOnlyZero);
+  const bases = new Set((basisViews.length ? basisViews : views).map(v => v.on ? `history:${v.on}`
     : v.fallbackWorthDate ? `history:${v.fallbackWorthDate}` : v.live ? "live" : "unknown"));
   const mixedBasis = bases.size > 1 || bases.has("unknown");
   const total = !mixedBasis && views.every(v => v.total != null)
@@ -39,7 +40,7 @@ export function mergedView(views) {
     historyMissing: views.some(v=>v.historyMissing),
     fxDate: views.find(v=>v.on)?.fxDate ?? null,
     fxSlotDate: views.find(v=>v.on)?.fxSlotDate ?? null,
-    fx: !mixedBasis && views.every(v=>v.fx===views[0]?.fx) ? views[0]?.fx ?? null : null,
+    fx: !mixedBasis && (basisViews.length ? basisViews : views).every(v=>v.fx===(basisViews[0] || views[0])?.fx) ? (basisViews[0] || views[0])?.fx ?? null : null,
     lifecycleSource: views.every(v=>v.lifecycleSource===views[0]?.lifecycleSource) ? views[0]?.lifecycleSource : null,
     fallbackWorthDate: views.find(v => v.fallbackWorthDate)?.fallbackWorthDate,
   };
