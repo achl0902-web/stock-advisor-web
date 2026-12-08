@@ -615,7 +615,7 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   const inWin = d => d > sum.from && d <= upto;
   const known = keys.filter(k => worth.realized?.[k]);
   const incompleteBreakdown = keys.some(k=>historical.has(k) && worth.historical_accounts[k].breakdown_complete !== true);
-  if (incompleteBreakdown) sum.breakdownInvalid = true;
+  if (incompleteBreakdown) sum.breakdownIncomplete = true;
   if (known.length && !incompleteBreakdown) {
     const sells = known.flatMap(k => worth.realized[k].filter(([d]) => inWin(d)).map(([d, sym, v]) => ({ d, sym, v, k })));
     const income = known.flatMap(k => worth.income?.[k] || []).filter(([d]) => inWin(d));
