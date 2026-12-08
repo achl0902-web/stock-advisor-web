@@ -11,7 +11,14 @@ export const DEC = {
 };
 export const ACCOUNT_ORDER = ["main", "bio", "pension", "crypto"];
 const ACCOUNT_FALLBACK = { main: "주 계좌", bio: "바이오 계좌", pension: "퇴직연금", crypto: "크립토 계좌" };
-const ACCOUNT_SHORT = { main: "주 계좌", bio: "바이오", pension: "퇴직연금", crypto: "크립토" };
+const ACCOUNT_SHORT = { main: "주 계좌", bio: "바이오", pension: "퇴직연금", crypto: "크립토", toss: "토스증권", namu: "나무증권" };
+// History-only brokers are an explicit allowlist, never part of the active account configuration.
+export const HISTORICAL_BROKERS = ["toss", "namu"];
+export function historicalAccountKeys(worth) {
+  return HISTORICAL_BROKERS.filter(k => worth?.historical_accounts?.[k]?.terminal_zero === true &&
+    Array.isArray(worth.v?.[k]) && worth.v[k].at(-1) === 0 &&
+    accountLifecycle(worth,k)?.configuredNow === false);
+}
 
 export const state = { repo: null, model: null, strategy: null, loadedAt: 0 };
 
@@ -271,7 +278,7 @@ export async function ensureRun(id) {
 }
 
 /* ---------- 계좌 ---------- */
-export const accountLabel = k => state.model?.accounts?.[k]?.label || ACCOUNT_FALLBACK[k] || k;
+export const accountLabel = k => state.model?.accounts?.[k]?.label || ACCOUNT_FALLBACK[k] || ACCOUNT_SHORT[k] || k;
 // 자산 탭의 묶음: 바로 쓸 수 있는 돈(계좌)과 묶여 있는 장기 자금(연금·코인). 퇴직연금은 55세 전에 못 빼고,
 // 코인은 목표 수량까지 모으는 장기 자산이라 유동 자산 합계에 넣지 않는다.
 export const LONG_TERM = ["pension", "crypto"];
@@ -369,6 +376,10 @@ function btcHistoryAverage(w, i, qty) {
 export function accountView(key) {
   const m = state.model;
   const config = m.accounts[key];
+  if (!config && historicalAccountKeys(m.worth).includes(key)) {
+    return {key,a:{label:accountShort(key),holdings:[],cash_krw:0,cash_usd:0},rows:[],cash:0,total:0,
+      live:true,fx:m.fx,cashPct:null,snap:null,historyOnlyZero:true};
+  }
   const a = key === "crypto" ? {...config, holdings: config.holdings.map(h => {
     if (h.symbol !== "BTC" || h.currency !== "KRW" || (Number.isFinite(h.avg_price) && h.avg_price > 0)) return h;
     const avg = btcHistoryAverage(m.worth, (m.worth?.t?.length || 0) - 1, h.qty);
@@ -436,7 +447,7 @@ export function viewOn(key, i) {
     return { h: { ...conf, symbol: s, qty, currency, avg_price: avg }, q, value: px != null && k && Number.isFinite(qty * px * k) ? qty * px * k : null, pl: px != null && Number.isFinite(avg) && avg > 0 ? (px / avg - 1) * 100 : null };
   });
   const cashMissingFx = !!p?.[3] && !fx;
-  const cashValue = p ? p[2] + (p[3] ? p[3] * fx : 0) : 0;
+  const cashValue = p && p[2] == null ? null : p ? p[2] + (p[3] ? p[3] * fx : 0) : 0;
   const cash = cashMissingFx || !Number.isFinite(cashValue) ? null : cashValue;
   const calculated = cash != null && out.every(r => Number.isFinite(r.value)) ? cash + out.reduce((t, r) => t + r.value, 0) : null;
   const published=w.v?.[key]?.[i];
@@ -479,6 +490,11 @@ export function livePositionsMatch(worth, accounts, keys) {
   const equal = (a, b, tolerance = 1e-7) => Number.isFinite(+a) && Number.isFinite(+b) && Math.abs(+a - +b) <= tolerance;
   return keys.every(k => {
     const life = accountLifecycle(worth,k);
+    if (historicalAccountKeys(worth).includes(k)) {
+      const record = worth.pos[k]?.at(-1);
+      return !!record && record[0] <= end && !Object.values(record[1] || {}).some(Boolean) &&
+        record[2] === 0 && record[3] === 0 && !life?.invalid && life?.sources[end] !== "unobserved";
+    }
     if (life?.invalid || life?.sources[end]==="unobserved" || life?.configuredNow===false) return false;
     const records = worth.pos[k], account = accounts?.[k];
     if (!records?.length || !account?.holdings) return false;
@@ -524,6 +540,9 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   // Where positions prove the account already existed, leading missing
   // valuations are data loss, not evidence of an account opening.
   const lifecycle = Object.fromEntries(keys.map(k=>[k,accountLifecycle(worth,k)]));
+  const historical = new Set(historicalAccountKeys(worth));
+  const archiveGaps = new Set();
+  const endIndex = worth.t.findLastIndex(t => t <= end);
   const incomplete = keys.filter(k => {
     const life = lifecycle[k];
     if (life?.invalid) return true;
@@ -532,7 +551,12 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
         const observed=life.sources[i]!=="unobserved";
         // A leading unobserved period may predate the data. It is not a
         // verified opening; never bridge later absences or missing valuations.
-        if (observed && !Number.isFinite(worth.v[k][i])) return true;
+        if (observed && !Number.isFinite(worth.v[k][i])) {
+          // Verified archive cash flows allow endpoint P&L despite interior
+          // missing market bars. No invented quote; chart keeps a gap.
+          if (!historical.has(k) || i === startAt || i === endIndex || i === life.first) return true;
+          archiveGaps.add(k);
+        }
         if (!observed && (Number.isFinite(worth.v[k][i]) || (life.first>=0 && i>=life.first))) return true;
       }
       if (life.first<0 || worth.t[life.first]>end) return true;
@@ -590,7 +614,9 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   const upto = sum.to === "지금" ? today : sum.to;
   const inWin = d => d > sum.from && d <= upto;
   const known = keys.filter(k => worth.realized?.[k]);
-  if (known.length) {
+  const incompleteBreakdown = keys.some(k=>historical.has(k) && worth.historical_accounts[k].breakdown_complete !== true);
+  if (incompleteBreakdown) sum.breakdownInvalid = true;
+  if (known.length && !incompleteBreakdown) {
     const sells = known.flatMap(k => worth.realized[k].filter(([d]) => inWin(d)).map(([d, sym, v]) => ({ d, sym, v, k })));
     const income = known.flatMap(k => worth.income?.[k] || []).filter(([d]) => inWin(d));
     const realized = sells.reduce((a, x) => a + x.v, 0);
@@ -609,7 +635,7 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
     .filter(m => chartDays.has(m.t));
   const coverage = keys.filter(k=>lifecycle[k] && lifecycle[k].first>startAt)
     .map(k=>({key:k,from:worth.t[lifecycle[k].first]}));
-  return { points, marks, sum, ...(coverage.length ? {coverage} : {}) };
+  return { points, marks, sum, ...(coverage.length ? {coverage} : {}), ...(archiveGaps.size ? {archiveGaps:[...archiveGaps]} : {}) };
 }
 
 /* ---------- 관심가·일정 (config/price_alerts.json) ---------- */
