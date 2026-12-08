@@ -436,7 +436,7 @@ function trend(key, now, label, controls) {
     <div class="asset-controls">${controls}</div>
     ${priceStatusBar()}
     <details class="asset-comparison" data-asset-compare>
-      <summary>계좌별 성과 비교 <span>실제 · 동일 기간</span></summary>
+      <summary>계좌별 성과 비교 <span>실제 이력</span></summary>
       <div data-compare-body></div>
     </details>
   </div>`;
@@ -517,6 +517,10 @@ function paintTrends(m, t) {
       chart.innerHTML = ""; if (detail) detail.innerHTML = "";
       return;
     }
+    // 과거 계좌(토스·나무)를 포함했을 때 그 몫: 같은 기간의 과거 계좌만 따로 잰 손익
+    const past = !hypothetical && el.dataset.trend === "0" ? keys.filter(k => HISTORICAL_BROKERS.includes(k)) : [];
+    const pastSum = past.length ? worthSeries(source, past, w).sum : null;
+    const archive = pastSum ? won(pastSum.pnl) : "";
     const shownMarks = window.saFamily ? [] : hypothetical ? marks.filter(x => !/증여/.test(x.label)) : marks;
     const legend = shownMarks.length ? `<ul class="ln-legend">${shownMarks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
     const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
@@ -530,8 +534,9 @@ function paintTrends(m, t) {
         <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
       </div>
       ${delta}
-      ${archiveGaps?.length ? `<p class="hint tone-warn">일부 과거 시세 누락(${archiveGaps.map(accountShort).join(" · ")}): 추이에는 빈 구간으로 표시하며 확인된 기초·기말과 입출금으로만 성과를 계산합니다.</p>` : ""}
-      ${coverage?.length ? `<p class="hint tone-warn">기간 중 최초 관측: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(x.from)}`).join(" · ")}. 실제 계좌 개설일은 미확인입니다. 관측 전 잔고·손익은 알 수 없으며 기존 방식대로 최초 관측액을 기초 자금으로 계산합니다.</p>` : ""}
+      ${archiveGaps?.length ? `<p class="hint tone-warn">${esc(archiveGaps.map(accountShort).join(" · "))} 일부 시세 없음: 그래프 빈 구간</p>` : ""}
+      ${coverage?.length ? `<p class="hint">기록 시작: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(rangeDate(x.from))}`).join(" · ")}</p>` : ""}
+      ${archive ? `<p class="hint">과거 계좌 몫 ${archive}</p>` : ""}
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
@@ -542,15 +547,15 @@ function paintTrends(m, t) {
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
       `;
     if (detail) detail.innerHTML = `<p class="perf-baseline hint">${sum.from < w.from
-        ? `선택 시작일 ${esc(rangeDate(w.from))}의 손익까지 포함하도록 전일 종가(${esc(rangeDate(sum.from))})를 기초로 계산합니다.`
-        : `기록 시작일 ${esc(rangeDate(sum.from))} 평가액을 기초로 계산합니다.`}</p>
+        ? `기초: 전일 종가(${esc(rangeDate(sum.from))})`
+        : `기초: 기록 시작일(${esc(rangeDate(sum.from))})`}</p>
       <dl class="facts perf-facts">
         <div><dt>기초 평가금액 <small>${esc(dayText(sum.from))}</small></dt><dd class="fig">${full(sum.base)}</dd></div>
         <div><dt>기말 평가금액 <small>${esc(dayText(sum.to))}</small></dt><dd class="fig">${full(sum.end)}</dd></div>
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
       </dl>
-      ${sum.breakdownIncomplete && !hypothetical ? `<p class="hint tone-warn">과거 계좌의 분할·대체입고 등 원가 기록이 불완전하여 손익 분해를 보류합니다.</p>` : ""}
+      ${sum.breakdownIncomplete && !hypothetical ? `<p class="hint">과거 계좌가 섞이면 손익 나눠 보기는 없습니다.</p>` : ""}
       ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
@@ -660,15 +665,18 @@ function paintComparison() {
   const m=state.model, w=m.worth, body=disclosure.querySelector("[data-compare-body]");
   if (!w?.t?.length) {body.textContent="비교할 평가 이력이 없습니다.";return;}
   const period=presetWindow(w.t), basis=usd()?inUsd(w):w;
+  // 전체 기간은 계좌마다 기록 시작일이 달라 같은 기초일이 없다: 각 계좌의 기록 시작부터 재고 시작일을 함께 보여 준다(순위 없음).
+  const own=win.preset==="all";
   const start=w.t[Math.max(0,w.t.indexOf(period.from)-1)];
   const rows=compareKeys().map(k=>{
     const result=worthSeries(basis,k,period);
     const s=result.sum;
-    const comparable=s && s.from===start && s.to===period.to && !result.coverage?.length;
-    return `<tr><th scope="row">${esc(accountShort(k))}</th><td>${comparable ? esc(won(s.pnl)) : "–"}</td><td class="fig ${comparable ? "tone-"+tone(s.pnl) : ""}">${comparable && s.rate!=null ? pct(s.rate,2) : "–"}</td></tr>`;
+    const ok=s && s.to===period.to && (own ? !result.archiveGaps?.length : s.from===start && !result.coverage?.length);
+    const rate=!ok ? "–" : s.rate!=null ? pct(s.rate,2) : s.principal<=0 ? "전액 출금" : "–";
+    return `<tr><th scope="row">${esc(accountShort(k))}</th>${own?`<td>${ok?esc(rangeDate(s.from)):"–"}</td>`:""}<td>${ok ? esc(won(s.pnl)) : "–"}</td><td class="fig ${ok && s.rate!=null ? "tone-"+tone(s.pnl) : ""}">${rate}</td></tr>`;
   }).join("");
-  body.innerHTML=`<p class="hint">실제 이력 · ${esc(start)} 기초 → ${esc(period.to)} 기말 · ${usd()?"USD":"KRW"}. 현재 시세와 가상 증여는 제외합니다.</p>
-    <table class="asset-compare-table"><thead><tr><th scope="col">계좌</th><th scope="col">투자손익</th><th scope="col">수익률</th></tr></thead><tbody>${rows}</tbody></table>
+  body.innerHTML=`<p class="hint">실제 이력 · ${own?"계좌별 기록 시작":esc(start)+" 기초"} → ${esc(period.to)} 기말 · ${usd()?"USD":"KRW"}</p>
+    <table class="asset-compare-table"><thead><tr><th scope="col">계좌</th>${own?'<th scope="col">시작</th>':""}<th scope="col">투자손익</th><th scope="col">수익률</th></tr></thead><tbody>${rows}</tbody></table>
 `;
 }
 
@@ -760,10 +768,8 @@ function worthNote(keys) {
   const first = k => w.t[(w.v?.[k] || []).findIndex(Number.isFinite)];
   const rest = keys.filter(k => !traded.includes(k) && first(k));
   const lifeNote = keys.map(k=>{const l=accountLifecycle(w,k); if(!l || l.invalid || l.first<0)return null;return `${esc(accountShort(k))}: ${esc(w.t[l.first])}~${esc(w.t[l.last])}`;}).filter(Boolean);
-  return `<p class="hint foot">${[
-    ...traded.map(k => `${esc(topic(accountShort(k)))} 증권사 거래내역(${md(w.trades[k].from)}~${md(w.trades[k].through)}, ${k === "namu" ? "원·달러·엔화 예수금과 RP 포함" : "원·달러 예수금과 RP 포함"})`),
-    rest.length ? `${esc(topic(rest.map(k => accountShort(k)).join("·")))} 계좌 설정 변경 기록(${md(first(rest[0]))}부터)` : "",
-  ].filter(Boolean).join(", ")}으로 평가일에 사용 가능한 종가에 맞춰 다시 계산합니다.${lifeNote.length ? ` 관측 범위(${lifeNote.join(" · ")})는 실제 계좌 개설·폐쇄일을 뜻하지 않습니다.` : ""} 투자손익 = 기말 − 기초 − 순 입출금, 투자수익률 = 투자손익 ÷ 투자원금(기초 + 순 입출금). 순 입출금은 거래내역의 이체·충전·출금과 주식 대체(그날 종가), 계좌 설정이 바뀐 날은 그날 종가로 잰 차이입니다.</p>`;
+  const est = keys.filter(k => w.estimated?.[k]).map(k => `${esc(accountShort(k))} ${esc(w.estimated[k])}`);
+  return `<p class="hint foot">증권사 거래내역과 종가로 날마다 다시 계산합니다. 수익률 = 투자손익 ÷ (기초 + 순입출금).${est.length ? ` 추정: ${est.join(" · ")}.` : ""}</p>`;
 }
 
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
