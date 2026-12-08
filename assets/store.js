@@ -20,6 +20,12 @@ export function historicalAccountKeys(worth) {
     accountLifecycle(worth,k)?.configuredNow === false);
 }
 
+// The archive group is atomic: never silently include just one broker.
+export function historicalScopeKeys(worth, include = true, shared = false) {
+  if (!include || shared) return [];
+  const keys = historicalAccountKeys(worth);
+  return keys.length === HISTORICAL_BROKERS.length ? keys : [];
+}
 export const state = { repo: null, model: null, strategy: null, loadedAt: 0 };
 
 const KST = { timeZone: "Asia/Seoul" };
