@@ -59,7 +59,8 @@ function sliderBox(t, w) {
 function overviewPath(t) {
   const v = state.model.worth?.v || {}, keys = selectedKeys().filter(k => Array.isArray(v[k]));
   if (!keys.length || t.length < 2) return "";
-  const sum = t.map((_, i) => { let x = 0, ok = false; for (const k of keys) if (Number.isFinite(v[k][i])) { x += v[k][i]; ok = true; } return ok ? x : null; });
+  const first = Object.fromEntries(keys.map(k => [k, v[k].findIndex(Number.isFinite)]));
+  const sum = t.map((_, i) => { let x = 0, ok = false; for (const k of keys) { if (Number.isFinite(v[k][i])) { x += v[k][i]; ok = true; } else if (first[k] < 0 || i >= first[k]) return null; } return ok ? x : null; });
   const vals = sum.filter(x => x != null);
   if (vals.length < 2) return "";
   const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
@@ -545,6 +546,7 @@ function paintTrends(m, t) {
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
       </dl>
+      ${sum.breakdownIncomplete && !hypothetical ? `<p class="hint tone-warn">과거 계좌의 분할·대체입고 등 원가 기록이 불완전하여 손익 분해를 보류합니다.</p>` : ""}
       ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
@@ -755,7 +757,7 @@ function worthNote(keys) {
   const rest = keys.filter(k => !traded.includes(k) && first(k));
   const lifeNote = keys.map(k=>{const l=accountLifecycle(w,k); if(!l || l.invalid || l.first<0)return null;return `${esc(accountShort(k))}: ${esc(w.t[l.first])}~${esc(w.t[l.last])}`;}).filter(Boolean);
   return `<p class="hint foot">${[
-    ...traded.map(k => `${esc(topic(accountShort(k)))} 증권사 거래내역(${md(w.trades[k].from)}~${md(w.trades[k].through)}, 원·달러 예수금과 RP 포함)`),
+    ...traded.map(k => `${esc(topic(accountShort(k)))} 증권사 거래내역(${md(w.trades[k].from)}~${md(w.trades[k].through)}, ${k === "namu" ? "원·달러·엔화 예수금과 RP 포함" : "원·달러 예수금과 RP 포함"})`),
     rest.length ? `${esc(topic(rest.map(k => accountShort(k)).join("·")))} 계좌 설정 변경 기록(${md(first(rest[0]))}부터)` : "",
   ].filter(Boolean).join(", ")}으로 평가일에 사용 가능한 종가에 맞춰 다시 계산합니다.${lifeNote.length ? ` 관측 범위(${lifeNote.join(" · ")})는 실제 계좌 개설·폐쇄일을 뜻하지 않습니다.` : ""} 투자손익 = 기말 − 기초 − 순 입출금, 투자수익률 = 투자손익 ÷ 투자원금(기초 + 순 입출금). 순 입출금은 거래내역의 이체·충전·출금과 주식 대체(그날 종가), 계좌 설정이 바뀐 날은 그날 종가로 잰 차이입니다.</p>`;
 }
