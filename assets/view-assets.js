@@ -517,10 +517,6 @@ function paintTrends(m, t) {
       chart.innerHTML = ""; if (detail) detail.innerHTML = "";
       return;
     }
-    // 과거 계좌(토스·나무)를 포함했을 때 그 몫: 같은 기간의 과거 계좌만 따로 잰 손익
-    const past = !hypothetical && el.dataset.trend === "0" ? keys.filter(k => HISTORICAL_BROKERS.includes(k)) : [];
-    const pastSum = past.length ? worthSeries(source, past, w).sum : null;
-    const archive = pastSum ? won(pastSum.pnl) : "";
     const shownMarks = window.saFamily ? [] : hypothetical ? marks.filter(x => !/증여/.test(x.label)) : marks;
     const legend = shownMarks.length ? `<ul class="ln-legend">${shownMarks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
     const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
@@ -536,7 +532,6 @@ function paintTrends(m, t) {
       ${delta}
       ${archiveGaps?.length ? `<p class="hint tone-warn">${esc(archiveGaps.map(accountShort).join(" · "))} 일부 시세 없음: 그래프 빈 구간</p>` : ""}
       ${coverage?.length ? `<p class="hint">기록 시작: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(rangeDate(x.from))}`).join(" · ")}</p>` : ""}
-      ${archive ? `<p class="hint">과거 계좌 몫 ${archive}</p>` : ""}
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
