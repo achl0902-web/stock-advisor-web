@@ -511,12 +511,6 @@ html.family #settings-link { display: none; }
 .gift-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .gift-mode button { min-width: 0; min-height: 44px; padding: 8px; font-size: 13px; white-space: normal; }
 .gift-settings-body .hint { margin: 0; }
-.history-scope { display:grid; gap:0; }
-.history-scope button { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; width:100%; padding:8px 0; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer; }
-.history-scope button b { color:var(--sub); font-size:13px; }
-.history-scope button[aria-pressed="true"] b { color:var(--accent); }
-.history-scope button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.history-scope button:disabled { opacity:.65; cursor:default; }
 .gift-scenario-label { display: inline-flex; width: fit-content; max-width: 100%; padding: 5px 9px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-wash); color: var(--accent); font-size: 12px; font-weight: 700; }
 .gift-delta { margin: 0 0 10px; font-size: 13px; color: var(--sub); }
 .gift-delta b { color: var(--ink); }
