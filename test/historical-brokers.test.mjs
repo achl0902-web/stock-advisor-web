@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { historicalAccountKeys, worthSeries, livePositionsMatch } from "../assets/store.js";
+import { historicalAccountKeys, historicalScopeKeys, worthSeries, livePositionsMatch } from "../assets/store.js";
 
 const life = configured_now => ({ segments: [[0, "trade_history"]], first_observed_index: 0, last_observed_index: 3, configured_now });
 const meta = { terminal_zero: true, breakdown_complete: false };
@@ -12,7 +12,7 @@ const fixture = () => ({
   lifecycle: { version:1, accounts:{ main:life(true), toss:life(false), namu:life(false), kis:life(false) }},
   historical_accounts: { toss:meta, namu:meta, kis:meta }
 });
-test("only Toss and Namu are selectable historical accounts; independent scope changes affect P&L", () => {
+test("Toss and Namu are the only eligible archives; combined scope affects P&L", () => {
   const w = fixture();
   assert.deepEqual(historicalAccountKeys(w), ["toss","namu"]);
   assert.equal(worthSeries(w, ["main"]).sum.pnl,0);
@@ -32,4 +32,15 @@ test("missing endpoint or flow is not silently calculated", () => {
 });
 test("verified zero archived balance is neutral to live positions", () => {
   assert.equal(livePositionsMatch(fixture(), {main:{holdings:[], cash_krw:100}}, ["main","toss","namu"]),true);
+});
+
+test("archive scope is atomic, default included, and excluded from shared views", () => {
+  const w=fixture();
+  assert.deepEqual(historicalScopeKeys(w),["toss","namu"]);
+  assert.deepEqual(historicalScopeKeys(w,false),[]);
+  assert.deepEqual(historicalScopeKeys(w,true,true),[]);
+  assert.equal(worthSeries(w,["main",...historicalScopeKeys(w)]).sum.pnl,13);
+  assert.equal(worthSeries(w,["main",...historicalScopeKeys(w,false)]).sum.pnl,0);
+  delete w.historical_accounts.namu;
+  assert.deepEqual(historicalScopeKeys(w),[]);
 });
