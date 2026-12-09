@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { mockProduction } from "./helpers/mock-production.mjs";
+
+const time = "# TIME 미국S&P500액티브 (426020) 구성 변경 이력\n- 데이터: 테스트\n## 리밸런싱 일지 (1회)\n### 2026-11-30 · 회전율 4% · 종목 수 2→3 · 지수 노출 1→2%\n- **신규 편입** (1): Test (ABC US) 0.00% → 2.00%\n";
+const change = {key:"310210",name:"보로노이",type:"비중 축소",w0:0.81,w1:0.54,q0:3,q1:2,qty_change_pct:-33.3,
+  hypothesis:"기술이전·계약 관련 재평가 가능성",confidence:"낮음",evidence:[{id:"20261127000000",date:"2026-11-27",title:"임상 공시 (가상)"}]};
+const primary = {asof:"2026-11-27",first:"2026-11-25",observations:2,source_label:"공식 CU",missing_dates:["2026-11-26"],filing_status:"DART",
+  events:[{date:"2026-11-27",previous:"2026-11-25",count0:2,count1:2,turnover:3,gap:true,changes:[change]}],
+  holdings:[{code:"310210",name:"보로노이",weight:.54,qty:2}],monthly:[{date:"2026-11-27",count:2,top10:85}],note:"테스트"};
+const fallback = {asof:null,missing_dates:["2026-11-25"],source_label:"공시 미수집",
+  kis:{...primary,first:"2026-11-27",observations:1,events:[],source_label:"KIS CU 수량·현재가 기반 비중"},
+  secondary_events:[{date:"2026-11-27",changes:[change]}]};
+test("ETF route switches reports; official, KIS and secondary provenance stay distinct", {timeout:90000}, async()=>{
+  const server=await serveDemo();let browser;
+  try{
+    browser=await launchBrowser();
+    const origin=new URL(server.url).origin;
+    for(const [width,data] of [[390,fallback],[1280,primary]]){
+      const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:"reduce"});
+      try{
+        await mockProduction(ctx,origin,{extraRaw:{"etfwatch/reports/426020.md":time,"etfwatch/reports/0168K0.json":data}});
+        const page=await ctx.newPage();
+        await page.goto(origin+"/log.html#/market/etf");
+        await page.getByText("TIME 미국S&P500액티브 (426020)",{exact:true}).waitFor();
+        const bio=page.locator('[data-chip="0168K0"]');
+        await bio.click();
+        await page.getByText("TIGER 기술이전바이오액티브 (0168K0)",{exact:true}).waitFor();
+        assert.equal(await bio.getAttribute("aria-pressed"),"true");
+        await page.getByText("사유 추정",{exact:true}).first().waitFor();
+        assert.equal(await page.locator('a[href*="rcpNo=20261127000000"]').count(),1);
+        if(width===390){
+          await page.getByText("과거 구성 변경 사례 (2차 자료)",{exact:true}).waitFor();
+          await page.getByText("KIS CU 수량·현재가 기반 비중",{exact:false}).waitFor();
+        }else{
+          await page.getByText("공시 누락 포함",{exact:false}).waitFor();
+          assert.equal(await page.getByText("과거 구성 변경 사례 (2차 자료)",{exact:true}).count(),0);
+        }
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+        await page.locator('[data-chip="426020"]').click();
+        await page.getByText("TIME 미국S&P500액티브 (426020)",{exact:true}).waitFor();
+      }finally{await ctx.close();}
+    }
+  }finally{await browser?.close();await server.close();}
+});
