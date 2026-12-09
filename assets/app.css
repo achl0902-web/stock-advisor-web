@@ -1050,3 +1050,25 @@ html.family .no-token .tabbar { display: grid; }
 
 /* 기간 빠른 선택은 아래 고정 바로 대체: 숨긴 원본 버튼은 화면에 그리지 않는다 */
 .range-top[hidden] { display: none !important; }
+
+/* 시장 › 하락 비교 */
+.dd { display: grid; gap: 16px; min-width: 0; }
+@media (min-width: 1024px) { .dd { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; } }
+.dd-chart { display: block; width: 100%; max-width: 760px; height: auto; margin-top: 8px; font-family: var(--font-ui); font-size: 11px; }
+.dd-chart text { fill: var(--dim); }
+.dd-grid { stroke: var(--line); stroke-width: 1; }
+.dd-zero { stroke: var(--line-strong); stroke-width: 1; }
+.dd-now-line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; opacity: .45; }
+.dd-past { fill: none; stroke: var(--line-strong); stroke-width: 1.1; stroke-linejoin: round; opacity: .7; }
+.dd-past.is-similar { stroke: var(--sub); stroke-width: 1.6; opacity: 1; }
+.dd-cur { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.dd-dot { fill: var(--ink); }
+.dd-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--sub); }
+.dd-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.dd-table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+.dd-table th, .dd-table td { padding: 9px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; vertical-align: top; }
+.dd-table thead th { color: var(--sub); font-size: 12px; border-bottom-color: var(--line-strong); }
+.dd-table th[scope="row"], .dd-table thead th:first-child { text-align: left; }
+.dd-table th small, .dd-table td small { display: block; color: var(--dim); font-size: 11px; }
+.dd-table tr.is-now { background: var(--raised); }
+.dd-table tr.is-now th, .dd-table tr.is-now td { font-weight: 600; }
