@@ -30,11 +30,15 @@ test("ETF route switches reports; official, KIS and secondary provenance stay di
         await page.getByText("TIGER 기술이전바이오액티브 (0168K0)",{exact:true}).waitFor();
         assert.equal(await bio.getAttribute("aria-pressed"),"true");
         await page.getByText("리밸런싱 일지",{exact:true}).waitFor();
-        await page.getByText("매매 사후 평가",{exact:true}).waitFor();
-        await page.getByText("보로노이 · 사유 추정",{exact:true}).click();
+        const journal = page.locator(".rebal");
+        assert.equal(await journal.locator(".rebal-g .pill").first().innerText(),"보로노이 0.81→0.54%");
+        assert.equal(await journal.locator(".rebal-h").getByText("ETF인 공개 이력",{exact:false}).count(),0);
+        assert.equal(await journal.getByText("기술이전·계약 관련 재평가 가능성",{exact:false}).filter({visible:true}).count(),0);
+        await page.getByRole("button",{name:"2026-11-27 변경 사유 및 출처"}).click();
         assert.equal(await page.locator('a[href*="rcpNo=20261127000000"]').count(),1);
         if(width===390){
           await page.getByText("ETF인 공개 이력",{exact:false}).waitFor();
+          await page.getByText("자료 범위 및 사후 평가",{exact:true}).click();
           await page.getByText("비중 관측 2026-07-07",{exact:false}).waitFor();
         }else{
           await page.getByText("공시 누락 포함",{exact:false}).waitFor();
