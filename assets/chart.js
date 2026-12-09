@@ -36,7 +36,7 @@ export function dayText(d) {
 const charts = new Map();
 let seq = 0;
 
-export function line(points, { height = 240, fmt = String, marks = [], label = "" } = {}) {
+export function line(points, { height = 240, fmt = String, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step" } = {}) {
   const id = `ln${++seq}`;
   const vals = points.map(p => p.v).filter(v => v != null);
   if (vals.length < 2) return `<p class="hint">추이를 그릴 만큼 기록이 아직 없습니다.</p>`;
@@ -56,16 +56,16 @@ export function line(points, { height = 240, fmt = String, marks = [], label = "
   const area = r => `${path(r)}L${x(r.at(-1)).toFixed(1)},${H - pad.b}L${x(r[0]).toFixed(1)},${H - pad.b}Z`;
   const grid = [0.25, 0.5, 0.75].map(f => pad.t + f * (H - pad.t - pad.b));
   // 투자원금은 입출금이 있는 날만 바뀌는 계단
-  const refPath = refs.length ? points.map((p, i) => p.p == null ? "" : `${i && points[i - 1].p != null ? `L${x(i).toFixed(1)},${y(points[i - 1].p).toFixed(1)}L` : "M"}${x(i).toFixed(1)},${y(p.p).toFixed(1)}`).join("") : "";
+  const refPath = refs.length && referenceMode === "line" ? points.map((p,i)=>p.p == null ? "" : `${i && points[i-1].p != null ? "L" : "M"}${x(i).toFixed(1)},${y(p.p).toFixed(1)}`).join("") : refs.length ? points.map((p, i) => p.p == null ? "" : `${i && points[i - 1].p != null ? `L${x(i).toFixed(1)},${y(points[i - 1].p).toFixed(1)}L` : "M"}${x(i).toFixed(1)},${y(p.p).toFixed(1)}`).join("") : "";
   const last = points.length - 1 - [...points].reverse().findIndex(p => p.v != null);
   // 점은 SVG가 가로로 늘어나도 동그랗게 남도록 HTML로 얹는다
   const pos = i => `left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(points[i].v) / H * 100).toFixed(2)}%`;
-  charts.set(id, { points, fmt, marks, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)) });
+  charts.set(id, { points, fmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)) });
   const latest = points[last];
   return `<div class="line" data-line="${id}" role="group" aria-label="${esc(label)}. 날짜를 터치하거나 좌우 방향키로 탐색할 수 있습니다.">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
       ${grid.map(g => `<line class="ln-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${g}" y2="${g}"/>`).join("")}
-      ${runs.map(r => `<path class="ln-area" d="${area(r)}"/>`).join("")}
+      ${referenceMode === "line" ? "" : runs.map(r => `<path class="ln-area" d="${area(r)}"/>`).join("")}
       ${refPath ? `<path class="ln-ref" d="${refPath}"/>` : ""}
       ${runs.map(r => `<path class="ln-path" d="${path(r)}"/>`).join("")}
       <line class="ln-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}"/>
@@ -79,7 +79,7 @@ export function line(points, { height = 240, fmt = String, marks = [], label = "
   </div>
   <div class="ln-inspect" role="group" aria-label="차트 기록 날짜 탐색">
     <button type="button" data-line-step="-1" aria-label="이전 기록 날짜">이전</button>
-    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">평가액</span><b class="fig">${esc(fmt(latest.v))}</b>${latest.p != null ? `<small class="fig">투자원금 ${esc(fmt(latest.p))}</small>` : ""}</output>
+    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">${esc(valueLabel)}</span><b class="fig">${referenceMode === "line" ? esc(valueLabel)+" " : ""}${esc(fmt(latest.v))}</b>${latest.p != null ? `<small class="fig">${esc(referenceLabel)} ${esc(fmt(latest.p))}</small>` : ""}</output>
     <button type="button" data-line-step="1" aria-label="다음 기록 날짜" disabled>다음</button>
   </div>`;
 }
@@ -114,8 +114,8 @@ export function bindLines(root) {
       el.classList.add("is-on");
       tip.hidden = false;
       tip.textContent = "";
-      const b = document.createElement("b"); b.className = "fig"; b.textContent = c.fmt(p.v);
-      const r = p.p != null ? Object.assign(document.createElement("small"), { textContent: `원금 ${c.fmt(p.p)}` }) : null;
+      const b = document.createElement("b"); b.className = "fig"; b.textContent = (c.referenceMode === "line" ? c.valueLabel+" " : "") + c.fmt(p.v);
+      const r = p.p != null ? Object.assign(document.createElement("small"), { textContent: `${c.referenceMode === "line" ? c.referenceLabel : "원금"} ${c.fmt(p.p)}` }) : null;
       const s = document.createElement("small");
       const m = c.marks.find(x => x.t === p.t);
       s.textContent = dayText(p.t) + (m ? ` ${m.label}` : "");
@@ -125,10 +125,10 @@ export function bindLines(root) {
       if (output) {
         output.replaceChildren();
         const date = document.createElement("span"); date.textContent = dayText(p.t); date.setAttribute("aria-label", `선택 날짜 ${p.t}`);
-        const value = document.createElement("b"); value.className = "fig"; value.textContent = c.fmt(p.v);
-        const valueLabel = document.createElement("span"); valueLabel.className = "sr"; valueLabel.textContent = "평가액";
+        const value = document.createElement("b"); value.className = "fig"; value.textContent = (c.referenceMode === "line" ? c.valueLabel+" " : "") + c.fmt(p.v);
+        const valueLabel = document.createElement("span"); valueLabel.className = "sr"; valueLabel.textContent = c.valueLabel;
         output.append(date, valueLabel, value);
-        if (p.p != null) { const principal = document.createElement("small"); principal.className = "fig"; principal.textContent = `투자원금 ${c.fmt(p.p)}`; output.append(principal); }
+        if (p.p != null) { const principal = document.createElement("small"); principal.className = "fig"; principal.textContent = `${c.referenceLabel} ${c.fmt(p.p)}`; output.append(principal); }
       }
       if (prev) prev.disabled = idx === valid[0];
       if (next) next.disabled = idx === valid.at(-1);
