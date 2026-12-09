@@ -986,19 +986,19 @@ function renderBioEtf(data) {
     <p class="lede">CU당 수량과 비중을 비교합니다. 매매 이유는 공시 시점과 구성 변화를 대조한 추정이며 운용사의 확인된 의도가 아닙니다.</p>
     <p class="hint"><a class="more" href="https://investments.miraeasset.com/tigeretf/ko/product/search/detail/index.do?ksdFund=KR70168K0008" target="_blank" rel="noopener noreferrer">미래에셋 일별 납입자산구성내역</a> · ${esc(d.filing_status || "공시 대조 대기")}</p>
     ${missing.length ? `<details class="panel"><summary>미수집 거래일 ${missing.length}일 · 누락 전후 비교는 기간 변화로 표시</summary><p class="hint">${missing.map(esc).join(", ")}</p></details>` : ""}
-    <p class="hint">${esc(d.source_label || "공시 수집 대기")}${usingKis ? " · 과거 원천 공시는 미수집 상태" : ""}</p>
+    <p class="hint">${esc(d.source_label || "공시 수집 대기")}${usingKis ? " · 과거 원천 공시는 미수집 상태 · 조회 대상 일부일 수 있음" : ""}</p>
     ${!d.asof ? '<p class="none">아직 확인된 일별 CU 원천 자료가 없습니다. 편입·편출을 추정 데이터로 채우지 않습니다.</p>' : `
       <div class="etf">
         <section class="panel">
           ${head("구성 변경 일지", `<span class="hint">${events.length}회, 최근 순</span>`)}
           ${shown.length ? `<ol class="rebal">${shown.map(e => `<li>
-            <div class="rebal-h"><b class="fig">${esc(e.date)}</b><span class="hint">${usingKis ? "직전 조회" : "직전 공시"} ${esc(e.previous)} · 종목 ${number(e.count0,0)}→${number(e.count1,0)} · 회전율 추정 ${number(e.turnover)}%${e.major ? " · 주요 변경" : ""}${e.gap ? " · 공시 누락 포함" : ""}</span></div>
+            <div class="rebal-h"><b class="fig">${esc(e.date)}</b><span class="hint">${usingKis ? "직전 조회" : "직전 공시"} ${esc(e.previous)} · ${usingKis ? "조회 종목" : "종목"} ${number(e.count0,0)}→${number(e.count1,0)} · ${e.turnover == null ? "회전율 미확인" : "회전율 추정 " + number(e.turnover) + "%"}${e.major ? " · 주요 변경" : ""}${e.gap ? " · 공시 누락 포함" : ""}</span></div>
             ${(e.changes || []).map(x => renderChange(x)).join("")}
           </li>`).join("")}</ol>` : '<p class="hint">비교 가능한 구성 변경이 아직 없습니다.</p>'}
           ${events.length > 6 ? `<button class="btn btn-ghost" type="button" id="etf-more">${etfAll ? "최근 6회만 보기" : `나머지 ${events.length-6}회 더 보기`}</button>` : ""}
         </section>
         <section class="panel">
-          ${head("최근 구성종목", `<span class="hint">${esc(d.asof)} 기준</span>`)}
+          ${head(usingKis ? "최근 조회 종목" : "최근 구성종목", `<span class="hint">${esc(d.asof)} 기준</span>`)}
           <div class="md"><table><thead><tr><th scope="col">종목</th><th scope="col">비중</th><th scope="col">CU 수량</th></tr></thead><tbody>${(d.holdings || []).map(h => `<tr><td>${esc(h.name)} <small>${esc(h.code)}</small></td><td class="fig">${number(h.weight)}%</td><td class="fig">${number(h.qty,0)}</td></tr>`).join("")}</tbody></table></div>
           ${head("월별 구성 요약")}
           <div class="md"><table><thead><tr><th scope="col">기준일</th><th scope="col">종목 수</th><th scope="col">상위 10 비중</th></tr></thead><tbody>${(d.monthly || []).slice().reverse().map(m => `<tr><td>${esc(m.date)}</td><td>${number(m.count,0)}</td><td>${number(m.top10)}%</td></tr>`).join("")}</tbody></table></div>
