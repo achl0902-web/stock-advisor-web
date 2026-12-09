@@ -1047,6 +1047,28 @@ html.family .no-token .tabbar { display: grid; }
 .today-qld-rows div { display: flex; justify-content: space-between; gap: 12px; }
 .today-qld-rows dt { color: var(--sub); }
 .today-qld-rows dd { margin: 0; font-weight: 600; text-align: right; }
+/* 오늘: QLD 판단 회로(가상 전략이므로 보라 표시, 위험 축은 주의 노랑) */
+.qld-circuit { margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.qc-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 12px 0 6px; font-size: 13px; font-weight: 600; }
+.qc-title:first-child { margin-top: 0; }
+.qc-title .hint { font-size: 12px; font-weight: 400; }
+.qc-axes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.qc-axes li { padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--r-item); color: var(--sub); }
+.qc-axes li.is-on { border-color: var(--warn); background: var(--warn-wash); color: var(--warn); font-weight: 600; }
+.qc-axes li.qc-result { border-color: var(--virtual); background: var(--virtual-wash); color: var(--virtual); font-weight: 600; }
+.qc-axes li.qc-result::before { content: "→ "; }
+.qc-list { margin: 0; padding: 0; list-style: none; }
+.qc-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.qc-list li > span:first-child { display: grid; gap: 2px; min-width: 0; flex: 1 1 55%; }
+.qc-list small { color: var(--sub); font-size: 12px; }
+.qc-list li.is-met b::after { content: " ✓"; color: var(--sub); }
+.qc-need { display: flex; align-items: center; justify-content: flex-end; gap: 8px; text-align: right; font-size: 13px; flex: 0 1 45%; }
+.qc-need .fig { white-space: nowrap; }
+.qc-chip { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 12px; font-weight: 600; color: var(--sub); }
+.qc-chip.qc-near { border-color: var(--warn); color: var(--warn); }
+.qc-chip.qc-now { border-color: var(--warn); background: var(--warn); color: var(--bg); }
+.qc-more { margin-top: 8px; }
+.qc-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--sub); font-size: 13px; }
 
 /* 기간 빠른 선택은 아래 고정 바로 대체: 숨긴 원본 버튼은 화면에 그리지 않는다 */
 .range-top[hidden] { display: none !important; }

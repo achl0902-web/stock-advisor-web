@@ -3,6 +3,7 @@ import { state, accountGroup, accountView, accountShort, levelItems, nearest, up
 import { mergedView } from "./portfolio-merge.js";
 import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon } from "./ui.js";
+import { circuitModel, circuitHtml } from "./qld-circuit.js";
 
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
@@ -83,6 +84,7 @@ function qldBrief() {
   const trade = pending ? `다음 거래일 ${s.next === "in" ? "QLD 매수" : "QLD 매도"}` : md(rg?.date) ? `${md(rg.date)} 전후 ${out ? "QLD 매수" : "QLD 매도"}` : "예정 없음";
   return `<section class="panel today-qld ${out || pending ? "is-out" : ""}">${head("QLD 전략", link)}
     <dl class="today-qld-rows"><div><dt>상태</dt><dd>${esc(state1)}</dd></div><div><dt>복귀일</dt><dd class="fig">${esc(back)}</dd></div><div><dt>예상 매매일</dt><dd class="fig">${esc(trade)}</dd></div></dl>
+    ${s.stale ? "" : circuitHtml(circuitModel(s))}
     <p class="hint">가상 전략 · 실계좌 지시와 별도${s.stale ? " · 최신 종가 미확인" : ""}</p></section>`;
 }
 
