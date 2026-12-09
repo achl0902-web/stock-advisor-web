@@ -2,6 +2,7 @@
 import { fixtureFiles, dates } from "../../test/fixtures/f-design.mjs";
 export async function mockProduction(context, origin, options = {}) {
   const { raw, board } = fixtureFiles(options);
+  Object.assign(raw, options.extraRaw || {});
   const bySha = new Map();
   const tree = (files, prefix) => Object.keys(files).map((path, i) => {
     const sha = prefix + "-" + i;
