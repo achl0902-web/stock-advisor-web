@@ -11,7 +11,8 @@ const primary = {asof:"2026-11-27",first:"2026-11-25",observations:2,source_labe
   holdings:[{code:"310210",name:"보로노이",weight:.54,qty:2}],monthly:[{date:"2026-11-27",count:2,top10:85}],note:"테스트"};
 const fallback = {asof:null,missing_dates:["2026-11-25"],source_label:"공시 미수집",
   kis:{...primary,first:"2026-11-27",observations:1,events:[],source_label:"KIS CU 수량·현재가 기반 비중"},
-  secondary_events:[{date:"2026-11-27",changes:[change]}]};
+  weight_archive:{first:"2026-07-07",asof:"2026-12-09",observations:103,rows:3398,note:"비중만 확인",monthly:[{date:"2026-12-09",count:1,top5:[{name:"보로노이",weight:.54}]}]},
+  secondary_events:[{date:"2026-11-27",source_label:"ETF인 공개 이력",date_basis:"자료 표시 변경일",changes:[change]}]};
 test("ETF route switches reports; official, KIS and secondary provenance stay distinct", {timeout:90000}, async()=>{
   const server=await serveDemo();let browser;
   try{
@@ -28,14 +29,16 @@ test("ETF route switches reports; official, KIS and secondary provenance stay di
         await bio.click();
         await page.getByText("TIGER 기술이전바이오액티브 (0168K0)",{exact:true}).waitFor();
         assert.equal(await bio.getAttribute("aria-pressed"),"true");
-        await page.getByText("사유 추정",{exact:true}).first().waitFor();
+        await page.getByText("리밸런싱 일지",{exact:true}).waitFor();
+        await page.getByText("매매 사후 평가",{exact:true}).waitFor();
+        await page.getByText("보로노이 · 사유 추정",{exact:true}).click();
         assert.equal(await page.locator('a[href*="rcpNo=20261127000000"]').count(),1);
         if(width===390){
-          await page.getByText("과거 구성 변경 사례 (2차 자료)",{exact:true}).waitFor();
-          await page.getByText("KIS CU 수량·현재가 기반 비중",{exact:false}).waitFor();
+          await page.getByText("ETF인 공개 이력",{exact:false}).waitFor();
+          await page.getByText("비중 관측 2026-07-07",{exact:false}).waitFor();
         }else{
           await page.getByText("공시 누락 포함",{exact:false}).waitFor();
-          assert.equal(await page.getByText("과거 구성 변경 사례 (2차 자료)",{exact:true}).count(),0);
+          assert.equal(await page.getByText("ETF인 공개 이력",{exact:false}).count(),0);
         }
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
         await page.locator('[data-chip="426020"]').click();

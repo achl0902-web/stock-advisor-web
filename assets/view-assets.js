@@ -961,59 +961,36 @@ function bindEtf() {
   });
   document.getElementById("etf-more")?.addEventListener("click", () => { etfAll = !etfAll; renderEtf(); });
 }
-function renderBioEtf(data) {
-  const official = data || {};
-  const usingKis = !official.asof && !!official.kis?.asof;
-  const d = usingKis ? official.kis : official;
-  const events = Array.isArray(d.events) ? d.events : [];
-  const shown = etfAll ? events : events.slice(0, 6);
-  const number = (n, digits=2) => n != null && Number.isFinite(Number(n)) ? nf(digits).format(Number(n)) : "–";
-  const evidence = e => (Array.isArray(e.evidence) ? e.evidence : []).map(f => {
-    const label = esc(f.date) + " · " + esc(f.title);
-    return /^\d{14}$/.test(f.id || "") ? `<li><a class="more" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${esc(f.id)}" target="_blank" rel="noopener noreferrer">${label}</a></li>` : `<li>${label}</li>`;
-  }).join("");
-  const coverage = d.asof ? `${esc(d.first)} ~ ${esc(d.asof)} · ${number(d.observations,0)}개 ${usingKis ? "조회일" : "공시일"}` : "일별 구성 공시 미수집";
-  const missing = Array.isArray(official.missing_dates) ? official.missing_dates : [];
-  const secondary = Array.isArray(official.secondary_events) ? official.secondary_events : [];
-  const renderChange = (x, relative=false) => `<div class="bio-etf-change">
-    <div class="rebal-h"><b>${esc(x.name)} <span class="hint">${esc(x.key)}</span></b><span class="tone-${KIND[x.type] === "in" ? "up" : KIND[x.type] === "out" ? "down" : "flat"}">${esc(x.type)}</span></div>
-    <p class="fig">비중 ${number(x.w0)}→${number(x.w1)}% · ${relative ? (x.qty_change_pct == null ? "절대 수량 미확인" : "수량 변화율 " + number(x.qty_change_pct,1) + "%") : "CU 수량 " + number(x.q0,0) + "→" + number(x.q1,0)}</p>
-    <p><b>사유 추정</b> ${esc(x.hypothesis)} <span class="hint">· ${esc(x.confidence)}</span></p>
-    ${x.evidence?.length ? `<ul class="plain">${evidence(x)}</ul>` : '<p class="hint">대조 기간에 확인된 관련 공시 없음 또는 수집 미완료.</p>'}
-  </div>`;
-  return `
-    <header class="worth"><span>${coverage}</span><b>TIGER 기술이전바이오액티브 (0168K0)</b></header>
-    <p class="lede">CU당 수량과 비중을 비교합니다. 매매 이유는 공시 시점과 구성 변화를 대조한 추정이며 운용사의 확인된 의도가 아닙니다.</p>
-    <p class="hint"><a class="more" href="https://investments.miraeasset.com/tigeretf/ko/product/search/detail/index.do?ksdFund=KR70168K0008" target="_blank" rel="noopener noreferrer">미래에셋 일별 납입자산구성내역</a> · ${esc(d.filing_status || "공시 대조 대기")}</p>
-    ${missing.length ? `<details class="panel"><summary>미수집 거래일 ${missing.length}일 · 누락 전후 비교는 기간 변화로 표시</summary><p class="hint">${missing.map(esc).join(", ")}</p></details>` : ""}
-    <p class="hint">${esc(d.source_label || "공시 수집 대기")}${usingKis ? " · 과거 원천 공시는 미수집 상태 · 조회 대상 일부일 수 있음" : ""}</p>
-    ${!d.asof ? '<p class="none">아직 확인된 일별 CU 원천 자료가 없습니다. 편입·편출을 추정 데이터로 채우지 않습니다.</p>' : `
-      <div class="etf">
-        <section class="panel">
-          ${head("구성 변경 일지", `<span class="hint">${events.length}회, 최근 순</span>`)}
-          ${shown.length ? `<ol class="rebal">${shown.map(e => `<li>
-            <div class="rebal-h"><b class="fig">${esc(e.date)}</b><span class="hint">${usingKis ? "직전 조회" : "직전 공시"} ${esc(e.previous)} · ${usingKis ? "조회 종목" : "종목"} ${number(e.count0,0)}→${number(e.count1,0)} · ${e.turnover == null ? "회전율 미확인" : "회전율 추정 " + number(e.turnover) + "%"}${e.major ? " · 주요 변경" : ""}${e.gap ? " · 공시 누락 포함" : ""}</span></div>
-            ${(e.changes || []).map(x => renderChange(x)).join("")}
-          </li>`).join("")}</ol>` : '<p class="hint">비교 가능한 구성 변경이 아직 없습니다.</p>'}
-          ${events.length > 6 ? `<button class="btn btn-ghost" type="button" id="etf-more">${etfAll ? "최근 6회만 보기" : `나머지 ${events.length-6}회 더 보기`}</button>` : ""}
-        </section>
-        <section class="panel">
-          ${head(usingKis ? "최근 조회 종목" : "최근 구성종목", `<span class="hint">${esc(d.asof)} 기준</span>`)}
-          <div class="md"><table><thead><tr><th scope="col">종목</th><th scope="col">비중</th><th scope="col">CU 수량</th></tr></thead><tbody>${(d.holdings || []).map(h => `<tr><td>${esc(h.name)} <small>${esc(h.code)}</small></td><td class="fig">${number(h.weight)}%</td><td class="fig">${number(h.qty,0)}</td></tr>`).join("")}</tbody></table></div>
-          ${head("월별 구성 요약")}
-          <div class="md"><table><thead><tr><th scope="col">기준일</th><th scope="col">종목 수</th><th scope="col">상위 10 비중</th></tr></thead><tbody>${(d.monthly || []).slice().reverse().map(m => `<tr><td>${esc(m.date)}</td><td>${number(m.count,0)}</td><td>${number(m.top10)}%</td></tr>`).join("")}</tbody></table></div>
-          <p class="hint">${esc(d.note)}</p>
-        </section>
-      </div>`}
-    ${secondary.length ? `<section class="panel">
-      ${head("과거 구성 변경 사례 (2차 자료)", `<span class="hint">선별 ${secondary.length}건 · 전체 이력 아님</span>`)}
-      <p class="hint">공식 CU 원자료가 확보되지 않은 구간의 별도 참고 사례입니다. 원천 공시 비교와 합산하지 않습니다.</p>
-      <ol class="rebal">${secondary.map(e => `<li>
-        <div class="rebal-h"><b class="fig">${esc(e.date)}</b><a class="more" href="https://etfin.kr/etf/0168K0${e.date === "2026-12-04" ? "?from=237690" : "?changes=1"}" target="_blank" rel="noopener noreferrer">ETF인 공개 자료</a></div>
-        ${(e.changes || []).map(x => renderChange(x,true)).join("")}
-      </li>`).join("")}</ol>
-    </section>` : ""}
-  `;
+function bioLog(data) {
+  const d = data || {};
+  const groups = new Map();
+  // Separate official date, KIS observation date and article/report date; never
+  // join them as if they were consecutive official disclosures.
+  const add = (row, source, basis) => {
+    const id = [source, basis, row.date].join("|");
+    if (!groups.has(id)) groups.set(id, {...row, source_url:row.source, source, basis, changes: []});
+    groups.get(id).changes.push(...(row.changes || []));
+  };
+  for (const e of d.events || []) add(e,"공식 CU 공시", "공시일");
+  for (const e of d.kis?.events || []) add(e,"KIS 조회 자료", "조회일");
+  for (const e of d.secondary_events || []) add(e,e.source_label || "공개 2차 자료",e.date_basis || "자료 표시일");
+  return [...groups.values()].sort((a,b)=>b.date.localeCompare(a.date)).map(e => {
+    const types = [...new Set(e.changes.map(x=>x.type))];
+    return {...e, count: e.count0 != null && e.count1 != null ? e.count0+"→"+e.count1 : null,
+      groups: types.map(kind=>({kind,items:e.changes.filter(x=>x.type===kind).map(x=>({
+        name:x.name,tick:x.key,from:x.w0,to:x.w1,qty:x.qty_change_pct,hypothesis:x.hypothesis,
+        confidence:x.confidence,evidence:x.evidence || [],source:x.source || e.source_url || (String(e.source).startsWith("https://")?e.source:null)
+      }))}))};
+  });
+}
+function etfEvidence(item) {
+  if (!item.hypothesis) return "";
+  return `<details class="bio-etf-change">
+    <summary>${esc(item.name)} · 사유 추정</summary>
+    <p>${esc(item.hypothesis)} <span class="hint">· ${esc(item.confidence || "운용 의도 미확인")}</span></p>
+    ${item.source && /^https:\/\//.test(item.source) ? `<p><a class="more" href="${esc(item.source)}" target="_blank" rel="noopener noreferrer">변경 자료 원문</a></p>` : ""}
+    ${item.evidence?.length ? `<ul class="plain">${item.evidence.map(f=>`<li>${/^\d{14}$/.test(f.id||"")?`<a class="more" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${esc(f.id)}" target="_blank" rel="noopener noreferrer">${esc(f.date)} · ${esc(f.title)}</a>`:`${esc(f.date)} · ${esc(f.title)}`}</li>`).join("")}</ul>`:""}
+  </details>`;
 }
 export async function renderEtf(restoreFocus = false) {
   const token = ++etfRequest;
@@ -1023,45 +1000,45 @@ export async function renderEtf(restoreFocus = false) {
   const code = etfCode;
   const current = () => token === etfRequest && view.querySelector('.seg [aria-current][href="#/market/etf"]');
   const focus = () => { if (restoreFocus) view.querySelector(`[data-chip="${code}"]`)?.focus({preventScroll:true}); };
-  if (code === "0168K0") {
-    const data = await repo.json("etfwatch/reports/0168K0.json").catch(() => null);
-    if (!current()) return;
-    view.innerHTML = etfHeader() + renderBioEtf(data);
-    bindEtf(); focus();
-    return;
-  }
-  const [md, ev] = await Promise.all([
-    repo.text(`etfwatch/reports/${code}.md`).catch(() => null),
+  const bio = code === "0168K0";
+  const [md, ev, data] = await Promise.all([
+    bio ? Promise.resolve(null) : repo.text(`etfwatch/reports/${code}.md`).catch(() => null),
     repo.text(`etfwatch/reports/${code}_eval.md`).catch(() => null),
+    bio ? repo.json("etfwatch/reports/0168K0.json").catch(() => null) : Promise.resolve(null),
   ]);
   if (!current()) return;
-  if (!md) { view.innerHTML = `${etfHeader()}<p class="none">감시 리포트가 없습니다.</p>`; bindEtf(); focus(); return; }
-  const title = md.match(/^# (.*)$/m)?.[1]?.replace(/ 구성 변경 이력$/, "") || code;
-  const dataLine = md.match(/^- 데이터: (.*)$/m)?.[1] || "";
-  const log = parseRebalLog(md);
+  if (!md && !bio) { view.innerHTML = `${etfHeader()}<p class="none">감시 리포트가 없습니다.</p>`; bindEtf(); focus(); return; }
+  const title = bio ? "TIGER 기술이전바이오액티브 (0168K0)" : md.match(/^# (.*)$/m)?.[1]?.replace(/ 구성 변경 이력$/, "") || code;
+  const dataLine = bio ? (data?.asof ? `공식 CU ${data.first} ~ ${data.asof} · ${data.observations}개 공시일` : "공식 일별 CU 이력 미확보") : md.match(/^- 데이터: (.*)$/m)?.[1] || "";
+  const log = bio ? bioLog(data) : parseRebalLog(md);
+  const missing = bio ? data?.missing_dates || [] : [];
   const shown = etfAll ? log : log.slice(0, 6);
   const evPeriods = ev ? (ev.split(/^## 기간별.*$/m)[1] || "").split(/^## /m)[0] : "";
   const evSummary = ev ? (ev.match(/^- 리밸런싱 \d+회.*$/gm) || []) : [];
   view.innerHTML = `
     ${etfHeader()}
     <header class="worth"><span>${esc(dataLine)}</span><b>${esc(title)}</b></header>
-    <p class="lede">하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다.</p>
+    <p class="lede">${bio ? "CU 수량 변화와 공개 변경 자료를 표시합니다. 변경 사유는 추정이며 공시일·조회일·기사일을 구분합니다." : "하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다."}</p>
+    ${bio && missing.length ? `<details><summary class="hint">공식 자료 미수집 ${missing.length}거래일 · 전체 이력 아님</summary><p class="hint">${missing.map(esc).join(", ")}</p></details>` : ""}
+    ${bio && data?.weight_archive ? `<details class="panel"><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
     <div class="etf">
       <section class="panel">
-        ${head("리밸런싱 일지", `<span class="hint">${log.length}회, 최근 순</span>`)}
+        ${head("리밸런싱 일지", `<span class="hint">${log.length}회${bio ? ` · 변경 ${log.reduce((n,e)=>n+e.groups.reduce((m,g)=>m+g.items.length,0),0)}건` : ""}, 최근 순</span>`)}
         <ol class="rebal">${shown.map(e => `<li>
-          <div class="rebal-h"><b class="fig">${esc(e.date)}</b><span class="hint">회전율 ${esc(e.turnover)}%, 종목 ${esc(e.count)}, 지수 노출 ${esc(e.idx)}</span></div>
+          <div class="rebal-h"><b class="fig">${esc(e.date)}</b><span class="hint">${bio ? [e.source,e.basis,e.gap?"공시 누락 포함":null,e.turnover!=null?"회전율 "+e.turnover+"%":null,e.count?"종목 "+e.count:null].filter(Boolean).map(esc).join(" · ") : `회전율 ${esc(e.turnover)}%, 종목 ${esc(e.count)}, 지수 노출 ${esc(e.idx)}`}</span></div>
           ${e.groups.map(g => `<div class="rebal-g"><span class="tone-${KIND[g.kind] === "in" ? "up" : KIND[g.kind] === "out" ? "down" : "flat"}">${esc(g.kind)}</span><span>${g.items.map(it => it.tick
-            ? `<span class="pill" title="${esc(it.name)}"><b>${esc(it.tick)}</b> ${nf(2).format(it.from)}→${nf(2).format(it.to)}%</span>`
+            ? `<span class="pill" title="${esc(it.name)}"><b>${esc(bio?it.name:it.tick)}</b> ${it.from==null?"–":nf(2).format(it.from)}→${it.to==null?"–":nf(2).format(it.to)}%${bio&&it.qty!=null?` · 수량 ${it.qty>0?"+":""}${nf(1).format(it.qty)}%`:""}</span>`
             : `<span class="pill">${esc(it.name)}</span>`).join("")}</span></div>`).join("")}
+          ${bio ? e.groups.flatMap(g=>g.items).map(etfEvidence).join("") : ""}
         </li>`).join("")}</ol>
+        ${bio && !log.length ? '<p class="hint">확인된 구성 변경 내역 없음</p>' : ""}
         ${log.length > 6 ? `<button class="btn btn-ghost" type="button" id="etf-more">${etfAll ? "최근 6회만 보기" : `나머지 ${log.length - 6}회 더 보기`}</button>` : ""}
       </section>
-      ${ev ? `<section class="panel">
+      ${ev || bio ? `<section class="panel">
         ${head("매매 사후 평가")}
         ${evSummary.length ? `<ul class="plain">${evSummary.map(l => `<li>${inline(l.replace(/^- /, ""))}</li>`).join("")}</ul>` : ""}
-        <div class="md">${markdown(evPeriods)}</div>
-        <p class="hint">매매 효과 = 실제 보유 수익 − 첫날 보유를 그대로 둔 수익.</p>
+        ${ev ? `<div class="md">${markdown(evPeriods)}</div>
+        <p class="hint">매매 효과 = 실제 보유 수익 − 첫날 보유를 그대로 둔 수익.</p>` : '<p class="hint">연속된 공식 CU 원자료와 가격이 부족하여 사후 평가를 산출하지 않았습니다.</p>'}
       </section>` : ""}
     </div>`;
   bindEtf(); focus();
