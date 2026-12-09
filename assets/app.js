@@ -6,7 +6,6 @@ import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario } from "./view-assets.js";
-import { renderDrawdown } from "./view-drawdown.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -15,7 +14,7 @@ const syncEl = document.getElementById("sync");
 const ROUTES = {
   "today": ["today", renderToday],
   "log": ["log", renderRuns, "narrow"], "log/score": ["log", renderScore, "narrow"],
-  "market/levels": ["sise", renderLevels], "market/etf": ["sise", renderEtf], "market/drawdown": ["sise", renderDrawdown],
+  "market/levels": ["sise", renderLevels], "market/etf": ["sise", renderEtf],
   "log/levels": ["sise", renderLevels], "log/etf": ["sise", renderEtf],
   "runs": ["log", renderRuns, "narrow"], "score": ["log", renderScore, "narrow"],
   "assets": ["assets", renderAccounts],

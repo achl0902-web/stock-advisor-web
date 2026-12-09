@@ -861,7 +861,6 @@ function StockBoardApp() {
                 children: [
                   jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
                   jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
-                  jsx("a", { href: "log.html#/market/drawdown", children: "하락 비교" }),
                 ],
               }),
             ],
