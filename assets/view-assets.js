@@ -1,7 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
-import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned, chart as etfComparisonChart } from "./etf-performance.js";
+import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
@@ -1038,14 +1038,15 @@ function bindEtfComparison(report) {
     syncPeriodDock();
     const w=presetWindow(t,etfPeriod);
     const p=etfReturnPeriod(rows,w.from,w.to);
-    if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';details.innerHTML="";return;}
+    if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';details.innerHTML="";bindLines(result);return;}
     const num=(v,unit="%")=>esc(etfSigned(v,unit));
     const colored=(v,unit)=>`<b class="fig tone-${tone(v)}">${num(v,unit)}</b>`;
     result.innerHTML=`<p class="asset-period-label">성과 기간 <span class="fig">${p.first} – ${p.last}</span> · KRW</p>
-      <div class="perf"><div><span>TIME 초과수익률</span>${colored(p.excess,"%p")}</div></div>
+      <div class="worth"><span>TIME − TIGER 초과수익률</span>${colored(p.excess,"%p")}</div>
       <div class="perf"><div><span>TIME 액티브</span>${colored(p.a)}</div><div><span>TIGER 패시브</span>${colored(p.b)}</div></div>
-      ${etfComparisonChart(p.points)}
+      ${line(p.points.map(x=>({t:x.date,v:x.a,p:x.b})),{fmt:etfSigned,label:"TIME과 TIGER 누적 수익률 비교",valueLabel:"TIME",referenceLabel:"TIGER",referenceMode:"line"})}
       <p class="ln-key"><span><i class="k-v"></i>TIME (426020)</span><span><i class="k-p"></i>TIGER (360750)</span></p>`;
+    bindLines(result);
     details.innerHTML=`<p class="hint">${p.days}개 공통 수익률 관측</p>
       <div class="md"><table><thead><tr><th scope="col">구분</th><th scope="col">TIME</th><th scope="col">TIGER</th></tr></thead><tbody>
       <tr><td>최대낙폭</td><td>${num(p.mddA)}</td><td>${num(p.mddB)}</td></tr>
