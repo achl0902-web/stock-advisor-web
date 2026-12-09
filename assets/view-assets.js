@@ -1108,6 +1108,8 @@ export async function renderEtf(restoreFocus = false) {
   const shown = etfAll ? log : log.slice(0, 6);
   const evPeriods = ev ? (ev.split(/^## 기간별.*$/m)[1] || "").split(/^## /m)[0] : "";
   const evSummary = ev ? (ev.match(/^- 리밸런싱 \d+회.*$/gm) || []) : [];
+  const evBasis = ev ? ev.match(/^- 기준일 (.*)$/m)?.[1] : null;
+  const evTrades = ev ? (ev.split(/^## 리밸런싱 일별.*$/m)[1] || "") : "";
   view.innerHTML = `
     ${etfHeader()}
     <header class="worth"><span>${esc(dataLine)}</span><b>${esc(title)}</b></header>
@@ -1122,9 +1124,11 @@ export async function renderEtf(restoreFocus = false) {
       </section>
       ${bio ? bioPerformance(performance) : ev ? `<section class="panel">
         ${head("매매 사후 평가")}
+        ${evBasis ? `<p class="hint">평가 기준 ${esc(evBasis)}</p>` : ""}
         ${evSummary.length ? `<ul class="plain">${evSummary.map(l => `<li>${inline(l.replace(/^- /, ""))}</li>`).join("")}</ul>` : ""}
         <div class="md">${markdown(evPeriods)}</div>
         <p class="hint">매매 효과 = 구성 반영 모의수익의 무매매 대비 상대수익률. 달러 기준 모의평가이며 실제 NAV가 아닙니다.</p>
+        ${evTrades ? `<details><summary>리밸런싱별 기여도 보기</summary><div class="md">${markdown(evTrades)}</div></details>` : ""}
       </section>` : ""}
     </div>
     ${bio ? `<details><summary class="hint">자료 범위 및 사후 평가</summary><p class="hint">공식 CU 미수집 ${missing.length}거래일. 전체 이력 아님. 원본 부족으로 전체 무매매 기여도 미산출. KIS 관측일 및 공개 변경일은 원본 공시일과 다를 수 있습니다.</p>    ${data?.weight_archive ? `<details ><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
