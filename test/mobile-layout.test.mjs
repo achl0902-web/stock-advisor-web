@@ -32,7 +32,7 @@ test("모바일 하단 도크와 스크롤 고정 슬라이더가 분리되고 r
   assert.match(assets, /movePreservingFocus\(portable, floating, true\)/);
   assert.match(assets, /movePreservingFocus\(portable, slot\)/);
   assert.match(assets, /active\.focus\(\{ preventScroll: true \}\)/);
-  assert.equal((assets.match(/\$\{sliderBox\(t, w\)\}/g) || []).length, 1);
+  assert.equal((assets.match(/\$\{sliderBox\(t, w, overview\)\}/g) || []).length, 1);
   assert.match(assets, /addEventListener\("scroll", rangeScrollHandler, \{ passive: true \}\)/);
   assert.match(assets, /slot\.style\.height = `\$\{portable\.getBoundingClientRect\(\)\.height\}px`/);
   assert.match(appCss, /\.range-float\s*\{[^}]*position:\s*fixed/);

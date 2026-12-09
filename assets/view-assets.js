@@ -1,7 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
-import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned, chart as etfComparisonChart, presetStart as etfPresetStart } from "./etf-performance.js";
+import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
@@ -36,19 +36,19 @@ let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 
 let historicalIncluded = true; // default include on new entry
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
 
-function presetWindow(t) {
-  if (win.preset === "all") return { from: t[0], to: t.at(-1) };
-  if (!win.preset) return normalizeDateRange(t, win.from || t[0], win.to || t.at(-1));
-  const from = new Date(Date.parse(t.at(-1)) - +win.preset * 86400000).toISOString().slice(0, 10);
+function presetWindow(t, selection = win) {
+  if (selection.preset === "all") return { from: t[0], to: t.at(-1) };
+  if (!selection.preset) return normalizeDateRange(t, selection.from || t[0], selection.to || t.at(-1));
+  const from = new Date(Date.parse(t.at(-1)) - +selection.preset * 86400000).toISOString().slice(0, 10);
   return { from: t.find(d => d >= from) || t[0], to: t.at(-1) };
 }
 
 // 기간 고르기: 버튼(1주~전체)과 시작·끝 손잡이 두 개짜리 슬라이더. 화면 위에 하나, 아래 모든 성과 칸에 같이 쓴다
 // 겹친 손잡이는 아래 시작일·종료일 버튼으로 선택할 수 있다.
-function sliderBox(t, w) {
+function sliderBox(t, w, overview = overviewPath(t)) {
   const at = d => rangePercent(t.indexOf(d), t.length);
   return `<div class="slider" data-active-end="${activeRangeEnd}" role="group" aria-label="시작일과 종료일 범위 슬라이더" style="--a:${at(w.from)}%;--b:${at(w.to)}%">
-      ${overviewPath(t)}
+      ${overview}
       <span class="slider-track" aria-hidden="true"><i></i></span>
       <input type="range" data-end="from" min="0" max="${t.length - 1}" value="${t.indexOf(w.from)}" aria-label="기간 시작일" aria-valuetext="${esc(spokenDate(w.from))}" ${t.length < 2 ? "disabled" : ""}>
       <input type="range" data-end="to" min="0" max="${t.length - 1}" value="${t.indexOf(w.to)}" aria-label="기간 종료일" aria-valuetext="${esc(spokenDate(w.to))}" ${t.length < 2 ? "disabled" : ""}>
@@ -62,11 +62,14 @@ function overviewPath(t) {
   if (!keys.length || t.length < 2) return "";
   const first = Object.fromEntries(keys.map(k => [k, v[k].findIndex(Number.isFinite)]));
   const sum = t.map((_, i) => { let x = 0, ok = false; for (const k of keys) { if (Number.isFinite(v[k][i])) { x += v[k][i]; ok = true; } else if (first[k] < 0 || i >= first[k]) return null; } return ok ? x : null; });
+  return seriesOverview(sum);
+}
+function seriesOverview(sum) {
   const vals = sum.filter(x => x != null);
   if (vals.length < 2) return "";
   const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
   let d = "", pen = false;
-  sum.forEach((x, i) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + (i / (t.length - 1) * 1000).toFixed(1) + " " + (36 - (x - lo) / span * 32).toFixed(1); pen = true; });
+  sum.forEach((x, i) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + (i / (sum.length - 1) * 1000).toFixed(1) + " " + (36 - (x - lo) / span * 32).toFixed(1); pen = true; });
   return `<svg class="slider-overview" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 }
 
@@ -82,18 +85,21 @@ function rangeBox({ units = false } = {}) {
   if (!unitOn) unit = "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
-  const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
-  if (win.preset && win.preset!=="all" && +win.preset>span+7) win.preset="all";
-  const w = presetWindow(t);
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
   rangeUnitSeg = unitSeg;
+  return rangeControls(t, win, { extra: giftSettings(), overview: overviewPath(t) });
+}
+function rangeControls(t, selection, { extra = "", overview = "", accounts = true } = {}) {
+  const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
+  if (selection.preset && selection.preset!=="all" && +selection.preset>span+7) selection.preset="all";
+  const w = presetWindow(t, selection);
   return `<section class="range" aria-label="기간">
-    <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${win.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
+    <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <details class="range-custom" open>
       <summary class="range-summary"><span>기간 슬라이더</span><span class="range-dates"><b class="fig" data-label="from">${esc(rangeDate(w.from))}</b><span>~</span><b class="fig" data-label="to">${esc(rangeDate(w.to))}</b></span></summary>
       <div class="range-custom-controls">
         <div class="range-portable-slot"><div class="range-portable">
-          ${sliderBox(t, w)}
+          ${sliderBox(t, w, overview)}
           ${handlePicker()}
         </div></div>
         <details class="range-fine">
@@ -113,8 +119,8 @@ function rangeBox({ units = false } = {}) {
         </details>
       </div>
     </details>
-    ${giftSettings()}
-    <div class="range-float" role="group" aria-label="스크롤 중 계좌 및 기간 조작" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
+    ${extra}
+    <div class="range-float" role="group" aria-label="${accounts ? "스크롤 중 계좌 및 기간 조작" : "스크롤 중 기간 조작"}" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
   </section>`;
 }
 
@@ -181,8 +187,8 @@ addEventListener("focusout", e => {
 addEventListener("change", e => {
   if (e.target.matches?.('input[data-date]')) document.documentElement.classList.remove("date-editing");
 });
-function bindRange() {
-  const t = state.model.worth?.t;
+function bindRange({ dates = state.model.worth?.t, selection = win, redraw = drawTrends, accounts = true } = {}) {
+  const t = dates;
   if (!t?.length) return;
   // 화면 위에서는 원래 자리, 아래로 스크롤하면 같은 DOM 손잡이를 고정 바에 옮긴다.
   // 복제 range 입력을 만들면 날짜·포커스·터치 상태가 어긋날 수 있으므로 절대 복제하지 않는다.
@@ -193,7 +199,7 @@ function bindRange() {
   const slot = bar.querySelector(".range-portable-slot");
   const portable = slot.querySelector(".range-portable");
   const floating = bar.querySelector(".range-float");
-  const filter = view.querySelector(".account-filter");
+  const filter = accounts ? view.querySelector(".account-filter") : null;
   // Portal the single floating shell to the view root: WebKit can otherwise
   // anchor fixed descendants to the nested workspace/container on reflow.
   view.append(floating);
@@ -317,7 +323,7 @@ function bindRange() {
     view.querySelectorAll('[data-handle-date="from"]').forEach(x => { x.textContent = rangeDate(t[a]); });
     view.querySelectorAll('[data-handle-date="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
   };
-  const current = presetWindow(t);
+  const current = presetWindow(t, selection);
   show(t.indexOf(current.from), t.indexOf(current.to));
   const selectEnd = end => {
     activeRangeEnd = end;
@@ -327,12 +333,12 @@ function bindRange() {
     });
   };
   const customWindow = (a, b) => {
-    Object.assign(win, { preset: null, from: t[a], to: t[b] });
+    Object.assign(selection, { preset: null, from: t[a], to: t[b] });
     show(a, b);
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
   let raf = 0;
-  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.isConnected && state.model) drawTrends(); }); };
+  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.isConnected) redraw(); }); };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
     rangeStepDays = Number(button.dataset.stepDays);
@@ -361,7 +367,7 @@ function bindRange() {
       const track = box.querySelector(".slider-track").getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (e.clientX - track.left) / track.width));
       const value = Math.round(ratio * (t.length - 1));
-      const current = presetWindow(t);
+      const current = presetWindow(t, selection);
       const a = t.indexOf(current.from), b = t.indexOf(current.to);
       const end = activeRangeEnd;
       customWindow(end === "from" ? Math.min(value, b) : a, end === "to" ? Math.max(value, a) : b);
@@ -378,37 +384,37 @@ function bindRange() {
   });
   // 긴 이력의 1픽셀 차이가 며칠씩 벌어지는 모바일에서 7일 단위로 조정한다.
   view.querySelectorAll("[data-step-end]").forEach(btn => btn.addEventListener("click", () => {
-    const w = presetWindow(t);
+    const w = presetWindow(t, selection);
     let a = t.indexOf(w.from), b = t.indexOf(w.to);
     const delta = Number(btn.dataset.step) * rangeStepDays;
     if (btn.dataset.stepEnd === "from") a = Math.min(shiftDateIndexByDays(t, a, delta), b);
     else b = Math.max(shiftDateIndexByDays(t, b, delta), a);
     selectEnd(btn.dataset.stepEnd);
     customWindow(a, b);
-    drawTrends();
+    redraw();
   }));
   view.querySelectorAll("[data-date]").forEach(input => input.addEventListener("change", () => {
-    const current = presetWindow(t);
+    const current = presetWindow(t, selection);
     const a = view.querySelector('[data-date="from"]').value || current.from;
     const b = view.querySelector('[data-date="to"]').value || current.to;
     const w = normalizeDateRange(t, a, b, input.dataset.date);
     customWindow(w.start, w.end);
     cancelAnimationFrame(raf);
-    drawTrends();
+    redraw();
   }));
-  view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
+  if (accounts) view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
     unit = btn.dataset.unit;
     view.querySelectorAll("[data-unit]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
     view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw, Number(x.dataset.fx)); }); // 합계·계좌·종목 평가액
     holds?.();
-    drawTrends();
+    redraw();
   }));
   view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => {
-    win.preset = btn.dataset.period;
-    const w = presetWindow(t);
+    selection.preset = btn.dataset.period;
+    const w = presetWindow(t, selection);
     show(t.indexOf(w.from), t.indexOf(w.to));
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
-    drawTrends();
+    redraw();
   }));
 }
 
@@ -849,15 +855,15 @@ function renderGroup() {
 
 // 기간 칩 줄(F안): 기간 프리셋이 스크롤 위치와 관계없이 엄지 닿는 곳에 늘 보인다.
 // 새 상태를 만들지 않고 본문의 [data-period]·기간 조작부를 그대로 누르거나 그곳으로 이동한다.
-function periodDock() {
-  const t = state.model.worth?.t;
-  if (!t?.length) return;
+function periodDock({ accounts = true } = {}) {
+  if (!view.querySelector(".range-top")) return;
+  view.querySelector(".period-dock")?.remove();
   const src = [...view.querySelectorAll(".range-top [data-period]")];
   const dock = document.createElement("nav");
   dock.className = "period-dock";
   dock.setAttribute("aria-label", "기간 빠르게 고르기 (아래 고정)");
   dock.innerHTML = src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("") +
-    `<button type="button" class="period-dock-more" data-dock-more aria-label="기간 직접 선택·계좌·통화로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>`;
+    `<button type="button" class="period-dock-more" data-dock-more aria-label="${accounts ? "기간 직접 선택·계좌·통화로 이동" : "기간 직접 선택으로 이동"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>`;
   view.append(dock);
   document.documentElement.classList.add("has-period-dock");
   dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
@@ -868,7 +874,7 @@ function periodDock() {
     target?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     const box = view.querySelector(".range-custom");
     if (box && !box.open) box.open = true;
-    view.querySelector(".compare-pick")?.focus({ preventScroll: true });
+    (accounts ? view.querySelector(".compare-pick") : box?.querySelector("summary"))?.focus({ preventScroll: true });
   });
 }
 // 본문 프리셋·슬라이더가 바뀌면 칩 줄의 눌림 상태를 맞춘다.
@@ -1010,61 +1016,47 @@ function etfRow(e, i) {
   </li>`;
 }
 
-const etfPeriod = {from:null,to:null,preset:90};
+const etfPeriod = {from:null,to:null,preset:"90"};
 function etfComparison(report) {
   const rows = validEtfRows(report);
   if(rows.length<2) return `<section class="panel">${head("패시브 ETF 대비 성과")}<p class="hint">공통 거래일 수정주가 자료가 아직 없습니다.</p></section>`;
-  const first=rows[0][0],last=rows.at(-1)[0];
-  const from=etfPeriod.from && etfPeriod.from>=first && etfPeriod.from<=last?etfPeriod.from:[first,etfPresetStart(last,90)].sort().at(-1);
-  const to=etfPeriod.to && etfPeriod.to>=from && etfPeriod.to<=last?etfPeriod.to:last;
-  Object.assign(etfPeriod,{from,to});
-  const controls=[["30","1개월"],["90","3개월"],["180","6개월"],["365","1년"],["all","전체"]];
+  const t=rows.map(r=>r[0]);
   return `<section class="panel" data-etf-comparison>
     ${head("패시브 ETF 대비 성과")}
-    <p class="hint">원화 수정주가 · Yahoo Finance · ${esc(last)} 기준. 시장가격 비교이며 공식 NAV·기초지수 수익률과 다릅니다.</p>
-    <div data-etf-presets class="chips" role="group" aria-label="비교 기간">${controls.map(([k,n])=>`<button type="button" class="btn btn-ghost" data-etf-period="${k}" aria-pressed="${String(String(etfPeriod.preset)===k)}">${n}</button>`).join("")}</div>
-    <div class="date-fields" style="display:flex;flex-wrap:wrap;gap:8px">${datePicker("etf-from","시작일",from,first,last)}${datePicker("etf-to","종료일",to,first,last)}</div>
-    <div data-etf-result aria-live="polite"></div>
+    <div data-etf-result></div>
+    <div class="asset-controls">${rangeControls(t,etfPeriod,{overview:seriesOverview(rows.map(r=>r[1])),accounts:false})}</div>
+    <details class="asset-comparison"><summary>성과 지표 및 산출 기준</summary><div data-etf-details></div>
+      <p class="hint">원화 수정주가 · Yahoo Finance · ${esc(t.at(-1))} 기준. 시장가격 비교이며 공식 NAV·기초지수 수익률과 다릅니다. 분배금·분할은 제공자 수정주가 반영 범위에 따릅니다.</p>
+    </details>
     </section>`;
 }
 function bindEtfComparison(report) {
   const root=view.querySelector("[data-etf-comparison]"), rows=validEtfRows(report);
   if(!root || rows.length<2) return;
-  const first=rows[0][0],last=rows.at(-1)[0];
-  const a=root.querySelector('[data-date="etf-from"]'),b=root.querySelector('[data-date="etf-to"]');
-  const result=root.querySelector("[data-etf-result]");
+  const t=rows.map(r=>r[0]),result=root.querySelector("[data-etf-result]"),details=root.querySelector("[data-etf-details]");
   const render=()=>{
-    for(const [el,key] of [[a,"from"],[b,"to"]]){
-      el.value=etfPeriod[key];root.querySelector('[data-date-value="etf-'+key+'"]').textContent=el.value.replaceAll("-",".");
-    }
-    root.querySelectorAll("[data-etf-period]").forEach(btn=>btn.setAttribute("aria-pressed",String(String(etfPeriod.preset)===btn.dataset.etfPeriod)));
-    const p=etfReturnPeriod(rows,etfPeriod.from,etfPeriod.to);
-    if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';return;}
+    syncPeriodDock();
+    const w=presetWindow(t,etfPeriod);
+    const p=etfReturnPeriod(rows,w.from,w.to);
+    if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';details.innerHTML="";bindLines(result);return;}
     const num=(v,unit="%")=>esc(etfSigned(v,unit));
     const colored=(v,unit)=>`<b class="fig tone-${tone(v)}">${num(v,unit)}</b>`;
-    result.innerHTML=`<p class="hint">${p.first} ~ ${p.last} · ${p.days}개 수익률 관측</p>
-      <div class="worth"><span>TIME − TIGER 초과수익률</span><b class="fig tone-${tone(p.excess)}">${num(p.excess,"%p")}</b></div>
-      <div class="md"><table><thead><tr><th>구분</th><th>TIME (426020)</th><th>TIGER (360750)</th></tr></thead><tbody>
-      <tr><td>기간 수익률</td><td>${colored(p.a)}</td><td>${colored(p.b)}</td></tr>
+    result.innerHTML=`<p class="asset-period-label">성과 기간 <span class="fig">${p.first} – ${p.last}</span> · KRW</p>
+      <div class="worth"><span>TIME − TIGER 초과수익률</span>${colored(p.excess,"%p")}</div>
+      <div class="perf"><div><span>TIME 액티브</span>${colored(p.a)}</div><div><span>TIGER 패시브</span>${colored(p.b)}</div></div>
+      ${line(p.points.map(x=>({t:x.date,v:x.a,p:x.b})),{fmt:etfSigned,label:"TIME과 TIGER 누적 수익률 비교",valueLabel:"TIME",referenceLabel:"TIGER",referenceMode:"line"})}
+      <p class="ln-key"><span><i class="k-v"></i>TIME (426020)</span><span><i class="k-p"></i>TIGER (360750)</span></p>`;
+    bindLines(result);
+    details.innerHTML=`<p class="hint">${p.days}개 공통 수익률 관측</p>
+      <div class="md"><table><thead><tr><th scope="col">구분</th><th scope="col">TIME</th><th scope="col">TIGER</th></tr></thead><tbody>
       <tr><td>최대낙폭</td><td>${num(p.mddA)}</td><td>${num(p.mddB)}</td></tr>
       <tr><td>연환산 변동성</td><td>${num(p.volA)}</td><td>${num(p.volB)}</td></tr>
       </tbody></table></div>
-      ${etfComparisonChart(p.points)}
-      <p class="hint">TIME 실선 · TIGER 점선 · 양쪽 시작일 0%. 분배금·분할은 제공자 수정주가 반영 범위에 따릅니다.</p>
-      <details><summary>추가 성과 지표</summary><p>상대 누적수익 ${num(p.relative)} · 정보비율 ${num(p.ir,"")} · 하락일 포착률 ${num(p.downside)}</p><p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p></details>`;
+      <dl class="facts perf-facts"><div><dt>상대 누적수익</dt><dd class="fig">${num(p.relative)}</dd></div><div><dt>정보비율</dt><dd class="fig">${num(p.ir,"")}</dd></div><div><dt>하락일 포착률</dt><dd class="fig">${num(p.downside)}</dd></div></dl>
+      <p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p>`;
   };
-  for(const btn of root.querySelectorAll("[data-etf-period]"))btn.addEventListener("click",()=>{
-    const k=btn.dataset.etfPeriod;
-    Object.assign(etfPeriod,{preset:k,from:k==="all"?first:[first,etfPresetStart(last,Number(k))].sort().at(-1),to:last});render();
-  });
-  for(const el of [a,b])el.addEventListener("change",()=>{
-    let v=el.value;
-    if(!v) {render();return;}
-    v=[first,v,last].sort()[1];
-    if(el===a){etfPeriod.from=v;if(v>etfPeriod.to)etfPeriod.to=v;}
-    else{etfPeriod.to=v;if(v<etfPeriod.from)etfPeriod.from=v;}
-    etfPeriod.preset=null;render();
-  });
+  bindRange({dates:t,selection:etfPeriod,redraw:render,accounts:false});
+  periodDock({accounts:false});
   render();
 }
 function bioPerformance(report) {
@@ -1086,6 +1078,7 @@ function bioPerformance(report) {
 
 export async function renderEtf(restoreFocus = false) {
   const token = ++etfRequest;
+  document.documentElement.classList.remove("has-period-dock");
   view.innerHTML = `${etfHeader()}<p class="none">불러오는 중…</p>`;
   bindEtf();
   const repo = state.repo;
