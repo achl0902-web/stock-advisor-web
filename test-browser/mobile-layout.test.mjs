@@ -839,3 +839,53 @@ test("F4 design alternatives: three real renders on identical synthetic producti
     await context.close();
   }finally{await browser?.close();await server.close();}
 });
+
+test("desktop account filter stays on one row and preserves editorial underlines", { timeout: 90000 }, async () => {
+  const server = await serveDemo();
+  let browser;
+  try {
+    browser = await launchBrowser();
+    for (const width of [768, 1024, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      try {
+        await page.goto(server.url, { waitUntil: "networkidle" });
+        await page.locator(".asset-controls .account-filter").waitFor();
+        const metrics = await page.evaluate(async () => {
+          document.documentElement.dataset.palette = "editorial";
+          await document.fonts.ready;
+          const filter = document.querySelector(".asset-controls .account-filter");
+          const label = filter.querySelector(".account-filter-title");
+          const picks = [...filter.querySelectorAll(".compare-pick")];
+          const units = filter.querySelector(".seg-unit");
+          const rect = el => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, center: (r.top + r.bottom) / 2, height: r.height };
+          };
+          const selected = filter.querySelector('.compare-pick[aria-pressed="true"]');
+          return {
+            filter: rect(filter), label: rect(label), picks: picks.map(rect), units: rect(units),
+            selectedShadow: getComputedStyle(selected).boxShadow,
+            selectedRadius: getComputedStyle(selected).borderRadius,
+            viewport: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        });
+        assert.ok(metrics.picks.length >= 3, "fixture must exercise three accounts");
+        for (const item of [...metrics.picks, metrics.units]) {
+          assert.ok(Math.abs(item.center - metrics.label.center) <= 2, `${width}px: controls not aligned in one row`);
+        }
+        for (const item of metrics.picks) assert.ok(item.height >= 44, "account touch target");
+        assert.ok(metrics.picks.at(-1).right <= metrics.units.left, "currency must follow accounts without overlap");
+        assert.ok(Math.abs(metrics.units.right - metrics.filter.right) <= 2, "currency must align right");
+        assert.equal(metrics.selectedRadius, "0px");
+        assert.match(metrics.selectedShadow, /inset/, "editorial selected underline retained");
+        assert.ok(metrics.scrollWidth <= metrics.viewport + 1, "no document overflow");
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
