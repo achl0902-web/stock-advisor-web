@@ -1033,6 +1033,15 @@ html.family .no-token .tabbar { display: grid; }
 .account-filter-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .account-filter-row .compare-picks { flex: 1; margin-top: 0; }
 .account-filter-row .seg-unit { flex: none; }
+/* Desktop inline toolbar: keep the palette's selection treatment and the
+   mobile/floating filter unchanged. Wrap only when content needs more space. */
+@media (min-width: 690px) {
+  .asset-controls .account-filter { flex-wrap: wrap; }
+  .asset-controls .account-filter-row { flex: 1 1 0; min-width: 0; margin-top: 0; flex-wrap: wrap; }
+  .asset-controls .account-filter-row .compare-picks { display: flex; flex: 1 1 auto; min-width: 0; margin-top: 0; flex-wrap: wrap; gap: 8px; }
+  .asset-controls .account-filter-row .compare-pick { flex: 0 1 auto; padding-inline: 12px; }
+  .asset-controls .account-filter-row .seg-unit { margin-left: auto; }
+}
 /* 오늘: QLD 전략 요약 */
 .today-qld-rows { display: grid; gap: 6px; margin: 8px 0 4px; }
 .today-qld-rows div { display: flex; justify-content: space-between; gap: 12px; }
