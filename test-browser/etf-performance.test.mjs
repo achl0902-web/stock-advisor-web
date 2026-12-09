@@ -13,11 +13,24 @@ test("ETF date presets and custom range use common endpoints on mobile", {timeou
   await mockProduction(ctx,origin,{extraRaw:{"etfwatch/reports/426020.md":md,"etfwatch/reports/426020_performance.json":p}});
   const page=await ctx.newPage();await page.goto(origin+"/log.html#/market/etf");
   const box=page.locator("[data-etf-comparison]");
-  await box.locator('[data-etf-period="all"]').click();
+  await page.locator('.period-dock [data-dock-period="all"]').click();
+  assert.equal(await page.locator('.period-dock [aria-pressed="true"]').innerText(),"전체");
+  assert.equal(await page.locator('.period-dock button').allTextContents().then(x=>x.slice(0,5).join('|')),"1주|1개월|3개월|1년|전체");
   assert.match(await box.innerText(),/\+15\.00%p/);
-  await box.locator('[data-date="etf-from"]').fill("2026-12-08");
+  await page.locator('[data-dock-more]').click();
+  await box.locator('.range-fine summary').click();
+  await box.locator('[data-date="from"]').fill("2026-12-08");
   assert.match(await box.innerText(),/\+3\.79%p/);
-  assert.equal(await box.locator('svg[role="img"]').count(),1);
+  assert.equal(await box.locator('[data-line] svg[role="img"]').count(),1);
+  assert.equal(await page.locator('.slider input').count(),2);
+  assert.equal(await page.locator('.period-dock [aria-pressed="true"]').count(),0);
+  await box.locator('[data-line]').focus();
+  await page.keyboard.press('Home');
+  assert.match(await box.locator('.ln-selected').innerText(),/TIGER 0\.00%/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+  await page.locator('[data-chip="0168K0"]').click();
+  await page.getByText("TIGER 기술이전바이오액티브 (0168K0)",{exact:true}).waitFor();
+  assert.equal(await page.locator(".period-dock").count(),0);
+  assert.equal(await page.locator("html.has-period-dock").count(),0);
  }finally{await ctx?.close();await browser?.close();await server.close();}
 });
