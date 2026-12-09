@@ -1,6 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
+import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned, chart as etfComparisonChart, presetStart as etfPresetStart } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
@@ -1008,6 +1009,81 @@ function etfRow(e, i) {
     ${expandable?etfEvidence(e,id):""}
   </li>`;
 }
+
+const etfPeriod = {from:null,to:null,preset:90};
+function etfComparison(report) {
+  const rows = validEtfRows(report);
+  if(rows.length<2) return `<section class="panel">${head("패시브 ETF 대비 성과")}<p class="hint">공통 거래일 수정주가 자료가 아직 없습니다.</p></section>`;
+  const first=rows[0][0],last=rows.at(-1)[0];
+  const from=etfPeriod.from && etfPeriod.from>=first && etfPeriod.from<=last?etfPeriod.from:[first,etfPresetStart(last,90)].sort().at(-1);
+  const to=etfPeriod.to && etfPeriod.to>=from && etfPeriod.to<=last?etfPeriod.to:last;
+  Object.assign(etfPeriod,{from,to});
+  const controls=[["30","1개월"],["90","3개월"],["180","6개월"],["365","1년"],["all","전체"]];
+  return `<section class="panel" data-etf-comparison>
+    ${head("패시브 ETF 대비 성과")}
+    <p class="hint">원화 수정주가 · Yahoo Finance · ${esc(last)} 기준. 시장가격 비교이며 공식 NAV·기초지수 수익률과 다릅니다.</p>
+    <div data-etf-presets class="chips" role="group" aria-label="비교 기간">${controls.map(([k,n])=>`<button type="button" class="btn btn-ghost" data-etf-period="${k}" aria-pressed="${String(String(etfPeriod.preset)===k)}">${n}</button>`).join("")}</div>
+    <div class="date-fields" style="display:flex;flex-wrap:wrap;gap:8px">${datePicker("etf-from","시작일",from,first,last)}${datePicker("etf-to","종료일",to,first,last)}</div>
+    <div data-etf-result aria-live="polite"></div>
+    </section>`;
+}
+function bindEtfComparison(report) {
+  const root=view.querySelector("[data-etf-comparison]"), rows=validEtfRows(report);
+  if(!root || rows.length<2) return;
+  const first=rows[0][0],last=rows.at(-1)[0];
+  const a=root.querySelector('[data-date="etf-from"]'),b=root.querySelector('[data-date="etf-to"]');
+  const result=root.querySelector("[data-etf-result]");
+  const render=()=>{
+    for(const [el,key] of [[a,"from"],[b,"to"]]){
+      el.value=etfPeriod[key];root.querySelector('[data-date-value="etf-'+key+'"]').textContent=el.value.replaceAll("-",".");
+    }
+    root.querySelectorAll("[data-etf-period]").forEach(btn=>btn.setAttribute("aria-pressed",String(String(etfPeriod.preset)===btn.dataset.etfPeriod)));
+    const p=etfReturnPeriod(rows,etfPeriod.from,etfPeriod.to);
+    if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';return;}
+    const num=(v,unit="%")=>esc(etfSigned(v,unit));
+    const colored=(v,unit)=>`<b class="fig tone-${tone(v)}">${num(v,unit)}</b>`;
+    result.innerHTML=`<p class="hint">${p.first} ~ ${p.last} · ${p.days}개 수익률 관측</p>
+      <div class="worth"><span>TIME − TIGER 초과수익률</span><b class="fig tone-${tone(p.excess)}">${num(p.excess,"%p")}</b></div>
+      <div class="md"><table><thead><tr><th>구분</th><th>TIME (426020)</th><th>TIGER (360750)</th></tr></thead><tbody>
+      <tr><td>기간 수익률</td><td>${colored(p.a)}</td><td>${colored(p.b)}</td></tr>
+      <tr><td>최대낙폭</td><td>${num(p.mddA)}</td><td>${num(p.mddB)}</td></tr>
+      <tr><td>연환산 변동성</td><td>${num(p.volA)}</td><td>${num(p.volB)}</td></tr>
+      </tbody></table></div>
+      ${etfComparisonChart(p.points)}
+      <p class="hint">TIME 실선 · TIGER 점선 · 양쪽 시작일 0%. 분배금·분할은 제공자 수정주가 반영 범위에 따릅니다.</p>
+      <details><summary>추가 성과 지표</summary><p>상대 누적수익 ${num(p.relative)} · 정보비율 ${num(p.ir,"")} · 하락일 포착률 ${num(p.downside)}</p><p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p></details>`;
+  };
+  for(const btn of root.querySelectorAll("[data-etf-period]"))btn.addEventListener("click",()=>{
+    const k=btn.dataset.etfPeriod;
+    Object.assign(etfPeriod,{preset:k,from:k==="all"?first:[first,etfPresetStart(last,Number(k))].sort().at(-1),to:last});render();
+  });
+  for(const el of [a,b])el.addEventListener("change",()=>{
+    let v=el.value;
+    if(!v) {render();return;}
+    v=[first,v,last].sort()[1];
+    if(el===a){etfPeriod.from=v;if(v>etfPeriod.to)etfPeriod.to=v;}
+    else{etfPeriod.to=v;if(v<etfPeriod.from)etfPeriod.from=v;}
+    etfPeriod.preset=null;render();
+  });
+  render();
+}
+function bioPerformance(report) {
+  const events=report?.schema===1 && report.basis==="market_close_price_only" && report.reference==="0168K0" ? report.events||[]:[];
+  if(!events.length) return `<section class="panel">${head("매매 사후 평가")}<p class="hint">검증된 가격·공시 자료 부족으로 평가 미산출. 공식 비교지수와 무매매 성과는 확인 불가.</p></section>`;
+  const fmt=x=>Number.isFinite(x)?esc(etfSigned(x,"%p")):"–";
+  const summary=[21,63,126].map(h=>{
+    const scores=events.map(e=>e.horizons?.[h]?.directional_excess_pp).filter(Number.isFinite);
+    return `<tr><td>${h}거래일</td><td>${scores.length}</td><td>${scores.length?fmt(scores.reduce((s,x)=>s+x,0)/scores.length):"–"}</td><td>${scores.length?(scores.filter(x=>x>0).length/scores.length*100).toFixed(0)+"%":"–"}</td></tr>`;
+  }).join("");
+  const row=e=>`<tr><td>${esc(e.date)}<br>${esc(e.name)} · ${esc(e.type)}</td>${[21,63,126,"latest"].map(h=>`<td>${fmt(e.horizons?.[h]?.directional_excess_pp)}${h==="latest"&&e.horizons?.[h]?`<br><small>${esc(e.horizons[h].days)}일</small>`:""}</td>`).join("")}</tr>`;
+  return `<section class="panel">${head("종목 교체 사후 평가")}
+    <p class="hint">${esc(report.asof)} 기준 · ETF 대비 방향성 점수 (원화 종가, 분배금 미반영). 변경 표시일 다음 공통 거래일부터 계산. 공식 KRX 기술이전바이오 지수 및 전체 무매매 기여도 미확보.</p>
+    <p class="hint">평가 ${events.length}/${esc(report.event_count)}건 · 가격 미확보 ${esc((report.missing_codes||[]).length)}종목. 확대 후 ETF보다 상승하거나 축소 후 ETF보다 하락하면 양수. 펀드 수익률 기여도 아님.</p>
+    <div class="md"><table><thead><tr><th>기간</th><th>건수</th><th>평균 점수</th><th>양수 비율</th></tr></thead><tbody>${summary}</tbody></table></div>
+    <details><summary>종목별 사후 성과 보기</summary><div class="md"><table><thead><tr><th>변경</th><th>21일</th><th>63일</th><th>126일</th><th>최근</th></tr></thead><tbody>${events.map(row).join("")}</tbody></table></div></details>
+    </section>`;
+}
+
 export async function renderEtf(restoreFocus = false) {
   const token = ++etfRequest;
   view.innerHTML = `${etfHeader()}<p class="none">불러오는 중…</p>`;
@@ -1017,10 +1093,11 @@ export async function renderEtf(restoreFocus = false) {
   const current = () => token === etfRequest && view.querySelector('.seg [aria-current][href="#/market/etf"]');
   const focus = () => { if (restoreFocus) view.querySelector(`[data-chip="${code}"]`)?.focus({preventScroll:true}); };
   const bio = code === "0168K0";
-  const [md, ev, data] = await Promise.all([
+  const [md, ev, data, performance] = await Promise.all([
     bio ? Promise.resolve(null) : repo.text(`etfwatch/reports/${code}.md`).catch(() => null),
     repo.text(`etfwatch/reports/${code}_eval.md`).catch(() => null),
     bio ? repo.json("etfwatch/reports/0168K0.json").catch(() => null) : Promise.resolve(null),
+    repo.json(`etfwatch/reports/${code}_performance.json`).catch(() => null),
   ]);
   if (!current()) return;
   if (!md && !bio) { view.innerHTML = `${etfHeader()}<p class="none">감시 리포트가 없습니다.</p>`; bindEtf(); focus(); return; }
@@ -1031,10 +1108,13 @@ export async function renderEtf(restoreFocus = false) {
   const shown = etfAll ? log : log.slice(0, 6);
   const evPeriods = ev ? (ev.split(/^## 기간별.*$/m)[1] || "").split(/^## /m)[0] : "";
   const evSummary = ev ? (ev.match(/^- 리밸런싱 \d+회.*$/gm) || []) : [];
+  const evBasis = ev ? ev.match(/^- 기준일 (.*)$/m)?.[1] : null;
+  const evTrades = ev ? (ev.split(/^## 리밸런싱 일별.*$/m)[1] || "") : "";
   view.innerHTML = `
     ${etfHeader()}
     <header class="worth"><span>${esc(dataLine)}</span><b>${esc(title)}</b></header>
     <p class="lede">${bio ? "구성 변경을 감시합니다. 날짜를 누르면 변경 사유와 근거를 확인할 수 있습니다." : "하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다."}</p>
+    ${bio ? "" : etfComparison(performance)}
     <div class="etf">
       <section class="panel">
         ${head("리밸런싱 일지", `<span class="hint">${log.length}회, 최근 순</span>`)}
@@ -1042,14 +1122,16 @@ export async function renderEtf(restoreFocus = false) {
         ${bio && !log.length ? '<p class="hint">확인된 구성 변경 내역 없음</p>' : ""}
         ${log.length > 6 ? `<button class="btn btn-ghost" type="button" id="etf-more">${etfAll ? "최근 6회만 보기" : `나머지 ${log.length - 6}회 더 보기`}</button>` : ""}
       </section>
-      ${ev ? `<section class="panel">
+      ${bio ? bioPerformance(performance) : ev ? `<section class="panel">
         ${head("매매 사후 평가")}
+        ${evBasis ? `<p class="hint">평가 기준 ${esc(evBasis)}</p>` : ""}
         ${evSummary.length ? `<ul class="plain">${evSummary.map(l => `<li>${inline(l.replace(/^- /, ""))}</li>`).join("")}</ul>` : ""}
         <div class="md">${markdown(evPeriods)}</div>
-        <p class="hint">매매 효과 = 실제 보유 수익 − 첫날 보유를 그대로 둔 수익.</p>
+        <p class="hint">매매 효과 = 구성 반영 모의수익의 무매매 대비 상대수익률. 달러 기준 모의평가이며 실제 NAV가 아닙니다.</p>
+        ${evTrades ? `<details><summary>리밸런싱별 기여도 보기</summary><div class="md">${markdown(evTrades)}</div></details>` : ""}
       </section>` : ""}
     </div>
-    ${bio ? `<details><summary class="hint">자료 범위 및 사후 평가</summary><p class="hint">공식 CU 미수집 ${missing.length}거래일. 전체 이력 아님. 원본 부족으로 사후 평가 미산출. KIS 관측일 및 공개 변경일은 원본 공시일과 다를 수 있습니다.</p>    ${data?.weight_archive ? `<details ><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
+    ${bio ? `<details><summary class="hint">자료 범위 및 사후 평가</summary><p class="hint">공식 CU 미수집 ${missing.length}거래일. 전체 이력 아님. 원본 부족으로 전체 무매매 기여도 미산출. KIS 관측일 및 공개 변경일은 원본 공시일과 다를 수 있습니다.</p>    ${data?.weight_archive ? `<details ><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
 </details>` : ""}`;
-  bindEtf(); focus();
+  bindEtf(); if(!bio) bindEtfComparison(performance); focus();
 }
