@@ -21,7 +21,7 @@ const BASE_TOKENS = `:root { --accent: #fff; --accent-ink: #000; --ink: #fff; --
 const BASE_SEED = "Five palettes preserved.\n";
 const BASE_README = "그래파이트·미드나이트·스톤·포슬린·에디토리얼\n";
 
-function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", seed = BASE_SEED, readme = BASE_README, allowlist = {} } = {}) {
+function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", shared = "", seed = BASE_SEED, readme = BASE_README, allowlist = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ds-tokens-"));
   mkdirSync(join(dir, "assets"), { recursive: true });
   mkdirSync(join(dir, "docs/design"), { recursive: true });
@@ -29,6 +29,7 @@ function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", seed = BASE_SE
   writeFileSync(join(dir, "assets/tokens.css"), tokens);
   writeFileSync(join(dir, "assets/app.css"), app);
   writeFileSync(join(dir, "assets/strategy.css"), strategy);
+  writeFileSync(join(dir, "assets/shared.css"), shared);
   writeFileSync(join(dir, "docs/design/DESIGN_SEED.md"), seed);
   writeFileSync(join(dir, "README.md"), readme);
   const base = {

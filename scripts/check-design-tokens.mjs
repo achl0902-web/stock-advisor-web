@@ -28,7 +28,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/strategy.css"];
+export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/strategy.css", "assets/shared.css"];
 export const EXPECTED_PALETTES = ["editorial", "graphite", "midnight", "porcelain", "stone"];
 export const PALETTE_LABELS = {
   graphite: "그래파이트",
