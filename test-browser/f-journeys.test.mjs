@@ -17,9 +17,17 @@ const perf = p=>p.locator(".account .perf");
 const checkRate = async(p,value)=>assert.match(await perf(p).innerText(),new RegExp(value.replace(".","[.,]")+"\\s*%"));
 const openAsset = async(p,origin)=>{
   await p.goto(origin+"/log.html#/assets");
-  await p.locator(".range-custom[open]").waitFor();
+  await p.locator(".period-dock .slider").waitFor();
+};
+// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
+const openSettings = async p=>{
+  if(await p.locator(".period-dock-settings").isHidden()){
+    await p.locator("[data-dock-more]").click();
+    await p.locator(".period-dock-settings").waitFor({state:"visible"});
+  }
 };
 const setAccount = async(p,key,on)=>{
+  await openSettings(p);
   const button=selected(p,key);
   if((await button.getAttribute("aria-pressed"))!==String(on)) await button.click();
   assert.equal(await button.getAttribute("aria-pressed"),String(on));
@@ -29,7 +37,7 @@ const single = async(p,k)=>{
   for(const other of ["main","bio","pension"]) if(other!==k && await selected(p,other).count()) await setAccount(p,other,false);
 };
 const scrollBottom = async p=>{await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));};
-const pinned = async p=>{await scrollBottom(p);await p.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);};
+const dockReady = async p=>{await scrollBottom(p);await p.locator(".period-dock .slider").waitFor({state:"visible"});};
 const noOverflow = async p=>assert.equal(await p.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)),0);
 const shareNotice = p=>p.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false});
 const actual = p=>p.locator("[data-gift-mode=actual]");
@@ -50,12 +58,12 @@ const cases=[
     await p.goto(o+"/log.html#/today");await p.locator(".today-total").waitFor();
     assert.match(await p.locator(".today-total").innerText(),/180원/);
     await p.locator('.today-wealth a[href="#/assets"]').click();
-    await p.locator(".range-custom[open]").waitFor();
+    await p.locator(".period-dock .slider").waitFor();
     assert.equal(await amount(p),180);
     assert.equal(await selected(p,"pension").getAttribute("aria-pressed"),"false");
   }},
   {id:"J03",title:"선택 기간과 당일 구분",limit:"PARTIAL: 당일 독립 수익 지표는 미제공; 날짜별 기준 검증",run:async({p,o})=>{
-    await openAsset(p,o);await p.locator(".range-fine > summary").click();
+    await openAsset(p,o);await openSettings(p);await p.locator(".range-fine > summary").click();
     await dateField(p,"from").fill(dates[1]);await dateField(p,"from").dispatchEvent("change");
     assert.match(await p.locator(".perf-baseline").innerText(),/전일 종가/);
     assert.match(await p.locator(".perf-facts").innerText(),/기초 평가금액/);
@@ -108,17 +116,17 @@ const cases=[
   }},
   {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o})=>{
     await openAsset(p,o);await single(p,"main");await checkRate(p,"50.00");
-    await p.locator(".gift-settings > summary").click();await virtual(p).click();
+    await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     await checkRate(p,"20.00");assert.equal(await amount(p),120);
     assert.match(await p.locator(".gift-scenario-label").innerText(),/가상 시나리오/);
   }},
   {id:"J11",title:"원화와 달러 성과",run:async({p,o})=>{
-    await openAsset(p,o);await checkRate(p,"20.00");await p.locator("[data-unit=USD]").click();
+    await openAsset(p,o);await checkRate(p,"20.00");await openSettings(p);await p.locator("[data-unit=USD]").click();
     await checkRate(p,"20.00");assert.match(await perf(p).innerText(),/\$/);
     await p.locator("[data-unit=KRW]").click();assert.match(await perf(p).innerText(),/원/);
   }},
   {id:"J12",title:"정확한 시작·종료 날짜",run:async({p,o})=>{
-    await openAsset(p,o);await p.locator(".range-fine > summary").click();
+    await openAsset(p,o);await openSettings(p);await p.locator(".range-fine > summary").click();
     await dateField(p,"to").fill(dates[0]);await dateField(p,"to").dispatchEvent("change");
     assert.equal(await dateField(p,"from").inputValue(),dates[0]);
     assert.equal(await dateField(p,"to").inputValue(),dates[0]);assert.equal(await amount(p),150);
@@ -126,18 +134,18 @@ const cases=[
     assert.equal(await amount(p),180);
   }},
   {id:"J13",title:"하단 종목 조회 중 기간 조정",height:390,run:async({p,o})=>{
-    await openAsset(p,o);await pinned(p);
-    await p.locator('.range-float [data-select-end=from]').click();
+    await openAsset(p,o);await dockReady(p);
+    await p.locator('.period-dock [data-select-end=from]').click();
     await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
     assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
     assert.equal(await p.locator(".slider").count(),1);
   }},
   {id:"J14",title:"시장 방문 후 자산 상태 복원",run:async({p,o})=>{
-    await openAsset(p,o);await setAccount(p,"pension",true);await p.locator("[data-unit=USD]").click();
+    await openAsset(p,o);await setAccount(p,"pension",true);await openSettings(p);await p.locator("[data-unit=USD]").click();
     await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
     const before=await fromThumb(p).getAttribute("aria-valuetext");
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
-    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
     assert.equal(await selected(p,"pension").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),before);
@@ -154,18 +162,18 @@ const cases=[
     await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/board.yml/dispatches"));
-    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
     assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
   }},
   {id:"J17",title:"연결 실패 후 재시도",run:async({p,o,m})=>{
     m.failNext({path:"commits",abort:true});
     await p.goto(o+"/log.html#/assets");await p.locator("#retry").waitFor();
-    await p.locator("#retry").click();await p.locator(".range-custom[open]").waitFor();assert.equal(await amount(p),180);
+    await p.locator("#retry").click();await p.locator(".period-dock .slider").waitFor();assert.equal(await amount(p),180);
     for(const status of [500,401,403,404]){
       m.failNext({path:"commits",status});await p.locator("#refresh").click();
       if(status===500){await p.locator("#retry").waitFor();await p.locator("#retry").click();}
       else {await p.locator("#setup-form").waitFor();assert.equal(await p.locator(".account").count(),0);await p.reload();}
-      await p.locator(".range-custom[open]").waitFor();assert.equal(await amount(p),180);
+      await p.locator(".period-dock .slider").waitFor();assert.equal(await amount(p),180);
     }
     m.failNext({path:"commits",delay:250});
     await p.locator("#refresh").click();await p.locator('#tabbar a[data-tab=log]').click();
@@ -194,28 +202,28 @@ const cases=[
     assert.equal(await b.getAttribute("aria-pressed"),"false");assert.equal(await amount(p),before);
   }},
   {id:"R22",title:"하단 계좌 및 기간 조작",width:320,options:{dense:true},run:async({p,o})=>{
-    await openAsset(p,o);await pinned(p);await p.locator("[data-float-accounts]").click();
-    await p.locator(".range-float [data-compare-key=pension]").click();assert.equal(await amount(p),390);
+    await openAsset(p,o);await dockReady(p);await openSettings(p);
+    await p.locator(".period-dock-settings [data-compare-key=pension]").click();assert.equal(await amount(p),390);
     const geometry=await p.evaluate(()=>{
-      const b=document.querySelector("[data-float-accounts]"), f=document.querySelector(".range-float");
+      const b=document.querySelector("[data-dock-more]"), f=document.querySelector(".period-dock"), s=document.querySelector(".period-dock-settings");
       const bounds=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};
-      return {button:bounds(b),floating:bounds(f),scroll:scrollY,innerHeight,innerWidth,hidden:f.hidden,expanded:b.getAttribute("aria-expanded"),position:getComputedStyle(f).position,visibility:getComputedStyle(f).visibility,top:f.style.top};
+      return {button:bounds(b),dock:bounds(f),settings:bounds(s),scroll:scrollY,innerHeight,innerWidth,hidden:s.hidden,expanded:b.getAttribute("aria-expanded"),position:getComputedStyle(f).position,visibility:getComputedStyle(f).visibility};
     });
     assert.ok(!geometry.hidden && geometry.expanded==="true" && geometry.button.y>=0 && geometry.button.bottom<=geometry.innerHeight+1,JSON.stringify(geometry));
-    await p.locator("[data-float-accounts]").click();await fromThumb(p).focus();
+    await p.locator("[data-dock-more]").click();await fromThumb(p).focus();
     await p.keyboard.press("ArrowRight");assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);
     assert.equal(await p.locator(".account-filter").count(),1);assert.equal(await p.locator(".slider").count(),1);
   }},
   {id:"R23",title:"USD·가상·기간의 실제 시장 왕복",width:320,height:390,options:{gift:true,long:true},run:async({p,o})=>{
-    await openAsset(p,o);await p.locator("[data-dock-period='7']").click();await p.locator("[data-unit=USD]").click();
+    await openAsset(p,o);await p.locator("[data-dock-period='7']").click();await openSettings(p);await p.locator("[data-unit=USD]").click();
     await p.locator(".gift-settings > summary").click();await virtual(p).click();
     const d=await fromThumb(p).getAttribute("aria-valuetext");
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
-    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".range-custom[open]").waitFor();
+    await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
     assert.equal(await virtual(p).getAttribute("aria-pressed"),"true");assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-period='7']").getAttribute("aria-pressed"),"true");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
-    await p.reload();await p.locator(".range-custom[open]").waitFor();assert.equal(await actual(p).getAttribute("aria-pressed"),"true");
+    await p.reload();await p.locator(".period-dock .slider").waitFor();assert.equal(await actual(p).getAttribute("aria-pressed"),"true");
   }},
   {id:"R24",title:"현금 필드 누락",width:768,height:900,options:{missingCash:true},limit:"PARTIAL: 기존 생략=0 계약과 NaN 금지; 원천 누락 의미 구별 필요",run:async({p,o})=>{
     await openAsset(p,o);assert.doesNotMatch(await p.locator("#view").innerText(),/NaN|Infinity|∞/);
@@ -262,7 +270,7 @@ const cases=[
       real=await disclosure.locator("tbody").innerText();
       assert.match(real,/50[.,]00%/);
     }
-    await p.locator(".gift-settings > summary").click();await virtual(p).click();
+    await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     assert.equal(await amount(p),before);assert.equal(await p.locator(".donut").count(),1);
     assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
     if(target!=="before")assert.equal(await disclosure.locator("tbody").innerText(),real);

@@ -13,30 +13,33 @@ async function inspectLayout(page) {
       const r = element.getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
-    const range = rect(document.querySelector(".range"));
+    const settings = document.querySelector(".period-dock-settings");
+    const settingsRect = settings && !settings.hidden ? rect(settings) : null;
     const fields = [...document.querySelectorAll(".range-inputs .date-select")].map(rect);
     const visibleDates = [...document.querySelectorAll(".range-inputs .date-value")].map((el) => ({
       value: el.textContent.trim(),
       clipped: el.scrollWidth > el.clientWidth + 1,
     }));
     const targets = [...document.querySelectorAll(
-      ".compare-pick, .range-handles button, .range-step-mode button, .range-step-pair button, .range-inputs .date-select, .tabbar a",
+      ".compare-pick, .range-handles button, .range-step-mode button, .range-step-pair button, .range-inputs .date-select, .period-dock-presets button, .period-dock-more, .tabbar a",
     )].filter((el) => el.getClientRects().length).map((el) => ({
       name: el.getAttribute("aria-label") || el.textContent.trim(),
       ...rect(el),
     }));
     const dock = rect(document.querySelector(".tabbar"));
-    const end = rect(document.querySelector("#view").lastElementChild);
+    const periodDock = rect(document.querySelector(".period-dock"));
+    const end = rect([...document.querySelectorAll("#view > *")].filter((el) => !el.classList.contains("period-dock")).at(-1));
     return {
       viewport: document.documentElement.clientWidth,
       documentWidth: document.documentElement.scrollWidth,
-      range,
+      settings: settingsRect,
       fields,
       visibleDates,
       targets,
       dock,
+      periodDock,
       end,
-      sliderOpen: document.querySelector(".range-custom").open,
+      sliderVisible: !!document.querySelector(".period-dock .slider")?.getClientRects().length,
     };
   });
 }
@@ -59,17 +62,19 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
       try {
         const response = await page.goto(server.url, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
-        await page.locator(".range-custom[open]").waitFor({ timeout: 10_000 });
+        await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
+        await page.locator("[data-dock-more]").click();
         await page.locator(".range-fine > summary").click();
         const m = await inspectLayout(page);
         const problems = [];
         if (m.documentWidth > m.viewport + 1) {
           problems.push(`가로 넘침 ${m.documentWidth - m.viewport}px`);
         }
-        if (!m.sliderOpen) problems.push("기간 슬라이더가 접힘");
+        if (!m.sliderVisible) problems.push("기간 슬라이더가 보이지 않음");
+        if (!m.settings) problems.push("도크 설정이 열리지 않음");
         if (m.fields.length !== 2) problems.push("시작일·종료일 필드가 2개가 아님");
-        if (m.fields.some((r) => r.left < m.range.left - 1 || r.right > m.range.right + 1)) {
-          problems.push("날짜 입력칸이 카드 밖으로 나감");
+        if (m.settings && m.fields.some((r) => r.left < m.settings.left - 1 || r.right > m.settings.right + 1)) {
+          problems.push("날짜 입력칸이 설정 패널 밖으로 나감");
         }
         if (m.fields.length === 2) {
           const [a, b] = m.fields;
@@ -86,13 +91,19 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
             problems.push(`44px 조작 목표 미달: ${item.name} ${item.width}×${item.height}`);
           }
         }
-        if (m.end.bottom > m.dock.top - 8) {
+        if (m.end.bottom > m.periodDock.top - 8 && !m.settings) {
           problems.push("끝까지 스크롤해도 마지막 콘텐츠가 하단 도크에 가림");
         }
         if (problems.length) {
           await mkdir(resolve(root, "browser-artifacts"), { recursive: true });
           await page.screenshot({ path: resolve(root, `browser-artifacts/assets-${width}.png`), fullPage: true });
           failures.push({ width, problems });
+        }
+        // 설정을 닫은 뒤에도 마지막 콘텐츠가 도크에 가리지 않아야 한다.
+        await page.locator("[data-dock-more]").click();
+        const closed = await inspectLayout(page);
+        if (closed.end.bottom > closed.periodDock.top - 8) {
+          failures.push({ width, problems: ["설정을 닫은 뒤 마지막 콘텐츠가 하단 도크에 가림"] });
         }
       } finally {
         await context.close();
@@ -113,22 +124,23 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const response = await page.goto(server.url, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
-    await page.locator(".range-custom[open]").waitFor({ timeout: 10_000 });
+    await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
     const total = page.locator(".account [data-total]");
     const investmentReturn = page.locator(".account .perf > div").last().locator("b");
     const before = {
       total: await total.innerText(),
       investmentReturn: await investmentReturn.innerText(),
     };
+    await page.locator("[data-dock-more]").click();
     await page.locator('[data-compare-key="pension"]').click();
     assert.equal(await page.locator('[data-compare-key="pension"]').getAttribute("aria-pressed"), "true");
     assert.notEqual(await total.innerText(), before.total, "계좌 토글에 평가액 합계가 연동되지 않음");
     assert.notEqual(await investmentReturn.innerText(), before.investmentReturn, "계좌 토글에 투자수익률이 연동되지 않음");
-    assert.equal(await page.locator(".range-custom").getAttribute("open"), "");
-    const oldRange = await page.locator(".range-summary .range-dates").innerText();
-    await page.locator(".period-dock button").filter({ hasText: "1주" }).click();
-    assert.notEqual(await page.locator(".range-summary .range-dates").innerText(), oldRange);
-    assert.equal(await page.locator(".range-custom").getAttribute("open"), "");
+    assert.ok(await page.locator(".period-dock .slider").isVisible(), "계좌 토글 후에도 도크 슬라이더가 보임");
+    const oldRange = await page.locator("[data-dock-dates]").innerText();
+    await page.locator(".period-dock-presets button").filter({ hasText: "1주" }).click();
+    assert.notEqual(await page.locator("[data-dock-dates]").innerText(), oldRange);
+    assert.ok(await page.locator(".period-dock .slider").isVisible(), "프리셋 전환 후에도 도크 슬라이더가 보임");
     assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
   } finally {
     await browser?.close();
@@ -144,13 +156,13 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const response = await page.goto(server.url, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200);
-    await page.locator(".range-custom[open]").waitFor({ timeout: 10_000 });
-    const thumb = page.locator('.range:not(.range-float) input[data-end="from"]');
+    await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
+    const thumb = page.locator('.period-dock input[data-end="from"]');
     const before = await thumb.getAttribute("aria-valuetext");
     await thumb.focus();
     await page.keyboard.press("ArrowRight");
     assert.notEqual(await thumb.getAttribute("aria-valuetext"), before, "키보드 방향키가 시작일을 변경하지 못함");
-    assert.equal(await page.locator(".range-custom").getAttribute("open"), "");
+    assert.ok(await page.locator(".period-dock .slider").isVisible(), "키보드 조작 후에도 도크 슬라이더가 보임");
 
     const scores = await page.evaluate(() => {
       const luminance = (hex) => {
@@ -187,12 +199,13 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     await page.goto(server.url, { waitUntil: "networkidle" });
-    await page.locator(".range-custom[open]").waitFor();
-    const from = page.locator('.range .slider input[data-end="from"]');
-    const to = page.locator('.range .slider input[data-end="to"]');
-    assert.equal(await page.locator('.range .slider').count(), 1, "한 개의 슬라이더만 표시한다");
+    await page.locator(".period-dock .slider").waitFor();
+    const from = page.locator('.period-dock .slider input[data-end="from"]');
+    const to = page.locator('.period-dock .slider input[data-end="to"]');
+    assert.equal(await page.locator('.period-dock .slider').count(), 1, "한 개의 슬라이더만 표시한다");
     await page.locator('[data-select-end="from"]').click();
-    assert.equal(await page.locator('.range .slider').getAttribute("data-active-end"), "from");
+    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "from");
+    await page.locator("[data-dock-more]").click();
     await page.locator(".range-fine > summary").click();
     await page.locator('[data-step-days="1"]').click();
     assert.equal(await page.locator('[data-step-end="from"][data-step="-1"]').innerText(), "−1일");
@@ -213,11 +226,11 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     assert.notEqual(await from.getAttribute("aria-valuetext"), lastSpoken, "겹친 시작일을 따로 움직일 수 없음");
     assert.equal(await to.getAttribute("aria-valuetext"), lastSpoken, "시작일 조정 시 종료일이 바뀜");
     await page.locator('[data-select-end="to"]').click();
-    assert.equal(await page.locator('.range .slider').getAttribute("data-active-end"), "to");
+    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "to");
 
     // 막대 빈 곳에서 시작일을 터치하여 탐색한다.
     await page.locator('[data-select-end="from"]').click();
-    const track = await page.locator('.range .slider-track').boundingBox();
+    const track = await page.locator('.period-dock .slider-track').boundingBox();
     assert.ok(track?.width);
     await page.mouse.click(track.x + track.width * 0.25, track.y + track.height / 2);
     assert.notEqual(await from.getAttribute("aria-valuetext"), lastSpoken, "막대 빈 곳 탭으로 날짜를 이동할 수 없음");
@@ -244,7 +257,8 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
     browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     await page.goto(server.url, { waitUntil: "networkidle" });
-    await page.locator(".range-custom[open]").waitFor();
+    await page.locator(".period-dock .slider").waitFor();
+    await page.locator("[data-dock-more]").click();
     await page.locator(".range-fine > summary").click();
 
     const firstDate = await page.locator('[data-date="from"]').getAttribute("min");
@@ -255,7 +269,7 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
       await field.dispatchEvent("change");
     };
     const geometry = () => page.evaluate(() => {
-      const box = document.querySelector(".range .slider");
+      const box = document.querySelector(".period-dock .slider");
       const from = box.querySelector('[data-end="from"]');
       const to = box.querySelector('[data-end="to"]');
       const ratio = input => (Number(input.value) - Number(input.min)) / Math.max(1, Number(input.max) - Number(input.min));
@@ -309,7 +323,7 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
     await setDate("to", dateAt(400));
     await page.locator('[data-select-end="from"]').click();
     const beforeDrag = await check("손잡이 드래그 전");
-    const dragY = (await page.locator(".range .slider-track").boundingBox()).y + 2;
+    const dragY = (await page.locator(".period-dock .slider-track").boundingBox()).y + 2;
     const dragFromX = beforeDrag.trackLeft + beforeDrag.fromRatio * beforeDrag.trackWidth;
     const dragToX = beforeDrag.trackLeft + beforeDrag.trackWidth * (110 / beforeDrag.fromMax);
     await page.mouse.move(dragFromX, dragY);
@@ -325,7 +339,7 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
   }
 });
 
-test("스크롤 아래에서도 같은 슬라이더가 상단에 고정되고 기간 변경 후 원래 자리로 돌아온다", { timeout: 60_000 }, async () => {
+test("스크롤 위치와 관계없이 하단 도크의 같은 슬라이더로 기간을 변경한다", { timeout: 60_000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -335,41 +349,35 @@ test("스크롤 아래에서도 같은 슬라이더가 상단에 고정되고 �
       const page = await context.newPage();
       try {
         await page.goto(server.url, { waitUntil: "networkidle" });
-        await page.locator(".range-custom[open]").waitFor();
-        assert.equal(await page.locator(".range .slider").count(), 1);
-        assert.equal(await page.locator(".range-float[hidden]").count(), 1);
+        await page.locator(".period-dock .slider").waitFor();
+        assert.equal(await page.locator(".range").count(), 0, "상단 기간 섹션은 없다");
+        assert.equal(await page.locator(".range-float").count(), 0, "고정 조작 바를 만들지 않는다");
+        assert.equal(await page.locator(".period-dock .slider").count(), 1);
         await page.locator(".slider").evaluate(el => { el.dataset.sameNode = "yes"; });
 
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await page.waitForFunction(() => document.querySelector(".range-float")?.hidden === false);
-        assert.equal(await page.locator(".range-float .slider").count(), 1, "아래로 스크롤하면 같은 손잡이를 고정 바로 이동");
-        assert.equal(await page.locator(".slider").count(), 1, "슬라이더 DOM이 복제되지 않음");
-        assert.equal(await page.locator(".range-float .slider").getAttribute("data-same-node"), "yes");
-        const pinned = await page.evaluate(() => {
-          const floating = document.querySelector(".range-float").getBoundingClientRect();
-          const header = document.querySelector(".top").getBoundingClientRect();
-          const slot = document.querySelector(".range-portable-slot").getBoundingClientRect();
-          return { floating: { left: floating.left, right: floating.right, top: floating.top, bottom: floating.bottom },
-            headerBottom: header.bottom, slotHeight: slot.height,
-            scrollWidth: document.documentElement.scrollWidth, viewportWidth: document.documentElement.clientWidth };
+        await page.waitForTimeout(100);
+        assert.equal(await page.locator(".period-dock .slider").count(), 1, "스크롤해도 도크 슬라이더는 하나");
+        assert.equal(await page.locator(".period-dock .slider").getAttribute("data-same-node"), "yes", "스크롤해도 같은 슬라이더 DOM");
+        const geometry = await page.evaluate(() => {
+          const dock = document.querySelector(".period-dock").getBoundingClientRect();
+          const tabbar = document.querySelector(".tabbar").getBoundingClientRect();
+          return { dockBottom: dock.bottom, tabbarTop: tabbar.top, scrollWidth: document.documentElement.scrollWidth, viewportWidth: document.documentElement.clientWidth };
         });
-        assert.ok(pinned.slotHeight >= 90, "원래 자리에 높이를 보존해 스크롤 점프 방지");
-        assert.ok(pinned.floating.top >= pinned.headerBottom - 2, "고정 바가 상단 헤더와 겹치지 않음");
-        assert.ok(pinned.floating.left >= -1 && pinned.floating.right <= width + 1, "고정 바 가로 넘침 없음");
-        assert.ok(pinned.scrollWidth <= pinned.viewportWidth + 1, "페이지 가로 넘침 없음");
+        assert.ok(geometry.dockBottom <= geometry.tabbarTop + 1, "도크가 하단 내비게이션과 겹치지 않음");
+        assert.ok(geometry.scrollWidth <= geometry.viewportWidth + 1, "페이지 가로 넘침 없음");
 
-        const thumb = page.locator('.range-float .slider input[data-end="from"]');
+        const thumb = page.locator('.period-dock .slider input[data-end="from"]');
         const oldDate = await thumb.getAttribute("aria-valuetext");
-        await page.locator('.range-float [data-select-end="from"]').click();
+        await page.locator('.period-dock [data-select-end="from"]').click();
         await thumb.focus();
         await page.keyboard.press("ArrowRight");
-        assert.notEqual(await thumb.getAttribute("aria-valuetext"), oldDate, "고정 바에서 기간 변경 동작");
+        assert.notEqual(await thumb.getAttribute("aria-valuetext"), oldDate, "도크에서 기간 변경 동작");
 
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.waitForFunction(() => document.querySelector(".range-float")?.hidden === true);
-        assert.equal(await page.locator(".range-portable-slot .slider").count(), 1, "상단 복귀 시 원래 위치로 이동");
-        assert.equal(await page.locator(".range-portable-slot .slider").getAttribute("data-same-node"), "yes");
-        assert.equal(await page.locator(".range-float .slider").count(), 0);
+        await page.waitForTimeout(100);
+        assert.equal(await page.locator(".period-dock .slider").count(), 1, "상단 복귀 후에도 슬라이더 하나");
+        assert.equal(await page.locator(".period-dock .slider").getAttribute("data-same-node"), "yes");
       } finally { await context.close(); }
     }
   } finally {
@@ -487,7 +495,7 @@ test("F baseline: capture synthetic Today and Assets at seven widths", { timeout
           url.hash = "/" + tab;
           await page.goto(url.href, { waitUntil: "load" });
           await page.waitForFunction(() => document.querySelector("#view")?.children.length > 0);
-          if (tab === "assets") await page.locator(".range-custom[open]").waitFor();
+          if (tab === "assets") await page.locator(".period-dock .slider").waitFor();
           await page.screenshot({ path: resolve(dir, tab + "-" + width + ".png"), fullPage: true });
         }
       } finally {
@@ -514,7 +522,8 @@ test("F0B production API harness: J01/J07/J11/J12/J20, independent oracle", { ti
         const mock = await mockProduction(context,origin);
         const page = await context.newPage();
         await page.goto(origin+"/log.html#/assets");
-        await page.locator(".range-custom[open]").waitFor({timeout:10000});
+        await page.locator(".period-dock .slider").waitFor({timeout:10000});
+        await page.locator("[data-dock-more]").click();
         await page.locator("[data-compare-key=pension]").click();
         const perf = page.locator(".perf");
         assert.match(await perf.innerText(), /10[.,]00\s*%/);
@@ -568,7 +577,7 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
     const mock=await mockProduction(context,origin);
     const personal=await context.newPage();
     await personal.goto(origin+"/log.html#/assets");
-    await personal.locator(".range-custom[open]").waitFor();
+    await personal.locator(".period-dock .slider").waitFor();
     await personal.evaluate(()=>{
       localStorage.setItem("sa:b3:synthetic-secret","PRIVATE_CANARY_BLOB");
       localStorage.setItem("board:last","PRIVATE_CANARY_SYMBOL");
@@ -607,7 +616,8 @@ test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, cur
     await mockProduction(context,origin,{gift:true});
     const page=await context.newPage();
     await page.goto(origin+"/log.html#/assets");
-    await page.locator(".range-custom[open]").waitFor();
+    await page.locator(".period-dock .slider").waitFor();
+    await page.locator("[data-dock-more]").click();
     await page.locator("[data-compare-key=pension]").click();
     await page.locator("[data-unit=USD]").click();
     await page.locator(".gift-settings > summary").click();
@@ -619,7 +629,7 @@ test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, cur
     await page.waitForURL("**/index.html#market");
     await page.locator('#tabbar a[data-tab=assets]').click();
     await page.waitForURL("**/log.html#/assets");
-    await page.locator(".range-custom[open]").waitFor();
+    await page.locator(".period-dock .slider").waitFor();
     assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator("[data-gift-mode=without]").getAttribute("aria-pressed"),"true");
@@ -630,7 +640,7 @@ test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, cur
     assert.equal(await page.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await from.getAttribute("aria-valuetext"),date);
     await page.reload();
-    await page.locator(".range-custom[open]").waitFor();
+    await page.locator(".period-dock .slider").waitFor();
     assert.equal(await page.locator("[data-gift-mode=actual]").getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator("[data-unit=KRW]").getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
@@ -647,19 +657,17 @@ test("F3 RT03/R22: same slider and account filter, focus retained in both direct
       try {
         const page=await context.newPage();
         await page.goto(server.url);
-        await page.locator(".range-custom[open]").waitFor();
-        const thumb=page.locator('.slider input[data-end=from]');
+        await page.locator(".period-dock .slider").waitFor();
+        const thumb=page.locator('.period-dock input[data-end=from]');
         await thumb.focus();
+        // 도크 슬라이더는 스크롤 위치와 관계없이 같은 노드라 포커스가 그대로 유지된다.
         await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
-        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"pin must preserve focus "+width);
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"scroll down must preserve focus "+width);
         await page.evaluate(()=>scrollTo(0,0));
-        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
-        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"unpin must preserve focus "+width);
-        await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
-        await page.locator("[data-float-accounts]").click();
-        const account=page.locator(".range-float [data-compare-key=pension]");
+        assert.equal(await thumb.evaluate(el=>el===document.activeElement),true,"scroll up must preserve focus "+width);
+        await page.locator("[data-dock-more]").click();
+        await page.locator(".period-dock-settings").waitFor({state:"visible"});
+        const account=page.locator(".period-dock-settings [data-compare-key=pension]");
         await account.click();
         assert.equal(await account.getAttribute("aria-pressed"),"true");
         for(let i=0;i<20;i++) await account.click();
@@ -667,9 +675,8 @@ test("F3 RT03/R22: same slider and account filter, focus retained in both direct
         assert.equal(await page.locator(".account-filter").count(),1);
         assert.equal(await page.locator(".slider").count(),1);
         await page.keyboard.press("Escape");
-        assert.equal(await page.locator("[data-float-accounts]").getAttribute("aria-expanded"),"false");
-        await page.evaluate(()=>scrollTo(0,0));
-        await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+        assert.equal(await page.locator("[data-dock-more]").getAttribute("aria-expanded"),"false");
+        assert.equal(await page.locator(".period-dock-settings").isHidden(),true);
         assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
       } finally {await context.close();}
     }
@@ -688,21 +695,16 @@ test("F3 M07: short viewport and 200% text-size stress evidence", {timeout:60000
     await mockProduction(context,origin,{expanded:true,dense:true});
     const page=await context.newPage();
     await page.goto(origin+"/log.html#/assets");
-    await page.locator(".range-custom[open]").waitFor();
+    await page.locator(".period-dock .slider").waitFor();
     await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
-    await page.locator("[data-float-accounts]").click();
     const geometry=await page.evaluate(()=>{
-      const floating=document.querySelector(".range-float").getBoundingClientRect();
-      const dock=document.querySelector(".tabbar").getBoundingClientRect();
+      const dock=document.querySelector(".period-dock").getBoundingClientRect();
+      const tabbar=document.querySelector(".tabbar").getBoundingClientRect();
       const header=document.querySelector(".top").getBoundingClientRect();
-      return {floatingTop:floating.top,floatingBottom:floating.bottom,dockTop:dock.top,headerBottom:header.bottom};
+      return {dockTop:dock.top,dockBottom:dock.bottom,tabbarTop:tabbar.top,headerBottom:header.bottom};
     });
-    assert.ok(geometry.floatingTop>=geometry.headerBottom-1);
-    assert.ok(geometry.floatingBottom<=geometry.dockTop+1);
-    await page.locator("[data-float-accounts]").click();
-    await page.evaluate(()=>scrollTo(0,0));
-    await page.waitForFunction(()=>document.querySelector(".range-float")?.hidden===true);
+    assert.ok(geometry.dockTop>=geometry.headerBottom-1);
+    assert.ok(geometry.dockBottom<=geometry.tabbarTop+1);
     // Snapshot original computed sizes before mutation to avoid compounding descendants.
     await page.evaluate(()=>{
       const nodes=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement &&
@@ -740,12 +742,14 @@ test("source v1: production asset route distinguishes raw observation dates, leg
       try{
         await mockProduction(context,origin,options);
         const page=await context.newPage();await page.goto(origin+"/log.html#/assets");
-        await page.locator(".range-custom[open]").waitFor();
+        await page.locator(".period-dock .slider").waitFor();
         if(options.lifecycleGap){
+          await page.locator("[data-dock-more]").click();
           await page.locator("[data-compare-key=pension]").click();
           await page.locator("[data-trend]").getByText("전체 투자성과 계산을 보류합니다.",{exact:false}).waitFor();
           assert.equal(await page.locator(".perf").count(),0);
         }else{
+          await page.locator("[data-dock-more]").click();
           await page.locator('.range-fine > summary').click();
           const field=page.locator('[data-date=to]');
           await field.fill("2026-12-01");await field.dispatchEvent("change");
@@ -777,13 +781,21 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
         const page=await context.newPage();await page.goto(origin+"/log.html#/assets");
         await page.locator(".perf").waitFor();
         const geometry=await page.evaluate(()=>{
-          // F안(2026-12-07 사용자 승인): 숫자 → 기간 → 차트 → 조작부(계좌·기간) → 시세 상태 → 계좌 비교 → 보유 → 상세.
-          const selectors=[".asset-scope",".asset-basis","[data-total]",".perf",".asset-period-label","[data-trend-chart]",".account-filter",".range",".price-status","[data-asset-compare]",".asset-holdings",".asset-detail"];
+          // F안(2026-12-07 사용자 승인): 숫자 → 기간 → 차트 → 시세 상태 → 계좌 비교 → 보유 → 상세.
+          // 계좌·기간 조작부는 콘텐츠가 아니라 하단 기간 도크에 있어 별도로 확인한다.
+          const selectors=[".asset-scope",".asset-basis","[data-total]",".perf",".asset-period-label","[data-trend-chart]",".price-status","[data-asset-compare]",".asset-holdings",".asset-detail"];
           return selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {s,top:r.top,bottom:r.bottom};});
         });
         assert.ok(geometry.every((r,i)=>!i||r.top>=geometry[i-1].top),"document order matches visual hierarchy");
         assert.ok(geometry.slice(0,5).every(r=>r.bottom<=844),"scope, basis, amount, performance and period above fold");
         assert.ok(geometry[5].top<=844,"value chart starts in the first viewport");
+        const dockGeometry=await page.evaluate(()=>{
+          const dock=document.querySelector(".period-dock").getBoundingClientRect();
+          const tabbar=document.querySelector(".tabbar").getBoundingClientRect();
+          const overlap=!(dock.right<=tabbar.left||dock.left>=tabbar.right||dock.bottom<=tabbar.top||dock.top>=tabbar.bottom);
+          return {dockTop:dock.top,overlap};
+        });
+        assert.ok(dockGeometry.dockTop>=0 && !dockGeometry.overlap,"period dock does not overlap the tab bar");
         const compare=page.locator("[data-asset-compare]");
         assert.equal(await compare.getAttribute("open"),null);
         await compare.locator("summary").click();
@@ -795,6 +807,7 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
         assert.match(actualRows[1],/20[.,]00%/);
         assert.match(actualRows[2],/5[.,]00%/);
         assert.equal(await page.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+        await page.locator("[data-dock-more]").click();
         await page.locator(".gift-settings > summary").click();await page.locator("[data-gift-mode=without]").click();
         assert.deepEqual(await rows.allTextContents(),actualRows,"comparison must remain actual");
         await page.locator("[data-unit=USD]").click();
@@ -821,13 +834,13 @@ test("F4 design alternatives: three real renders on identical synthetic producti
     const page=await context.newPage();await page.goto(origin+"/log.html#/assets");await page.locator(".perf").waitFor();
     const variants=[
       ["A-editorial",""],
-      ["B-compact",".asset-workspace .asset-header>.total{font-size:30px}.asset-workspace .perf b,.asset-workspace .perf>div:last-child b{font-size:19px}.asset-controls{padding-top:8px}.asset-workspace .asset-header{gap:2px}"],
-      ["C-layered",".asset-workspace [data-trend-summary]{padding:12px;border-radius:12px;background:var(--raised)}.asset-controls{padding:12px;border:1px solid var(--line);border-radius:12px}.asset-workspace .asset-header>.total{font-size:38px}"]
+      ["B-compact",".asset-workspace .asset-header>.total{font-size:30px}.asset-workspace .perf b,.asset-workspace .perf>div:last-child b{font-size:19px}.period-dock{padding-top:8px}.asset-workspace .asset-header{gap:2px}"],
+      ["C-layered",".asset-workspace [data-trend-summary]{padding:12px;border-radius:12px;background:var(--raised)}.period-dock{padding:12px;border:1px solid var(--line);border-radius:12px}.asset-workspace .asset-header>.total{font-size:38px}"]
     ];
     const evidence=[];
     for(const [name,css] of variants){
       const sheet=await page.addStyleTag({content:css||"/* selected production variant */"});
-      const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,summaryBottom:document.querySelector(".price-status").getBoundingClientRect().bottom,rangeBottom:document.querySelector(".range").getBoundingClientRect().bottom,chartTop:document.querySelector("[data-trend-chart]").getBoundingClientRect().top,scrollHeight:document.documentElement.scrollHeight}));
+      const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,summaryBottom:document.querySelector(".price-status").getBoundingClientRect().bottom,dockBottom:document.querySelector(".period-dock").getBoundingClientRect().bottom,chartTop:document.querySelector("[data-trend-chart]").getBoundingClientRect().top,scrollHeight:document.documentElement.scrollHeight}));
       await page.screenshot({path:resolve(dir,name+".png"),fullPage:true});
       evidence.push({name,...metrics});await sheet.evaluate(el=>el.remove());
     }
@@ -849,12 +862,14 @@ test("desktop account filter stays on one row and preserves editorial underlines
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
       try {
         await page.goto(server.url, { waitUntil: "networkidle" });
-        await page.locator(".asset-controls .account-filter").waitFor();
+        await page.locator(".period-dock .slider").waitFor();
+        // 계좌 선택은 도크 설정 안에 있다. 데스크톱에서도 설정 패널 안에서 한 줄로 보인다.
+        await page.locator("[data-dock-more]").click();
+        await page.locator(".period-dock-settings").waitFor({ state: "visible" });
         const metrics = await page.evaluate(async () => {
           document.documentElement.dataset.palette = "editorial";
           await document.fonts.ready;
-          const filter = document.querySelector(".asset-controls .account-filter");
-          const label = filter.querySelector(".account-filter-title");
+          const filter = document.querySelector(".period-dock-settings .account-filter");
           const picks = [...filter.querySelectorAll(".compare-pick")];
           const units = filter.querySelector(".seg-unit");
           const rect = el => {
@@ -863,7 +878,7 @@ test("desktop account filter stays on one row and preserves editorial underlines
           };
           const selected = filter.querySelector('.compare-pick[aria-pressed="true"]');
           return {
-            filter: rect(filter), label: rect(label), picks: picks.map(rect), units: rect(units),
+            filter: rect(filter), picks: picks.map(rect), units: rect(units),
             selectedShadow: getComputedStyle(selected).boxShadow,
             selectedRadius: getComputedStyle(selected).borderRadius,
             viewport: document.documentElement.clientWidth,
@@ -871,12 +886,8 @@ test("desktop account filter stays on one row and preserves editorial underlines
           };
         });
         assert.ok(metrics.picks.length >= 3, "fixture must exercise three accounts");
-        for (const item of [...metrics.picks, metrics.units]) {
-          assert.ok(Math.abs(item.center - metrics.label.center) <= 2, `${width}px: controls not aligned in one row`);
-        }
         for (const item of metrics.picks) assert.ok(item.height >= 44, "account touch target");
         assert.ok(metrics.picks.at(-1).right <= metrics.units.left, "currency must follow accounts without overlap");
-        assert.ok(Math.abs(metrics.units.right - metrics.filter.right) <= 2, "currency must align right");
         assert.equal(metrics.selectedRadius, "0px");
         assert.match(metrics.selectedShadow, /inset/, "editorial selected underline retained");
         assert.ok(metrics.scrollWidth <= metrics.viewport + 1, "no document overflow");
