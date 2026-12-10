@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "notes": "기준선: main 1cc93e9. approvedLengths는 이 커밋의 assets/*.css에 이미 있는 길이 값 인벤토리다. 새 길이 값을 쓰려면 여기에 추가하고 PR에서 근거를 밝힌다. grandfather 항목은 의도된 예외가 아니라 정리 대상(TODO)이며, 새로 추가하지 않는다.",
+  "runtimeCustomProperties": [
+    "--a",
+    "--b",
+    "--size",
+    "--tabs",
+    "--dot-base",
+    "--dot-panel",
+    "--dot-accent"
+  ],
+  "duplicateTokenDefinitions": [
+    {
+      "property": "--r-panel",
+      "selector": ":root",
+      "scope": "",
+      "file": "assets/app.css",
+      "lines": [
+        5,
+        841
+      ],
+      "reason": "F2R 레이어(:841)가 패널 radius를 22px에서 10px로 바꾼다. 동일 스코프 중복 정의라 검사는 실패해야 하지만, PR 1(SSOT 정리)이 먼저 병합되지 않으면 지금 고칠 수 없다.",
+      "todo": "PR 1에서 --r-panel/--r-item 단일 정의로 정리하고 이 항목을 지운다."
+    },
+    {
+      "property": "--r-item",
+      "selector": ":root",
+      "scope": "",
+      "file": "assets/app.css",
+      "lines": [
+        5,
+        841
+      ],
+      "reason": "F2R 레이어(:841)가 항목 radius를 14px에서 8px로 바꾼다. --r-panel과 같은 의존성.",
+      "todo": "PR 1에서 --r-panel/--r-item 단일 정의로 정리하고 이 항목을 지운다."
+    }
+  ],
+  "duplicateSelectionRules": [
+    {
+      "selector": ".tabbar a[aria-current=\"page\"]",
+      "scope": "",
+      "file": "assets/tokens.css",
+      "lines": [
+        158,
+        195
+      ],
+      "reason": "F2R 레이어(:195)가 알약형 선택(배경 wash)을 밑줄형(투명 배경 + inset 밑줄)로 바꾼다. 승자는 밑줄형이다.",
+      "todo": "선택 승자를 한 곳으로 합치고 이 항목을 지운다. 세 번째 정의를 추가하지 않는다."
+    },
+    {
+      "selector": ".tabbar a[aria-current=\"page\"]",
+      "scope": "@media (min-width: 1024px)",
+      "file": "assets/tokens.css",
+      "lines": [
+        198,
+        226
+      ],
+      "reason": "넓은 화면 레일에서 밑줄 색이 accent에서 ink로 바뀐다. 승자는 ink 밑줄이다.",
+      "todo": "선택 승자를 한 곳으로 합치고 이 항목을 지운다. 세 번째 정의를 추가하지 않는다."
+    },
+    {
+      "selector": ".asset-workspace .compare-pick[aria-pressed=\"true\"]",
+      "scope": "",
+      "file": "assets/app.css",
+      "lines": [
+        779,
+        954
+      ],
+      "reason": "자산 워크스페이스에서 compare-pick 승자가 wash(:779)에서 채움 accent(:954)로 재정의된다. 승자는 채움 accent이다.",
+      "todo": "승자를 한 곳으로 합치고 이 항목을 지운다. 세 번째 정의를 추가하지 않는다."
+    }
+  ],
+  "approvedLengths": {
+    "fontSize": [
+      "4.6vw",
+      "5vw",
+      "5.4vw",
+      "5.5vw",
+      "5.6vw",
+      "6vw",
+      "6.4vw",
+      "7vw",
+      "8vw",
+      "8.4vw",
+      "10px",
+      "11px",
+      "11vw",
+      "12px",
+      "13px",
+      "14px",
+      "15px",
+      "16px",
+      "17px",
+      "18px",
+      "19px",
+      "20px",
+      "22px",
+      "23px",
+      "24px",
+      "26px",
+      "27px",
+      "28px",
+      "29px",
+      "30px",
+      "32px",
+      "34px",
+      "36px",
+      "40px",
+      "46px",
+      "50px"
+    ],
+    "radius": [
+      "0",
+      "2px",
+      "3px",
+      "4px",
+      "5px",
+      "6px",
+      "7px",
+      "8px",
+      "9px",
+      "10px",
+      "11px",
+      "12px",
+      "14px",
+      "16px",
+      "17px",
+      "18px",
+      "22%",
+      "22px",
+      "26px",
+      "27px",
+      "31px",
+      "50%",
+      "100%",
+      "999px"
+    ],
+    "spacing": [
+      "-18px",
+      "-8px",
+      "-7px",
+      "-6px",
+      "-5.5px",
+      "-5px",
+      "-4.5px",
+      "-4px",
+      "-2px",
+      "-1",
+      "-1px",
+      "0",
+      "0px",
+      "1px",
+      "2px",
+      "3px",
+      "3vw",
+      "3.6vw",
+      "4px",
+      "5px",
+      "6px",
+      "7px",
+      "8px",
+      "9px",
+      "10px",
+      "11px",
+      "12px",
+      "13px",
+      "14px",
+      "16px",
+      "18px",
+      "20px",
+      "22px",
+      "24px",
+      "26px",
+      "28px",
+      "30px",
+      "32px",
+      "36px",
+      "40px",
+      "56px",
+      "90px",
+      "96px"
+    ]
+  }
+}
