@@ -26,8 +26,11 @@ test("모바일 하단 도크와 스크롤 고정 슬라이더가 분리되고 r
   const css = readFileSync(new URL("../assets/tokens.css", import.meta.url), "utf8");
   const appCss = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
   const assets = readFileSync(new URL("../assets/view-assets.js", import.meta.url), "utf8");
-  assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.tabbar\s*\{[^}]*bottom:\s*0;[^}]*width:\s*100%/);
-  assert.match(css, /\.tabbar a\s*\{ border-radius: 12px; \}/);
+  // DS PR1: Gen1 모바일 도크 블록은 삭제됐다 — 모바일 정의는 F P2 유리 알약이 맡고,
+  // 도크에서 살아남은 격자→플렉스 전환만 유리 알약 블록으로 이전했다.
+  assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.tabbar\s*\{[^}]*bottom:\s*calc\(12px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  assert.match(css, /\.tabbar a\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.tabbar a\s*\{[^}]*border-radius:\s*27px/);
   assert.doesNotMatch(assets, /\bonresize\s*=/);
   assert.match(assets, /movePreservingFocus\(portable, floating, true\)/);
   assert.match(assets, /movePreservingFocus\(portable, slot\)/);
@@ -51,7 +54,9 @@ test("320·375·390px 자산 조작부는 한 줄 강제 없이 배치하고 주
   assert.match(css, /\.range-step-pair button\s*\{[^}]*min-height:\s*44px/);
   assert.match(css, /\.slider input::-webkit-slider-thumb\s*\{[^}]*width:\s*44px;\s*height:\s*44px/);
   assert.match(css, /\.purpose summary\s*\{[^}]*min-height:\s*44px/);
-  assert.match(tokens, /@media \(max-width: 1023px\)[\s\S]*?\.tabbar\s*\{[^}]*height:\s*calc\(var\(--tab-h\) \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  // DS PR1: 모바일 탭 높이는 유리 알약 블록의 --tab-h: 62px이 정하고, 하단 여백이 safe-area를 먹는다.
+  assert.match(tokens, /@media \(max-width: 1023px\)[\s\S]*?:root\s*\{\s*--tab-h:\s*62px/);
+  assert.match(tokens, /\.tabbar\s*\{[^}]*bottom:\s*calc\(12px \+ env\(safe-area-inset-bottom, 0px\)\)/);
 });
 
 test("P2 모바일의 차트 정보와 조작은 분리하고, 320px에서 수치가 잘리지 않게 한다", () => {

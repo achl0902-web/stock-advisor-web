@@ -2,7 +2,7 @@
    도장만 크게 쓰고 나머지는 조용하게: 패널은 선 없이 면으로 나누고, 형광 포인트는 지금 고른 것·누를 것에만 쓴다.
    글자 크기는 16(본문)·14(보조)·13(가장 작은 설명) 세 단계, 숫자는 Space Grotesk 고정폭 숫자. */
 
-:root { --gut: 16px; --page: 720px; --r-panel: 22px; --r-item: 14px; }
+:root { --gut: 16px; --page: 720px; }
 @media (min-width: 1024px) { :root { --gut: 28px; --page: 1160px; } }
 
 * { box-sizing: border-box; }
@@ -35,13 +35,12 @@ b { font-weight: 600; }
 /* 한 줄에 나란히 놓는 짧은 정보는 가운뎃점 대신 가는 세로선으로 나눈다 */
 small > span + span, .hero-when > span + span { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
 
-.wrap { max-width: var(--page); margin: 0 auto; padding: 4px var(--gut) 0; display: grid; gap: 14px; align-content: start; }
+.wrap { max-width: var(--page); margin: 0 auto; padding: 4px var(--gut) 0; display: grid; align-content: start; }
 /* 그리드 칸이 안의 긴 표·알약 때문에 화면보다 넓어지지 않게 */
 .wrap > *, .col > *, .log-top > *, .run > *, .accounts > *, .etf > * { min-width: 0; }
 @media (min-width: 1024px) { .narrow { --page: 780px; } }
 
 /* ---------- 위쪽 띠 ---------- */
-.top { position: sticky; top: 0; z-index: 20; padding-top: env(safe-area-inset-top, 0px); background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
 .top-inner { max-width: var(--page); margin: 0 auto; min-height: 56px; padding: 8px var(--gut); display: flex; align-items: center; gap: 10px; }
 .brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
 .top-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
@@ -765,7 +764,6 @@ details.rung { display: block; }
 .asset-header .asset-scope { font-size: 17px; line-height: 1.4; font-weight: 650; }
 .asset-header .account-selection { margin: 0; color: var(--sub); font-size: 14px; font-weight: 500; }
 .asset-basis,.asset-period-label { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
-.asset-workspace .asset-header > .total { display: block; margin: 2px 0 0; font-size: clamp(32px,8vw,46px); line-height: 1.2; letter-spacing: -.035em; white-space: normal; overflow-wrap: anywhere; }
 .asset-header [data-total] { display: block; min-width: 0; }
 .asset-workspace .perf { margin: 5px 0 0; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
 .asset-workspace .perf b { font-size: clamp(19px,5.5vw,28px); white-space: normal; overflow-wrap: anywhere; }
@@ -816,7 +814,6 @@ details.rung { display: block; }
 .asset-scope-line { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
 .asset-scope-line .account-selection { font-size:13px; overflow-wrap:anywhere; min-width:0; }
 .asset-workspace .asset-header { gap:3px; margin-bottom:8px; }
-.asset-workspace .asset-header > .total { margin-top:0; }
 .asset-workspace .price-status { margin-top:8px; padding:5px 0; }
 .asset-controls { padding-top:6px; margin-top:0; }
 .asset-controls .account-filter-title { font-size:13px; }
@@ -838,9 +835,8 @@ details.rung { display: block; }
 
 /* F2R: decision brief, portfolio workspace and chronological journal.
    Group by task, not by identical cards. Financial and route DOM contracts remain. */
-:root { --r-panel: 10px; --r-item: 8px; }
+:root { --r-panel: 10px; --r-item: 8px; } /* 반경 토큰의 유일한 정의: 최상단 :root의 22px/14px는 죽은 정의라 삭제했다. */
 .wrap { gap: 12px; }
-.top { background: var(--bg); border-bottom: 1px solid var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .top-inner { min-width: 0; }
 .top-inner .brand { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .top-tools { min-width: 0; }
@@ -861,7 +857,7 @@ details.rung { display: block; }
 .today-overview, .today-primary, .today-secondary { display: grid; align-content: start; min-width: 0; gap: 18px; }
 .today-overview > *, .today-primary > *, .today-secondary > * { min-width: 0; }
 .today-page .panel { border-radius: 0; background: transparent; padding: 12px 0 0; border-top: 1px solid var(--line); box-shadow: none; }
-.today-page .today-actions { display: grid; gap: 14px; border-top: 2px solid var(--accent); }
+.today-page .today-actions { display: grid; gap: 14px; }
 .today-action-intro, .today-action-details { min-width: 0; }
 .today-action-count { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--sub); font-size: 13px; }
 .today-action-count b { font-size: 17px; color: var(--ink); margin-left: 2px; }
@@ -902,10 +898,8 @@ details.rung { display: block; }
 .hero h1 { display: block; overflow: visible; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
 .hero .seal { transform: none; animation: none; mask-image: none; -webkit-mask-image: none; box-shadow: none; border-radius: 8px; }
 .run .panel, .wrap:has(> .log-intro) > .panel { background: transparent; border-radius: 0; padding: 12px 0; border-top: 1px solid var(--line); }
-.tk { border-radius: 6px; }
 .tk-price, .tk-amt { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .accounts .asset-workspace { border-radius: 0; padding: 12px 0; background: transparent; }
-.asset-workspace .asset-header > .total { font-size: clamp(34px, 8.4vw, 50px); }
 .asset-workspace .asset-header { padding-bottom: 4px; }
 .asset-controls .range-top .seg { border: 1px solid var(--line-strong); background: transparent; }
 .asset-workspace .asset-holdings, .asset-workspace .asset-detail { margin-top: 12px; padding-top: 12px; }
@@ -920,7 +914,7 @@ details.rung { display: block; }
 /* ---------- F안 P2: 상단 띠 축소 ----------
    상단은 고정된 머리글이 아니라 화면과 함께 흘러가는 도구 줄이다. 브랜드 글자는 화면에서 빼고(링크·이름은 낭독기에 남김),
    신선도·화면 모양·다시 읽기·설정만 오른쪽에 둔다. 콘텐츠가 첫 화면의 주인공이 된다(DESIGN_SEED §8). */
-.top { position: static; background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.top { position: static; padding-top: env(safe-area-inset-top, 0px); background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .top-inner { min-height: 48px; padding-block: 4px 0; }
 .top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .top-tools { margin-left: auto; }
@@ -935,7 +929,8 @@ details.rung { display: block; }
 .asset-scope { font-size: 15px; font-weight: 500; color: var(--sub); }
 .account-selection { font-size: 15px; color: var(--sub); margin: 0; }
 .asset-basis { font-size: 12px; color: var(--dim); }
-.asset-header .fig.total { font-size: clamp(36px, 11vw, 46px); font-weight: 600; letter-spacing: -.025em; line-height: 1.05; margin: 6px 0 2px; }
+/* 자산 총액: F P3 렌더링 승자 값을 유일한 규칙으로 합쳤다. */
+.asset-header .fig.total { display: block; margin: 6px 0 2px; font-size: clamp(36px, 11vw, 46px); font-weight: 600; letter-spacing: -.025em; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
 .asset-workspace .perf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; grid-template-columns: none; }
 .asset-workspace .perf > div { display: contents; }
 .asset-workspace .perf span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 라벨은 낭독기에 남기고, 화면은 숫자 한 줄 + 아래 기간 줄 */
