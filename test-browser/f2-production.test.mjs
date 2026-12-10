@@ -13,7 +13,7 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  await mkdir(dir,{recursive:true});const rows=[];
  async function open(ctx,p,screen){let [path,ready]=screens[screen];await p.goto(origin+path);await p.locator(ready).first().waitFor({timeout:12000});if(screen==="market"){const b=p.locator(".chart-open");if(await b.count())await b.click();}/* F안: 휴대폰 차트는 열어야 보인다 */}
  const cases=[
- ["N31","today",async p=>{assert.ok(await p.evaluate(()=>{const q=s=>document.querySelector(s);const els=[q(".today-actions:not(.today-ref)"),q(".today-qld"),q(".today-wealth"),q(".today-dd"),q(".today-reference")];return els.every(Boolean)&&els.every((e,i)=>i===0||(els[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING))}),"오늘 순서: 문장·할 일 → QLD 전략 → 자산 요약 → 하락 비교 → 미도달 관심가"))}],
+ ["N31","today",async p=>{assert.ok(await p.evaluate(()=>{const q=s=>document.querySelector(s);const els=[q(".today-actions:not(.today-ref)"),q(".today-qld"),q(".today-wealth"),q(".today-dd"),q(".today-reference")];return els.every(Boolean)&&els.every((e,i)=>i===0||(els[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING))}),"오늘 순서: 문장·할 일 → QLD 전략 → 자산 요약 → 하락 비교 → 미도달 관심가")}],
  ["N32","today",async p=>{await p.locator(".today-actions a[href*=market]").first().click();await p.waitForURL(/market\/levels/)}],
  ["N33","today",async p=>{await p.locator(".today-order-action").first().click();await p.locator("#run-search").waitFor();assert.ok(await p.locator("#run-search").inputValue())}],
  ["N34","today",async p=>{/* QLD 전략 요약은 오늘 탭 */await p.locator(".today-qld").waitFor();assert.match(await p.locator(".today-qld").innerText(),/예상 매매일/)}],
