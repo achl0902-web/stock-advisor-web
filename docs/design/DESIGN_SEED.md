@@ -2,7 +2,7 @@
 Purpose: correctly identify actual assets, period performance, required action with minimum manipulation. Preserve Today / Assets / Market / Log and existing default route. No invented figures or decorative content.
 - Assets structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → optional actual comparison → selection/range and collapsed gift settings → value and principal chart → one donut and holdings → calculation attribution. Phase 5 moved comparison and gift controls after measured scroll regression.
 - Existing palette variables in assets/tokens.css are authoritative. Accent means an active control or reference line, warning means a material state; positive/negative with sign/text, never color alone. Five palettes preserved.
-- Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 16px, basis 13px. Wrap full numbers; no unexplained truncation.
+- Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 20px (`--type-section` role token; editorial 16px), basis 13px. Wrap full numbers; no unexplained truncation.
 - Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
 - Solid content surface; translucent floating control only when scrolling makes it necessary; reduce-transparency override, no decorative gradients. Native accessible semantics with existing custom visual controls. Do not draw new browser-default looking controls.
 - Acceptance: 320/390 normal viewport shows financial summary/status; 44px major touch targets; 200% computed text stress; one range and donut; no private requests in family mode. Native iOS/VoiceOver not run per user. CI evidence is not WCAG certification.
@@ -21,11 +21,11 @@ Purpose: correctly identify actual assets, period performance, required action w
 |---|---|
 | `.seg [aria-pressed="true"]` | filled `--accent` background, `--accent-ink` text |
 | `.chip[aria-pressed="true"]` | filled `--ink` background, `--bg` text |
-| `.compare-pick[aria-pressed="true"]` | `--accent` border + inset shadow (base); filled `--accent` / `--accent-ink` inside `.asset-workspace` |
+| `.compare-pick[aria-pressed="true"]` | ✓ check mark + `--accent` border + inset shadow (base); inside `.asset-workspace`, `--accent-wash` background (no accent fill) |
 | `.range-handles` / `.range-step-mode` button `[aria-pressed="true"]` | `--accent-wash` background, `--accent` text and border |
 | `.period-dock` button `[aria-pressed="true"]` | `--accent` pill via `::before`, `--accent-ink` text |
 | `.log-scope` button `[aria-pressed="true"]` | filled `--accent` background, `--accent-ink` text |
-| `.tabbar a[aria-current="page"]` | underline via inset `box-shadow` (ink underline on the wide rail and in editorial) |
+| `.tabbar a[aria-current="page"]` | underline via inset `box-shadow`: `--accent` underline (mobile bottom, desktop wide rail left); `--ink` underline (top) in editorial |
 | Editorial palette (filled selections) | no fill; `--ink` underline instead |
 
 - Token governance is enforced by `scripts/check-design-tokens.mjs` (`npm run check:tokens`, part of `npm run check`): no duplicate custom-property definition in the same scope, no undefined `var()` reference, no font-size / radius / spacing literal outside the approved baseline inventory in `scripts/design-tokens-allowlist.json`, and no selection rule without a winner. A new literal value or an intended override is added to the allowlist with its reason in the PR — never by silently widening the checker.
