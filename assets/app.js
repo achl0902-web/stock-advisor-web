@@ -5,7 +5,7 @@ import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
-import { renderAccounts, renderLevels, renderEtf, resetAssetScenario } from "./view-assets.js";
+import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock } from "./view-assets.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -43,7 +43,7 @@ if (FAMILY) {
 
 function route({ keep = false } = {}) {
   let path = currentPath();
-  document.documentElement.classList.remove("has-period-dock"); // 자산 화면이 다시 그릴 때만 기간 칩 줄을 붙인다
+  clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
   if (path === "") { location.replace("#/assets"); return; }
   // 없어진 DC·코인 상세 주소는 단일 통합 자산 화면으로 보낸다.
   if (["assets/pension", "assets/crypto", "assets/long"].includes(path)) { history.replaceState(null, "", "#/assets"); path = "assets"; }

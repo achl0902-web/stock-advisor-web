@@ -73,6 +73,7 @@ test("F5 M01/M02: actual comparison never assigns a return to an unobserved acco
     assert.ok((await pension.locator("td").allTextContents()).every(x=>x==="–")); // 전체 기간이면 시작일 칸도 비어 있다
     assert.match(await compare.locator("tbody tr").filter({hasText:"주 계좌"}).innerText(),/20[.,]00%/);
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
+    await p.locator("[data-dock-more]").click();
     await p.locator("[data-compare-key=pension]").click();
     await p.getByText("전체 투자성과 계산을 보류합니다.",{exact:false}).waitFor();
   });
@@ -94,7 +95,7 @@ test("F5 UX: direct comparison requires one disclosure, no viewport scroll or se
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"false");
     const real=await disclosure.locator("tbody").innerText();
     assert.match(real,/50[.,]00%/);
-    assert.ok(await p.locator(".gift-settings").evaluate(e=>e.closest(".asset-controls")!==null),"gift is a period-detail option");
+    assert.ok(await p.locator(".gift-settings").evaluate(e=>e.closest(".period-dock-settings")!==null),"gift is a period-detail option");
     assert.equal(await p.locator(".gift-settings").getAttribute("open"),null);
   });
 });

@@ -5,6 +5,7 @@
    기준: docs/design/DESIGN_SEED.md · 참조: prototypes/f-final/ */
 
 :root {
+  --period-dock-h: 0px;
   --accent-wash: color-mix(in srgb, var(--accent) 16%, transparent);
   --up-wash: color-mix(in srgb, var(--up) 16%, transparent);
   --down-wash: color-mix(in srgb, var(--down) 18%, transparent);

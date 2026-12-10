@@ -89,6 +89,22 @@ export function mark(decision) {
   const d = DEC[decision];
   return `<span class="mark mark-${d?.tone || "flat"}" title="${esc(d?.label || decision || "")}">${esc(d?.mark || "?")}</span>`;
 }
+
+/* ---------- 실행 차단 표시: 일반 투자 판단(매수/매도/관망)과 분리한다 ---------- */
+// 차단 배지(한 줄 안내). 새 카드·새 토큰을 만들지 않고 기존 경고 표시(hint tone-warn)만 쓴다.
+// 판단 도장·판단 문구는 그대로 두고, 이 회차로는 주문이 나가지 않았다는 사실만 덧붙인다.
+export function executionBlockedBadge(blocked) {
+  if (!blocked || typeof blocked.reason !== "string") return "";
+  const fx = blocked.reason === "fx_missing";
+  const title = fx ? "환율 차단" : blocked.reason === "gate_stop" ? "게이트 정지" : "실행 차단";
+  const why = blocked.detail || (fx ? "환율을 받지 못해 주문을 만들지 않았습니다." : "주문을 만들지 않았습니다.");
+  return `<p class="hint tone-warn" role="status"><b>${esc(title)}</b> · ${esc(why)} 이 판단으로는 주문이 나가지 않았습니다.</p>`;
+}
+// 목록용 짧은 차단 표시. 판단 mark와 나란히 두지 않고 판단 문구 뒤에 붙인다.
+export function executionBlockedMark(blocked) {
+  if (!blocked || typeof blocked.reason !== "string") return "";
+  return `<span class="tone-warn">${esc(blocked.reason === "fx_missing" ? "환율 차단" : "실행 차단")}</span>`;
+}
 export function confidence(n) {
   if (!n) return "";
   return `<span class="conf" role="img" aria-label="확신도 ${n}/5">${[1, 2, 3, 4, 5].map(i => `<b class="${i <= n ? "on" : ""}"></b>`).join("")}<span aria-hidden="true">확신도 ${n}/5</span></span>`;
@@ -126,7 +142,7 @@ export function runRow(r, { time = false } = {}) {
     : `<span class="fig">${money(r.price, r.currency)}</span><small>${sc ? "채점 대기" : "판단 때 가격"}</small>`;
   return `<a class="rr" href="#/run/${encodeURIComponent(r.id)}">
     ${mark(r.dec?.decision)}
-    <span class="rr-main"><b>${esc(r.name)}</b><small><span>${esc(accountLabel(r.accountKey))}</span><span>${time ? timeLabel(r.at) : shortDate(r.at)}</span><span class="sr">${esc(d?.label || "")}</span></small></span>
+    <span class="rr-main"><b>${esc(r.name)}</b><small><span>${esc(accountLabel(r.accountKey))}</span><span>${time ? timeLabel(r.at) : shortDate(r.at)}</span><span class="sr">${esc(d?.label || "")}</span>${executionBlockedMark(r.executionBlocked)}</small></span>
     <span class="rr-side">${side}</span>
   </a>`;
 }

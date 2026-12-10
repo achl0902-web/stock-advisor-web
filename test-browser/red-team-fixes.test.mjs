@@ -24,6 +24,8 @@ test("RT-NEW-04 FIX: short history selects a disabled one-year preset", {timeout
 });
 test("RT-NEW-05 FIX: historical KRW fallback is converted using current FX", {timeout:45000},async()=>{
   await check({stale:true,large:true,rtFx:true,expanded:true},async p=>{
+    await p.locator("[data-dock-more]").click();
+    await p.locator("[data-dock-settings]:not([hidden])").waitFor();
     await p.locator("[data-compare-key=bio]").click();
     await p.locator("[data-unit=USD]").click();
     const amount=p.locator("[data-total] [data-krw]");
@@ -38,6 +40,8 @@ test("RT-NEW-01 browser: missing flow blocks actual and hypothetical result", {t
   await check({expanded:true,gift:true,missingFlow:true},async p=>{
     await p.getByText("전체 투자성과 계산을 보류합니다.",{exact:false}).waitFor();
     assert.equal(await p.locator(".perf").count(),0);
+    await p.locator("[data-dock-more]").click();
+    await p.locator("[data-dock-settings]:not([hidden])").waitFor();
     await p.locator(".gift-settings > summary").click();
     await p.locator("[data-gift-mode=without]").click();
     assert.equal(await p.locator(".perf").count(),0);

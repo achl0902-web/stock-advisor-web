@@ -11,9 +11,12 @@ const check=(v,msg)=>assert.ok(v,"ORACLE: "+msg);
 const screens={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".account .perf"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
 const amount=async p=>Number(await p.locator(".account [data-total] [data-krw]").getAttribute("data-krw"));
 const perf=p=>p.locator(".account .perf").innerText();
+// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
+async function openSettings(p){if(await p.locator(".period-dock-settings").isHidden()){await p.locator("[data-dock-more]").click();await p.locator(".period-dock-settings").waitFor({state:"visible"});}}
 async function verifyAccount(p){
   assert.equal(await amount(p),180);
   const before=await perf(p);
+  await openSettings(p);
   await p.locator('[data-compare-key=pension]').click();
   check(await amount(p)===390,"selected account changes total to 390");
   check(await perf(p)!==before,"selected account changes performance");
@@ -32,6 +35,7 @@ async function verifyFilter(p){
 }
 async function verifyGift(p){
   const v=await amount(p),before=await perf(p);
+  await openSettings(p);
   await p.locator(".gift-settings summary").click();
   await p.locator("[data-gift-mode=without]").click();
   check(await amount(p)===v&&await perf(p)!==before,"virtual performance must change, actual value stays fixed");
@@ -54,8 +58,8 @@ async function verifyStale(p){
 }
 async function verifyOcclusion(p){
   await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  await p.waitForFunction(()=>document.querySelector(".range-float")?.hidden===false);
-  const l=p.locator(".float-account-button");
+  await p.locator(".period-dock .slider").waitFor({state:"visible"});
+  const l=p.locator("[data-dock-more]");
   await l.focus();
   const hit=await l.evaluate(e=>{
     const r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
@@ -70,7 +74,7 @@ const edits={
   gift:["assets/view-assets.js",'giftMode = button.dataset.giftMode;','void button;'],
   period:["assets/view-assets.js",'    chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>','    if (window.__f3FrozenPerf === undefined) window.__f3FrozenPerf = summary.querySelector(".perf")?.innerHTML; else if (summary.querySelector(".perf")) summary.querySelector(".perf").innerHTML=window.__f3FrozenPerf;\n    chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>'],
   stale:["assets/view-today.js",'status.stale.map(x => x.sym).join("·")','"숨김"'],
-  occlusion:["assets/app.css",'.range-float[hidden] { display: none; }','.range-float[hidden] { display: none; }\n#tabbar {position:fixed!important;inset:0!important;height:100vh!important;z-index:99999!important;pointer-events:auto!important;}']
+  occlusion:["assets/app.css",'.period-dock-settings[hidden] { display: none; }','.period-dock-settings[hidden] { display: none; }\n#tabbar {position:fixed!important;inset:0!important;height:100vh!important;z-index:99999!important;pointer-events:auto!important;}']
 };
 const cases=[
   ["symbol","market",verifySymbol,{f3History:true}],

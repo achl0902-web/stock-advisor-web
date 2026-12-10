@@ -2,7 +2,7 @@
 import { state, accountGroup, accountView, accountShort, levelItems, nearest, upcoming, quoteStatus, shownRuns, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
 import { cryptoHidden } from "./crypto-visibility.js";
-import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon } from "./ui.js";
+import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon, executionBlockedMark } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 
 const marketLevels = "#/market/levels";
@@ -19,12 +19,18 @@ function wealthSummary() {
   </section>`;
 }
 
-function actionSummary() {
+// 오늘 탭 순서(2026-12-10): (1) 오늘 문장·할 일, (2) QLD 복귀 카드,
+// (3) 자산 요약, (4) 나스닥100 하락 비교, (5) 미도달 관심가,
+// (6) 관심 일정. 데이터·값·판단 로직은 바꾸지 않고 배치만 바꾼다.
+// 4탭 구조는 유지하고 오늘 탭을 홈으로 바꾸지 않는다.
+// 할 일(도달·체결 대기·시세 미확인)은 (1) 문장 패널에, 미도달 관심가와
+// 관심 일정은 (5)(6) 참고 패널에 둔다. 두 패널 모두 .today-actions
+// 클래스를 유지해 관심가 링크·텍스트를 찾는 기존 검사가 그대로 동작한다.
+function actionPanel() {
   const m = state.model, today = todayKST();
   const items = levelItems();
   const alerts = nearest(items, m.quotes, Infinity);
   const reached = alerts.filter(x => x.reached);
-  const approaching = alerts.filter(x => !x.reached);
   const unknown = items.flatMap(item => {
     const q = m.quotes[item.code];
     return !q?.price || q.invalid ? item.prices.filter(level => !level.fired).map(level => ({item,level})) : [];
@@ -46,10 +52,20 @@ function actionSummary() {
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
     ${unknown.length ? `<h3>시세 미확인 · ${unknown.length}건</h3>${unknownRows(unknown)}` : ""}
+    </div>
+  </section>`;
+}
+
+function referencePanel() {
+  const m = state.model, today = todayKST();
+  const items = levelItems();
+  const approaching = nearest(items, m.quotes, Infinity).filter(x => !x.reached);
+  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${esc(String(x.level.msg || "").split(":")[0])}</small></span><span class="today-result">${distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const dates = upcoming(items, 2);
+  if (!approaching.length && !dates.length) return "";
+  return `<section class="panel today-actions today-ref">
     ${approaching.length ? `<h3 class="today-reference">미도달 관심가 · 참고 ${approaching.length}건</h3>${alertRows(approaching.slice(0,3))}${approaching.length>3 ? `<a class="more" href="${marketLevels}">전체 관심가 보기${icon("next")}</a>` : ""}` : ""}
     ${dates.length ? `<h3>관심 일정</h3><ul class="today-list">${dates.map(d => `<li class="today-order"><span><b>${esc(d.item.name)}</b><small>${esc(d.msg)}</small></span><span class="today-result">${dday(d.date, today)}</span></li>`).join("")}</ul>` : ""}
-    </div>
-    ${wealthSummary()}
   </section>`;
 }
 
@@ -58,7 +74,7 @@ function judgmentSummary() {
   if (!r) return "";
   return `<section class="panel today-judgment">
     ${head("최근 판단", `<a class="more" href="#/log">기록 보기${icon("next")}</a>`)}
-    <a class="today-latest" href="#/run/${encodeURIComponent(r.id)}"><span><b>${esc(r.name)}</b><small>${dateLabel(r.at)} · ${esc(accountShort(r.accountKey))}</small></span><span>${esc(r.dec.gist || r.dec.decision || "판단 보기")}${icon("next")}</span></a>
+    <a class="today-latest" href="#/run/${encodeURIComponent(r.id)}"><span><b>${esc(r.name)}</b><small>${dateLabel(r.at)} · ${esc(accountShort(r.accountKey))}${r.executionBlocked ? ` · ${executionBlockedMark(r.executionBlocked)}` : ""}</small></span><span>${esc(r.dec.gist || r.dec.decision || "판단 보기")}${icon("next")}</span></a>
   </section>`;
 }
 
@@ -92,9 +108,9 @@ export function renderToday() {
   view.innerHTML = `<div class="today-page">
     <div class="today-heading"><h1>오늘</h1></div>
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
-    <div class="today-overview">${actionSummary()}</div>
-    <div class="today-primary">${qldBrief()}${drawdownSection()}</div>
-    <div class="today-secondary">${judgmentSummary()}
+    <div class="today-overview">${actionPanel()}</div>
+    <div class="today-primary">${qldBrief()}${wealthSummary()}${drawdownSection()}</div>
+    <div class="today-secondary">${referencePanel()}${judgmentSummary()}
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
   fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });

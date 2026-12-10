@@ -70,16 +70,18 @@ test("완료 기록은 투명도 대신 명시적 보조색으로 표현한다",
   assert.match(css, /\.dates \.done \.dday\s*\{[^}]*color:\s*var\(--dim\)/);
 });
 
-test("자산 기간 상세 선택은 펼침식이며 기존 날짜·슬라이더를 보존한다", () => {
-  assert.match(assets, /<details class="range-custom" open>/);
+test("자산 기간 조작은 하단 도크 하나로 단일화하고 기존 날짜·슬라이더를 보존한다", () => {
+  assert.match(assets, /<div class="range-portable">/);
   assert.match(assets, /<details class="range-fine">/);
-  assert.match(assets, /<summary class="range-summary">/);
+  assert.doesNotMatch(assets, /range-custom/);
+  assert.doesNotMatch(assets, /range-float/);
   assert.match(assets, /\$\{datePicker\("from"/);
   assert.match(assets, /\$\{datePicker\("to"/);
   assert.match(assets, /\$\{sliderBox\(t, w, overview\)\}/);
-  assert.doesNotMatch(assets, /querySelector\("\.range-custom"\)\.open = false/);
-  assert.match(assets, /class="range-float"[^>]*hidden/);
-  assert.match(css, /\.range-summary\s*\{[^}]*min-height:\s*44px/);
+  assert.match(assets, /data-dock-dates/);
+  assert.match(assets, /data-dock-more/);
+  assert.match(assets, /periodDock\(\);/);
+  assert.match(css, /\.period-dock-settings\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(css, /\.date-select\s*\{[^}]*border:\s*1px solid var\(--line-strong\)/);
 });
 
