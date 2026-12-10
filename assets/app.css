@@ -568,6 +568,8 @@ html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-ins
 .range-step-pair > span { grid-column: 1 / -1; font-size: 12px; color: var(--sub); }
 .range-step-pair button { min-width: 0; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
 .range-step-pair button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 토글형 이웃 버튼과 같은 wash+테두리 문법. JS가 이 버튼에 [aria-pressed]를 세팅하지 않으므로 지금은 미적용. */
+.range-step-pair button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); border-color: var(--accent); }
 @media (max-width: 360px) { .range-step-pair { gap: 4px; } .range-steps { gap: 6px; } }
 .date-field { display: grid; gap: 4px; min-width: 0; color: var(--sub); font-size: 13px; font-weight: 600; }
 .date-select { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; height: 44px; padding: 0 10px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--ink); }
@@ -776,7 +778,7 @@ details.rung { display: block; }
 .asset-controls { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; min-width: 0; }
 .asset-controls .account-filter { background: none; padding: 0; }
 .asset-workspace .compare-pick { border-radius: 8px; background: transparent; color: var(--sub); }
-.asset-workspace .compare-pick[aria-pressed="true"] { color: var(--ink); background: var(--accent-wash); box-shadow: none; }
+.asset-workspace .compare-pick[aria-pressed="true"] { color: var(--ink); background: var(--accent-wash); }
 .asset-workspace .compare-pick[aria-pressed="false"] { opacity: 1; }
 .asset-controls .range { background: none; padding: 12px 0 0; margin: 0; border-radius: 0; }
 .asset-controls .range-top .seg { background: var(--raised); border-radius: 10px; }
@@ -947,16 +949,14 @@ details.rung { display: block; }
 .asset-workspace [data-trend-chart] > .asset-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .asset-workspace .asset-controls { margin-top: 28px; }
 .asset-workspace .asset-section-title { font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin-top: 40px; }
-.asset-workspace .compare-pick, .asset-workspace .seg button { border-radius: 999px; }
+.asset-workspace .seg button { border-radius: 999px; }
 .asset-workspace .seg { background: color-mix(in srgb, var(--ink) 8%, transparent); border: 0; border-radius: 999px; padding: 2px; }
 .asset-workspace .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.asset-workspace .compare-pick { border: 0; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.asset-workspace .compare-pick[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .is-virtual .fig.total, .is-virtual .perf b { color: var(--virtual); }
 .is-virtual [data-trend-chart] .ln-path { stroke: var(--virtual); } .is-virtual [data-trend-chart] .ln-area { fill: var(--virtual-wash); } .is-virtual [data-trend-chart] .ln-end { background: var(--virtual); }
 .gift-scenario-label { color: var(--virtual); }
-:root[data-palette="editorial"] .asset-workspace .seg, :root[data-palette="editorial"] .asset-workspace .compare-pick { background: none; border-radius: 0; }
-:root[data-palette="editorial"] .asset-workspace .seg button[aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
+:root[data-palette="editorial"] .seg, :root[data-palette="editorial"] .asset-workspace .compare-pick { background: none; border-radius: 0; }
+:root[data-palette="editorial"] .seg [aria-current="page"], :root[data-palette="editorial"] .seg [aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .seg button[aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
 :root[data-palette="editorial"] .asset-workspace .asset-section-title { font-size: 13px; letter-spacing: .04em; font-weight: 700; border-top: 1px solid var(--ink); padding-top: 12px; }
 
 /* 기간 칩 줄: 도크 바로 위에 떠 있는 조작 레이어(유리). 넓은 화면은 오른쪽 위. */
