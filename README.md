@@ -47,6 +47,7 @@
 
 - `log.html`: 판단 일지 뼈대와 CSP
 - `assets/tokens.css`: 판단 일지·시세판 공용 색·글꼴 토큰과 아래 탭 모양
+- `assets/shared.css`: 판단 일지·시장 화면 공용 전략·예측 규칙과 반경 토큰(`--r-panel`/`--r-item`)의 단일 정의처
 - `assets/nav.js`: 공용 탐색(오늘·자산·시장·기록)
 - `assets/theme.js`: 네 가지 테마 고르기(블랙 라임·에스프레소 민트·스톰 오렌지·코발트 옐로)
 - `assets/data.js`: GitHub REST 읽기, blob 캐시(큰 JSON은 화면에 쓰는 부분만 추려 저장)
@@ -64,7 +65,7 @@
 - `test-browser/mobile-layout.test.mjs`: 가상 데이터 미리보기로 320·375·390·430px 날짜 입력 겹침·가로 넘침·하단 도크 가림·44px 조작부 및 계좌·기간 연동을 브라우저에서 검사. `npm run check:browser` 실행 전 `npx playwright install chromium` 필요. 실패 화면은 CI 아티팩트로 보관
 - `assets/view-home.js`, `view-log.js`, `view-assets.js`: 탭별 화면
 - `assets/md.js`: 리포트용 작은 마크다운 렌더러(모든 원문 이스케이프, http(s) 링크만)
-- `assets/app.css`: 판단 일지 스타일
+- `assets/app.css`: 판단 일지 스타일(전략·예측 공용 규칙은 `assets/shared.css`)
 - `src/board-datafeed.js`, `src/github-board.js`, `src/chart-app.jsx`: 시세판 데이터·GitHub 수집·React 화면의 유지보수용 소스
 - `scripts/build-chart.mjs`: `npm ci && npm run build:chart`로 `assets/sise.js`를 생성. 배포 번들을 직접 수정하지 않습니다.
 - `index.html`(홈), `assets/sise.js`: 시세판 배포 파일. `sise.html`은 예전 주소를 홈으로 넘기는 호환 페이지. Funnest Charts(Apache-2.0)를 사용하며 체결 ▲▼·3초 수집 확인·테마가 소스에 반영되어 있습니다.
