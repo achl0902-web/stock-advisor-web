@@ -53,7 +53,7 @@
 .fc-axis-name, .fc-axis-prob { display: grid; gap: 1px; min-width: 0; }
 .fc-axis-name > span { color: var(--ink); overflow-wrap: anywhere; }
 .fc-axis-name small, .fc-axis-prob small { font-size: 10px; color: var(--sub); line-height: 1.4; }
-.fc-axis-date { text-align: right; color: var(--sub); overflow-wrap: anywhere; }
+.fc-axis-date { text-align: right; color: var(--sub); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fc-axis-date.has-date { color: var(--ink); font-size: 16px; font-weight: 700; }
 .fc-axis-prob { text-align: right; }
 .fc-axis-prob b { color: var(--ink); font-size: 15px; white-space: nowrap; }
