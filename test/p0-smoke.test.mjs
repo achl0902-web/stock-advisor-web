@@ -102,6 +102,7 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     dom.window.saFamily = false;
     state.model.alerts.items = [{ code: "main", name: "주 종목", account: "주 계좌", market: "KR", alerts: [
       { id: "p5-main", op: ">=", price: 105, msg: "목표가: 확인" },
+      { id: "d1-main", date: "2099-01-05", msg: "실적 발표: 확인" },
     ] }];
     state.model.openOrders = [{ code: "bio", name: "바이오 종목", side: "buy", account: "바이오 계좌", limit: 120, expires: "2099-12-31" }];
     renderToday();
@@ -109,10 +110,15 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.ok(root.querySelector('a[href="#/log/search/bio"]'), "오늘의 미체결 주문에서 해당 종목 판단 검색으로 이동한다");
     const sentence = root.querySelector(".today-sentence");
     const wealth = root.querySelector(".today-wealth");
+    const drawdown = root.querySelector(".today-dd");
     const near = root.querySelector(".today-reference");
-    assert.ok(sentence && wealth && near, "오늘 순서 검사용 섹션이 모두 렌더링된다");
-    assert.ok(sentence.compareDocumentPosition(wealth) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "오늘 문장 다음에 자산 요약이 온다");
-    assert.ok(wealth.compareDocumentPosition(near) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "자산 요약 다음에 미도달 관심가가 온다");
+    const schedule = [...root.querySelectorAll(".today-ref h3")].find(h => h.textContent.trim().startsWith("관심 일정"));
+    assert.ok(sentence && wealth && drawdown && near && schedule, "오늘 순서 검사용 섹션이 모두 렌더링된다");
+    const after = (a, b) => a.compareDocumentPosition(b) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING;
+    assert.ok(after(sentence, wealth), "오늘 문장 다음에 자산 요약이 온다");
+    assert.ok(after(wealth, drawdown), "자산 요약 다음에 나스닥100 하락 비교가 온다");
+    assert.ok(after(drawdown, near), "하락 비교 다음에 미도달 관심가가 온다");
+    assert.ok(after(near, schedule), "미도달 관심가 다음에 관심 일정이 온다");
     assert.equal(root.querySelectorAll(".today-wealth a").length, 1, "자산 요약 바로가기는 하나만 유지한다");
     renderLevels("main");
     assert.ok(root.querySelector('a[href="#/market/levels"]'), "한 종목 관심가에서 전체 목록으로 돌아갈 수 있다");

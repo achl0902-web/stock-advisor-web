@@ -101,9 +101,6 @@ html.family #settings-link { display: none; }
 .today-wealth { background: transparent; }
 .today-total { font-size: clamp(29px, 7vw, 40px); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .today-wealth > .hint { margin-top: 5px; }
-.today-accounts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.today-accounts span { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--sub); }
-.today-accounts b { color: var(--ink); }
 .today-actions h3 { margin: 16px 0 5px; color: var(--sub); font-size: 13px; }
 .today-actions h3:first-of-type { margin-top: 3px; }
 .today-list { display: grid; }
@@ -863,9 +860,6 @@ details.rung { display: block; }
 .today-page .panel { border-radius: 0; background: transparent; padding: 12px 0 0; border-top: 1px solid var(--line); box-shadow: none; }
 .today-page .today-actions { display: grid; gap: 14px; border-top: 2px solid var(--accent); }
 .today-action-intro, .today-action-details { min-width: 0; }
-.today-action-count { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--sub); font-size: 13px; }
-.today-action-count b { font-size: 17px; color: var(--ink); margin-left: 2px; }
-.today-page .today-actions > .today-wealth { padding-top: 10px; }
 .today-page .today-action-details { border-top: 1px solid var(--line); padding-top: 5px; }
 .today-page .today-actions h3 { margin: 12px 0 2px; }
 .today-page .today-reference { font-weight: 500; }
@@ -873,16 +867,14 @@ details.rung { display: block; }
 .today-result { min-width: 0; overflow-wrap: anywhere; flex-wrap: wrap; }
 .today-result > * { min-width: 0; }
 .today-page .today-wealth { background: none; }
-.today-accounts { margin-top: 8px; gap: 5px 14px; }
-.today-accounts span { padding: 0; background: none; border-radius: 0; flex-wrap: wrap; min-width: 0; }
 .today-latest > span:last-child { display: block; overflow: visible; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
 .today-page .strategy .axes li { background: none; border-radius: 0; padding: 3px 8px 3px 0; }
 .today-page .strategy .st-state { font-size: 22px; }
 @media (min-width: 1024px) {
  .today-page { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; }
  .today-heading, .today-fresh, .today-overview { grid-column: 1 / -1; }
- .today-page .today-actions { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
- .today-page .today-actions.today-ref { grid-template-columns: minmax(0, 1fr); }
+ /* 할 일 패널은 자산 요약이 빠진 뒤 한 단으로 둔다: 옛 두 단 규칙은
+    오른쪽 열을 비워 두었다. 참고 패널도 한 단이다. */
  .today-action-intro { grid-column: 1 / -1; }
  .today-page .today-action-details { grid-column: 1; grid-row: 2; }
  .today-secondary { border-left: 1px solid var(--line); padding-left: 26px; }
