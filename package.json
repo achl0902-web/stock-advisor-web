@@ -6,7 +6,8 @@
     "test": "node --test test/*.test.mjs",
     "build:chart": "node scripts/build-chart.mjs",
     "check:syntax": "node scripts/check-js.mjs",
-    "check": "npm run build:chart && npm run check:syntax && node --test test/*.test.mjs",
+    "check:tokens": "node scripts/check-design-tokens.mjs",
+    "check": "npm run build:chart && npm run check:syntax && npm run check:tokens && node --test test/*.test.mjs",
     "check:browser": "node --test test-browser/*.test.mjs"
   },
   "dependencies": {
