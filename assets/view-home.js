@@ -1,6 +1,6 @@
 // 기록 탭 위쪽(최신 판단과 주문, 걸어 둔 주문, 다가오는 날짜, 성적 요약)과 시세판 홈 패널(가까운 관심가, QLD 전략 상태).
 import { DEC, state, shownRuns, accountLabel, accountShort, levelItems, levelLabel, levelNote, nearest, upcoming, scoreSummary, todayKST } from "./store.js";
-import { view, esc, money, nf, pp, tone, dateLabel, dday, distText, seal, confidence, ticket, runRow, head, moreLink, icon } from "./ui.js";
+import { view, esc, money, nf, pp, tone, dateLabel, dday, distText, seal, confidence, ticket, runRow, head, moreLink, icon, executionBlockedBadge } from "./ui.js";
 
 const QLD_PAGE = "https://achl0902-web.github.io/back-testing/qld/";
 
@@ -17,8 +17,9 @@ function hero(r) {
         <span class="hero-meta"><b class="tone-${d?.tone || "flat"}">${esc(d?.label || r.dec.decision)}</b><span class="fig">${money(r.price, r.currency)}</span>${confidence(r.dec.confidence)}</span>
       </span>
     </a>
+    ${executionBlockedBadge(r.executionBlocked)}
     ${r.dec.gist ? `<p class="gist">${esc(r.dec.gist)}</p>` : ""}
-    ${ticket(r.plan)}
+    ${r.executionBlocked ? "" : ticket(r.plan)}
     ${moreLink(href, "근거와 점검 보기")}
   </section>`;
 }

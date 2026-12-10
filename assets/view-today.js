@@ -2,7 +2,7 @@
 import { state, accountGroup, accountView, accountShort, levelItems, nearest, upcoming, quoteStatus, shownRuns, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
 import { cryptoHidden } from "./crypto-visibility.js";
-import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon } from "./ui.js";
+import { esc, view, head, money, krwShort, dateLabel, dday, distText, icon, executionBlockedMark } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 
 const marketLevels = "#/market/levels";
@@ -58,7 +58,7 @@ function judgmentSummary() {
   if (!r) return "";
   return `<section class="panel today-judgment">
     ${head("최근 판단", `<a class="more" href="#/log">기록 보기${icon("next")}</a>`)}
-    <a class="today-latest" href="#/run/${encodeURIComponent(r.id)}"><span><b>${esc(r.name)}</b><small>${dateLabel(r.at)} · ${esc(accountShort(r.accountKey))}</small></span><span>${esc(r.dec.gist || r.dec.decision || "판단 보기")}${icon("next")}</span></a>
+    <a class="today-latest" href="#/run/${encodeURIComponent(r.id)}"><span><b>${esc(r.name)}</b><small>${dateLabel(r.at)} · ${esc(accountShort(r.accountKey))}${r.executionBlocked ? ` · ${executionBlockedMark(r.executionBlocked)}` : ""}</small></span><span>${esc(r.dec.gist || r.dec.decision || "판단 보기")}${icon("next")}</span></a>
   </section>`;
 }
 

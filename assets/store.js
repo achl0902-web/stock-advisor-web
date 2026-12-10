@@ -32,12 +32,28 @@ const KST = { timeZone: "Asia/Seoul" };
 export const todayKST = () => new Date().toLocaleDateString("sv-SE", KST);
 
 /* ---------- 큰 파일에서 화면에 쓰는 부분만 추리기 (data.js가 이 결과만 캐시한다) ---------- */
+// 실행 차단 상태 정규화: stock-advisor의 execution_blocked 계약
+// ({reason, status, detail} 별도 필드 + 기존 fx_blocked 유지)을 화면 모양으로 맞춘다.
+// brief.json의 gate.execution_blocked가 1차, 없으면 plan.json의 execution_blocked,
+// 그것도 없으면 plan.fx_blocked(true면 환율 차단) 순으로 본다. 모양이 아니면 null이다:
+// 모르는 값은 차단으로 단정하지 않고 배지를 안 보여 준다.
+export function normalizeExecutionBlocked(v, fxBlocked = false) {
+  if (v && typeof v === "object" && typeof v.reason === "string") {
+    return { reason: v.reason,
+      status: typeof v.status === "string" ? v.status : null,
+      detail: typeof v.detail === "string" ? v.detail : null };
+  }
+  if (fxBlocked === true) return { reason: "fx_missing", status: null, detail: null };
+  return null;
+}
+
 const sentences = (s, n) => String(s || "").split(/(?<=다\.)\s+/).slice(0, n).join(" ");
 const pickBrief = b => ({
   meta: b.meta && { symbol: b.meta.symbol, name: b.meta.name, market: b.meta.market, currency: b.meta.currency, exchange: b.meta.exchange, collected_at: b.meta.collected_at },
   price: b.quote?.price ?? b.technical?.price_used ?? null,
   quote_at: b.quote?.asof ?? null,
   fx: b.fx?.usdkrw ?? null,
+  executionBlocked: normalizeExecutionBlocked(b.gate?.execution_blocked),
   portfolio: b.portfolio && {
     total_krw: b.portfolio.total_krw, cash_krw: b.portfolio.cash_krw, cash_usd: b.portfolio.cash_usd,
     effective_exposure_pct: b.portfolio.effective_exposure_pct,
@@ -105,10 +121,10 @@ function accountOf(run, accounts) {
 export const FIRST_PAGE = 20;
 export const MORE_PAGE = 50;
 
-async function loadRun(repo, id) {
+export async function loadRun(repo, id) {
   const p = f => `runs/${id}/${f}`;
   const [brief, dec, plan, account, pm] = await Promise.all([
-    repo.json(p("brief.json"), "brief1", pickBrief),
+    repo.json(p("brief.json"), "brief2", pickBrief),
     repo.json(p("final_decision.json"), "dec1", pickDecision),
     repo.json(p("plan.json")),
     repo.has(p("account.json")) ? repo.json(p("account.json"), "acc1", pickAccount) : null,
@@ -118,6 +134,10 @@ async function loadRun(repo, id) {
   const at = meta.collected_at ? new Date(meta.collected_at) : parseRunTime(id);
   return {
     id, at, brief, dec, plan, account, premortem: pm,
+    // 실행 차단: brief gate가 1차, 없으면 plan의 execution_blocked/fx_blocked로 본다.
+    // 차단이면 주문이 나가지 않은 회차라, 판단(매수/매도/관망)과 분리해 표시한다.
+    executionBlocked: normalizeExecutionBlocked(brief?.executionBlocked, plan?.fx_blocked)
+      ?? normalizeExecutionBlocked(plan?.execution_blocked, plan?.fx_blocked),
     symbol: meta.symbol || id.split("-").slice(2).join("-"),
     name: meta.name || null,
     exchange: meta.exchange,
