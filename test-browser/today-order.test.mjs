@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import {launchBrowser,serveDemo} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 
-async function openToday(width, height) {
+async function openToday(width, height, fixedTime = "2026-12-07T03:00:00Z") {
   const server = await serveDemo();
   const browser = await launchBrowser();
   const origin = new URL(server.url).origin;
   const ctx = await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
-  await mockProduction(ctx, origin, {expanded:true, gift:true, fullRoutes:true, fixedTime:"2026-12-07T03:00:00Z",
+  await mockProduction(ctx, origin, {expanded:true, gift:true, fullRoutes:true, fixedTime,
     // 공유 픽스처에는 날짜 알림이 없어 관심 일정이 렌더링되지 않는다.
     // 전체 순서(관심 일정 포함)를 검증하려고 날짜 알림만 추가한다.
     extraRaw:{"config/price_alerts.json":{items:[
@@ -21,7 +21,7 @@ async function openToday(width, height) {
       {code:"SYN-B",name:"Synthetic B",account:"Synthetic B",market:"KR",alerts:[{id:"synthetic-reached",price:200,op:">=",msg:"합성 도달 조건"}]},
       {code:"SYN-MISSING",name:"Synthetic missing quote",account:"Synthetic A",market:"KR",alerts:[{id:"synthetic-missing",price:100,op:">=",msg:"합성 미확인 조건"}]}]}}});
   const p = await ctx.newPage();
-  await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));
+  await p.clock.setFixedTime(new Date(fixedTime));
   await p.goto(origin + "/log.html#/today");
   await p.locator(".today-page").waitFor({timeout:12000});
   return {server, browser, ctx, p};
@@ -63,7 +63,7 @@ test("오늘 재구성: 자산 요약 형식·미도달 간결 행·데스크톱
     const wealth = await p.locator(".today-wealth").innerText();
     assert.match(wealth, /자산 요약/);
     assert.ok(await p.locator(".today-wealth .today-total").innerText() !== "", "총평가액 표시");
-    assert.match(await p.locator(".today-wealth .today-daily").innerText(), /[+−]\d|확인 중/, "당일 손익은 계산값 또는 미확인 표시");
+    assert.match(await p.locator(".today-wealth .today-daily").innerText(), /확인 중/, "평가 기준일(2026-12-02)이 오늘(2026-12-07)이 아니므로 당일 손익은 미확인 표시 — 수집 시각만 새롭다고 오래된 거래일 손익을 오늘 손익으로 표시하지 않는다");
     assert.match(wealth, /Synthetic A 120원/);
     assert.match(wealth, /Synthetic C 60원/);
     assert.equal(await p.locator(".today-wealth a").count(), 1, "자산 요약 바로가기는 하나만 유지한다");
@@ -78,6 +78,17 @@ test("오늘 재구성: 자산 요약 형식·미도달 간결 행·데스크톱
     // 수집 배너가 브리핑 최상단이다.
     const first = await p.evaluate(() => document.querySelector(".today-page").firstElementChild.className);
     assert.ok(first.includes("today-fresh"), `수집 배너가 최상단이다 (${first})`);
+  } finally { await ctx.close(); await browser.close(); await server.close(); }
+});
+
+test("당일 손익: 평가 기준일이 오늘이면 계산값을 표시한다", {timeout:120000}, async () => {
+  // 기준일(2026-12-02) = 오늘(KST) = 마지막 이력일 = 종가 관측일. 증여 −120원을
+  // 제외한 투자손익 +50원(+38.46%)이 표시된다.
+  const {server, browser, ctx, p} = await openToday(390, 844, "2026-12-02T03:00:00Z");
+  try {
+    const daily = await p.locator(".today-wealth .today-daily").innerText();
+    assert.match(daily, /\+50원/, `당일 손익 계산값이 표시된다 (${daily})`);
+    assert.match(daily, /\+38\.46%/, `당일 수익률이 표시된다 (${daily})`);
   } finally { await ctx.close(); await browser.close(); await server.close(); }
 });
 

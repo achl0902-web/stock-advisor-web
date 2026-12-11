@@ -15,6 +15,23 @@ const signedWon = v => (v > 0 ? "+" : v < 0 ? "−" : "") + money(Math.abs(v), "
 // 마지막 이력과 같을 때만 붙는다) 또는 오늘이 포함된 이력이다.
 // 끝이 오늘이 아니면 당일 손익이 아니라 미확인이다(수집이 오래됐거나 보유가
 // 달라져 현재 평가액을 검증 못 하면 0으로 대체하지 않는다).
+// 기말값에 실시간 평가액이 쓰이면, 그 평가액의 기준일은 수집 시각이 아니라
+// 평가액에 들어간 각 보유 종목 종가의 실제 관측일(barDate) 중 가장 오래된
+// 날짜다. 하나라도 오늘(KST)이 아니거나 확인할 수 없으면 미확인이다.
+function liveBasisDate(views) {
+  let basis = null;
+  for (const v of views) {
+    if (!v?.live) return null;
+    for (const r of v.rows || []) {
+      if (!r.h?.qty) continue; // 수량 0인 종목은 평가액에 들어가지 않는다
+      const d = r.q?.barDate;
+      if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+      if (basis === null || d < basis) basis = d;
+    }
+  }
+  return basis;
+}
+
 function dailyPnl(keys, views) {
   const m = state.model, w = m.worth, t = w?.t;
   if (!t || t.length < 2 || !keys.length) return null;
@@ -25,13 +42,14 @@ function dailyPnl(keys, views) {
     if (!v?.live || !Number.isFinite(v.total)) return null;
     now[keys[i]] = v.total;
   }
-  const { sum } = worthSeries(w, keys, { from: last, to: last }, now, today, { verifiedLive: livePositionsMatch(w, m.accounts, keys) });
+  const verifiedLive = livePositionsMatch(w, m.accounts, keys);
+  const { sum } = worthSeries(w, keys, { from: last, to: last }, now, today, { verifiedLive });
   if (!sum || sum.from !== prev || !Number.isFinite(sum.pnl) || sum.rate == null) return null;
   if (sum.to !== "지금" && sum.to !== today) return null;
-  if (sum.to === "지금") {
-    const asof = quoteStatus(m).asof;
-    if (!asof || asof.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) !== today) return null;
-  }
+  // 실시간 평가액이 기말값에 쓰이면(마지막 이력 행 교체 또는 '지금' 행 추가),
+  // 그 시세의 실제 관측일이 오늘(KST)이어야 한다. 수집 시각(boardAt)은 기준일이
+  // 아니다 — 수집만 새로워지고 종가가 오래되면 그날 손익을 오늘 손익으로 표시하지 않는다.
+  if (verifiedLive && liveBasisDate(views) !== today) return null;
   return sum;
 }
 
