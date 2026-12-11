@@ -34,7 +34,7 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     state.strategy = null;
     renderToday();
     assert.match(dom.window.document.querySelector("#view").textContent, /오늘/);
-    assert.match(dom.window.document.querySelector("#view").textContent, /운용 계좌/);
+    assert.match(dom.window.document.querySelector("#view").textContent, /자산 요약/);
     renderAccounts();
     const root = dom.window.document.querySelector("#view");
     assert.equal(root.querySelector(".period-dock .slider").isConnected, true, "기간 슬라이더는 하단 도크에 상시 노출");
