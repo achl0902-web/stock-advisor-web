@@ -74,6 +74,12 @@ export class GithubBoard {
     if (i.status === 204) return null;
     return e.includes("raw") ? i.text() : i.json();
   }
+  async planConfig() {
+    if (globalThis.window?.saFamily) return null;
+    const t = `/repos/${this.cfg.owner}/${this.cfg.repo}/contents/config/price_alerts.json?ref=main`;
+    try { return JSON.parse(await this.req(t, "application/vnd.github.raw+json")); }
+    catch { return null; } // no old plan line is trusted without the current source
+  }
   async refresh() {
     let t = `/repos/${this.cfg.owner}/${this.cfg.repo}`,
       e = await this.req(`${t}/branches/board-data`);

@@ -14,6 +14,7 @@ import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.j
 import { GithubBoard, readGithubConfig } from "./github-board.js";
 import { shouldAutoCollect } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
+import { activePlanLines } from "../assets/plan-lines.js";
 
 var UP_COLOR = "var(--up)",
   DOWN_COLOR = "var(--down)",
@@ -100,6 +101,10 @@ function useBoardData() {
         i("empty");
         return;
       }
+      // Read current source when projections exist; deletion is reflected on
+      // refresh even if board-data is still on the preceding snapshot.
+      const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? await S.planConfig() : null;
+      g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
     },
@@ -143,7 +148,7 @@ function useBoardData() {
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.
-function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i }) {
+function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision }) {
   let a = React.useRef(null),
     o = React.useRef(null),
     r = React.useRef([]),
@@ -151,9 +156,9 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i }) {
   l.current = n;
   let s = (c) => {
     (r.current.forEach((h) => h.remove()), (r.current = []));
-    let d = t.registry.get(c)?.watch;
-    if (!d || !o.current) return;
-    for (let h of d.lines)
+    const lines = t.registry.get(c)?.lines || [];
+    if (!o.current) return;
+    for (let h of lines)
       r.current.push(
         o.current.chart.addAlertLine({ price: h.price, label: h.label }),
       );
@@ -208,6 +213,9 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i }) {
       let c = o.current;
       if (c && c.chart.symbol?.symbol !== e) c.setSymbol(e).catch(() => {});
     }, [e]),
+    React.useEffect(() => {
+      if (o.current?.chart.symbol?.symbol === e) s(e);
+    }, [e, t, lineRevision]),
     usePaletteSync(
       React.useMemo(
         () => () => {
@@ -454,7 +462,7 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
   let o = [{ price: t.last, label: "지금", kind: "now" }];
   for (let x of t.watch?.accounts ?? [])
     if (x.avg) o.push({ price: x.avg, label: "내 평단", kind: "avg" });
-  for (let x of t.watch?.lines ?? [])
+  for (let x of t.lines ?? [])
     o.push({ price: x.price, label: x.label, kind: "line" });
   if (i)
     (o.push({ price: i.hi, label: "52주 최고", kind: "hi" }),
@@ -623,10 +631,13 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
           }),
         ],
       }),
-      !t.watch?.lines.length &&
+      t.lines?.some(x => x.reference_only) &&
+        jsx("p", {className: "sub", children: "QLD 단계 매수 참고선 · 지수 하락 시나리오 · 별도 주문 아님"}),
+      !t.lines?.length &&
         t.kind === "watch" &&
         jsx("p", { className: "sub", children: "걸어 둔 관심가가 없어요." }),
-      t.kind !== "watch" &&
+      !t.lines?.length &&
+        t.kind !== "watch" &&
         t.country !== "CRYPTO" &&
         jsx("p", {
           className: "sub",
@@ -932,6 +943,7 @@ function StockBoardApp() {
                     symbol: u,
                     onSymbol: (x) => h.has(x) && s(x),
                     compact: r,
+                    lineRevision: JSON.stringify(p.lines || []),
                   })
                 : jsx("button", {
                     type: "button",

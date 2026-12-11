@@ -113,3 +113,7 @@
 ### F3 evidence
 - `test-browser/f3-mutation.test.mjs`: 9 paired clean controls and intended mutant failures, synthetic network only. `test-browser/f3-metrics.test.mjs`: known-cost navigation control. Test instrumentation is never deployed.
 - `test-browser/f3-compare.test.mjs`: frozen pre-F2R, F2R and candidate rendered from the same fixture, time, browser and fonts; evidence is per screen/environment, not a human design score. Text200 is computed-style enlargement, not native browser zoom. Record unsupported and failed evidence separately.
+
+### QLD 단계 계획 관심선
+
+QLD의 승인된 buy_plan이 유일한 원본이다. 백엔드 board snapshot의 plan_lines는 장부로 확인한 미소진 단계 및 명시된 하락 시나리오의 QQQ·나스닥100 참고선이다. 시장 차트/가격선 목록은 같은 투영을 읽고, 원본 변경·삭제·만료 시 갱신할 때 이전 참고선을 제거한다. QQQ·나스닥100 참고선은 독립 알림이나 주문이 아니며 오늘의 실행 조건에 포함하지 않는다. 새 계획에 명시된 환산 기준이 없다면 참고선을 추측하지 않는다. 가족 보기에는 이 추가 개인 계획 투영을 표시하지 않는다.
