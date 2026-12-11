@@ -9,10 +9,11 @@ import { readFileSync } from "node:fs";
 const css = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
 const js = readFileSync(new URL("../assets/view-assets.js", import.meta.url), "utf8");
 
-test("도크 아이콘 크기 규칙이 미니차트 svg에 닿지 않는다", () => {
+test("도크에는 미니차트가 없고 설정 아이콘 규칙은 국소적이다", () => {
   assert.doesNotMatch(css, /\.period-dock svg \{/, ".period-dock svg 규칙이 .slider-overview까지 덮는다");
   assert.match(css, /\.period-dock-more svg \{/, "설정(⚙) 아이콘 규칙이 없다");
-  assert.match(css, /\.slider-overview \{[^}]*width: calc\(100% - 44px\)/, "미니차트 너비 규칙이 없다");
+  assert.doesNotMatch(css, /\.slider-overview/);
+  assert.doesNotMatch(js, /slider-overview/);
 });
 
 test("손잡이에 기본 range 위젯 노출 방지 선언이 있다", () => {

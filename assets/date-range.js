@@ -30,6 +30,13 @@ export function normalizeDateRange(dates, from, to, changed = "to") {
   return { start, end, from: dates[start], to: dates[end] };
 }
 
+// 기본 기간은 주 계좌의 최초 확인된 평가 기록부터 최신 확보일까지.
+// 실제 이력이 없는 날짜를 만들어 넣지 않는다. 계좌가 없으면 전체 이력으로 돌아간다.
+export function mainHistoryWindow(dates, values, first = 0) {
+  const index = Array.isArray(values) ? values.findIndex((v, i) => i >= first && Number.isFinite(v) && i < dates.length) : -1;
+  return { from: dates[index >= 0 ? index : 0] ?? null, to: dates.at(-1) ?? null };
+}
+
 // 거래일·수집 누락일을 건너뛰어도 '7일'은 기록 7개가 아닌 달력상 7일이다.
 export function shiftDateIndexByDays(dates, index, days) {
   if (!dates.length || index < 0 || index >= dates.length) return -1;

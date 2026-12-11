@@ -163,7 +163,7 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
   }
 });
 
-test("계좌 선택에 따라 도크 슬라이더 미니 차트가 바뀐다", { timeout: 30_000 }, async () => {
+test("계좌 선택 시 도크 미니차트 없이 본문 평가액 차트가 갱신된다", { timeout: 30_000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -172,14 +172,16 @@ test("계좌 선택에 따라 도크 슬라이더 미니 차트가 바뀐다", {
     const response = await page.goto(server.url, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
     await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
-    const overviewPath = () => page.locator(".period-dock .slider-overview path").getAttribute("d");
-    const before = await overviewPath();
-    assert.ok(before, "도크 슬라이더에 선택 계좌 미니 차트가 있다");
+    const chart = page.locator("[data-trend-chart] svg").first();
+    const before = await chart.innerHTML();
+    assert.ok(before, "본문 평가액 차트가 있다");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator("[data-dock-more]").click();
     await page.locator('[data-compare-key="pension"]').click();
-    assert.notEqual(await overviewPath(), before, "계좌를 빼도 슬라이더 미니 차트가 그대로면 안 된다");
+    assert.notEqual(await chart.innerHTML(), before, "계좌 선택에 따라 본문 평가액 차트가 바뀐다");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator('[data-compare-key="pension"]').click();
-    assert.equal(await overviewPath(), before, "계좌 선택을 되돌리면 미니 차트도 되돌아간다");
+    assert.equal(await chart.innerHTML(), before, "계좌 선택 복원 시 본문 차트도 복원");
   } finally {
     await browser?.close();
     await server.close();
