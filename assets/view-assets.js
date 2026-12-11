@@ -32,6 +32,7 @@ let unitOn = false; // 지금 화면이 원/달러 고르기를 쓰는지(계좌
 let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: 기간을 바꾸면 이것만 다시 그린다
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
+let applyPeriodPreset = null; // bindRange가 정하는 프리셋 상태 변경 함수. 도크 버튼도 같은 함수를 부른다.
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
 let historicalIncluded = true; // default include on new entry
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
@@ -43,8 +44,8 @@ function presetWindow(t, selection = win) {
   return { from: t.find(d => d >= from) || t[0], to: t.at(-1) };
 }
 
-// 기간 고르기: 버튼(1주~전체)과 시작·끝 손잡이 두 개짜리 슬라이더. 화면 위에 하나, 아래 모든 성과 칸에 같이 쓴다
-// 겹친 손잡이는 아래 시작일·종료일 버튼으로 선택할 수 있다.
+// 기간 고르기: 버튼(1주~전체)과 시작·끝 손잡이 두 개짜리 슬라이더. 단일 DOM으로
+// 하단 기간 도크에 옮겨 담는다(상단에는 조작 패널을 두지 않는다). 복제하지 않는다.
 function sliderBox(t, w, overview = overviewPath(t)) {
   const at = d => rangePercent(t.indexOf(d), t.length);
   return `<div class="slider" data-active-end="${activeRangeEnd}" role="group" aria-label="시작일과 종료일 범위 슬라이더" style="--a:${at(w.from)}%;--b:${at(w.to)}%">
@@ -93,34 +94,31 @@ function rangeControls(t, selection, { extra = "", overview = "", accounts = tru
   const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
   if (selection.preset && selection.preset!=="all" && +selection.preset>span+7) selection.preset="all";
   const w = presetWindow(t, selection);
+  // 상단 조작 패널은 두지 않는다. .range-top은 숨긴 채로 도크 프리셋의 단일
+  // 상태 원본으로만 두고, 슬라이더·정밀 날짜·상세 설정은 periodDock()이
+  // 하단 기간 도크로 옮긴 뒤 빈 껍데기는 제거한다.
   return `<section class="range" aria-label="기간">
     <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
-    <details class="range-custom" open>
-      <summary class="range-summary"><span>기간 슬라이더</span><span class="range-dates"><b class="fig" data-label="from">${esc(rangeDate(w.from))}</b><span>~</span><b class="fig" data-label="to">${esc(rangeDate(w.to))}</b></span></summary>
-      <div class="range-custom-controls">
-        <div class="range-portable-slot"><div class="range-portable">
-          ${sliderBox(t, w, overview)}
-          ${handlePicker()}
-        </div></div>
-        <details class="range-fine">
-          <summary>정밀 조정 · 날짜 직접 선택</summary>
-          <div class="range-fine-controls">
-            <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
-              ${datePicker("from", "시작일", w.from, t[0], t.at(-1))}
-              ${datePicker("to", "종료일", w.to, t[0], t.at(-1))}
-            </div>
-            <div class="range-step-mode" role="group" aria-label="날짜 미세 조정 단위"><span>날짜 미세 조정</span>
-              ${[1, 7].map(days => `<button type="button" data-step-days="${days}" aria-pressed="${rangeStepDays === days}">${days}일씩</button>`).join("")}
-            </div>
-            <div class="range-steps" role="group" aria-label="시작일과 종료일 미세 조정">
-              ${[["from", "시작일"], ["to", "종료일"]].map(([end, label]) => `<div class="range-step-pair" role="group" aria-label="${label} 조정"><span>${label}</span><button type="button" data-step-end="${end}" data-step="-1" aria-label="${label} ${rangeStepDays}일 전">−${rangeStepDays}일</button><button type="button" data-step-end="${end}" data-step="1" aria-label="${label} ${rangeStepDays}일 후">+${rangeStepDays}일</button></div>`).join("")}
-            </div>
-          </div>
-        </details>
+    <div class="range-portable">
+      ${sliderBox(t, w, overview)}
+      ${handlePicker()}
+    </div>
+    <details class="range-fine">
+      <summary>정밀 조정 · 날짜 직접 선택</summary>
+      <div class="range-fine-controls">
+        <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
+          ${datePicker("from", "시작일", w.from, t[0], t.at(-1))}
+          ${datePicker("to", "종료일", w.to, t[0], t.at(-1))}
+        </div>
+        <div class="range-step-mode" role="group" aria-label="날짜 미세 조정 단위"><span>날짜 미세 조정</span>
+          ${[1, 7].map(days => `<button type="button" data-step-days="${days}" aria-pressed="${rangeStepDays === days}">${days}일씩</button>`).join("")}
+        </div>
+        <div class="range-steps" role="group" aria-label="시작일과 종료일 미세 조정">
+          ${[["from", "시작일"], ["to", "종료일"]].map(([end, label]) => `<div class="range-step-pair" role="group" aria-label="${label} 조정"><span>${label}</span><button type="button" data-step-end="${end}" data-step="-1" aria-label="${label} ${rangeStepDays}일 전">−${rangeStepDays}일</button><button type="button" data-step-end="${end}" data-step="1" aria-label="${label} ${rangeStepDays}일 후">+${rangeStepDays}일</button></div>`).join("")}
+        </div>
       </div>
     </details>
     ${extra}
-    <div class="range-float" role="group" aria-label="${accounts ? "스크롤 중 계좌 및 기간 조작" : "스크롤 중 기간 조작"}" hidden><button type="button" class="float-account-button" data-float-accounts aria-expanded="false">계좌 선택</button><div class="float-account-slot" hidden></div></div>
   </section>`;
 }
 
@@ -166,8 +164,14 @@ function priceStatusBar() {
 }
 
 const TOP = 64; // 위 막대 높이(56) + 여유
-let rangeScrollHandler = null;
-let rangeResizeHandler = null;
+// 도크에 보이는 현재 조회 기간(YY.MM.DD ~ YY.MM.DD). 슬라이더 손잡이 날짜와
+// 같은 원본에서 갱신한다. 시작일·종료일을 큰 입력 박스로 상시 노출하지 않는다.
+function updateDockDates(t, selection) {
+  if (!t?.length) return;
+  const w = presetWindow(t, selection);
+  const text = `${rangeDate(w.from)} ~ ${rangeDate(w.to)}`;
+  view.querySelectorAll("[data-dock-dates]").forEach(x => { x.textContent = text; });
+}
 // iOS 날짜 선택기/키보드가 열린 동안 하단 도크를 감춘다. 닫으면 그대로 복원한다.
 // WebKit의 native date picker는 focus() 없이도 열릴 수 있어 실제 pointer/click도 감지한다.
 addEventListener("pointerdown", e => {
@@ -190,119 +194,9 @@ addEventListener("change", e => {
 function bindRange({ dates = state.model.worth?.t, selection = win, redraw = drawTrends, accounts = true } = {}) {
   const t = dates;
   if (!t?.length) return;
-  // 화면 위에서는 원래 자리, 아래로 스크롤하면 같은 DOM 손잡이를 고정 바에 옮긴다.
-  // 복제 range 입력을 만들면 날짜·포커스·터치 상태가 어긋날 수 있으므로 절대 복제하지 않는다.
-  if (rangeScrollHandler) window.removeEventListener("scroll", rangeScrollHandler);
-  if (rangeResizeHandler) window.removeEventListener("resize", rangeResizeHandler);
-  const bar = view.querySelector(".range");
-  const detail = bar.querySelector(".range-custom");
-  const slot = bar.querySelector(".range-portable-slot");
-  const portable = slot.querySelector(".range-portable");
-  const floating = bar.querySelector(".range-float");
-  const filter = accounts ? view.querySelector(".account-filter") : null;
-  // Portal the single floating shell to the view root: WebKit can otherwise
-  // anchor fixed descendants to the nested workspace/container on reflow.
-  view.append(floating);
-  const filterButton = floating.querySelector("[data-float-accounts]");
-  const filterTarget = floating.querySelector(".float-account-slot");
-  const filterSlot = document.createElement("div");
-  filterSlot.hidden = true;
-  if (filter) filter.before(filterSlot);
-  else filterButton.hidden = true;
-  let pinned = false, filterOpen = false;
-  function movePreservingFocus(node, target, prepend = false) {
-    const active = node.contains(document.activeElement) ? document.activeElement : null;
-    if (prepend) target.prepend(node); else target.append(node);
-    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
-  }
-  function toggleAccounts(open) {
-    if (!filter) return;
-    const active = filter.contains(document.activeElement);
-    if (open) {
-      filterSlot.style.height = filter.getBoundingClientRect().height + "px";
-      filterSlot.hidden = false;
-      filterTarget.hidden = false;
-      movePreservingFocus(filter, filterTarget);
-    } else {
-      const selected = filter.contains(document.activeElement) ? document.activeElement : null;
-      filterSlot.after(filter);
-      if (selected && !pinned) selected.focus({preventScroll:true});
-      filterSlot.hidden = true;
-      filterSlot.style.height = "";
-      filterTarget.hidden = true;
-      if (active && pinned) filterButton.focus({preventScroll:true});
-    }
-    filterOpen = open;
-    filterButton.setAttribute("aria-expanded",String(open));
-    filterButton.textContent = open ? "계좌 선택 닫기" : "계좌 선택";
-    // Only one task at a time in the constrained floating area. The original
-    // slider stays mounted; closing restores it without a second state store.
-    portable.hidden = open;
-    floating.scrollTop=0;
-  }
-  filterButton.addEventListener("click",()=>{
-    toggleAccounts(!filterOpen);
-    updatePosition();
-  });
-  floating.addEventListener("focusin",e=>{
-    const r=e.target.getBoundingClientRect(),f=floating.getBoundingClientRect();
-    if(r.top<f.top||r.bottom>f.bottom) e.target.scrollIntoView({block:"nearest",inline:"nearest"});
-  });
-  floating.addEventListener("keydown",e=>{
-    if (e.key === "Escape" && filterOpen) {
-      e.preventDefault(); toggleAccounts(false); updatePosition();
-      if (!floating.hidden) filterButton.focus({preventScroll:true});
-      else filter?.querySelector("button")?.focus({preventScroll:true});
-    }
-  });
-  const updatePosition = () => {
-    if (!bar.isConnected) {
-      bar.ownerDocument.defaultView?.removeEventListener("scroll", updatePosition);
-      bar.ownerDocument.defaultView?.removeEventListener("resize", updatePosition);
-      if (rangeScrollHandler === updatePosition) rangeScrollHandler = null;
-      if (rangeResizeHandler === updatePosition) rangeResizeHandler = null;
-      return;
-    }
-    const r = bar.getBoundingClientRect();
-
-    const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom ?? 56;
-    // While the disclosed account control is being used, changing holdings can
-    // shrink the page and move the scroll boundary. Do not move a live control.
-    const shouldPin = detail.open && r.width > 0 && ((pinned && filterOpen) || (window.scrollY > 0 && r.bottom <= Math.max(TOP, headerBottom)));
-    if (shouldPin !== pinned) {
-      const wasPinned=pinned;
-      pinned=shouldPin;
-      if (shouldPin) {
-        slot.style.height = `${portable.getBoundingClientRect().height}px`;
-        floating.hidden = false;
-        movePreservingFocus(portable, floating, true);
-      } else {
-        const focusedFloatControl = document.activeElement === filterButton || filter?.contains(document.activeElement) && filterOpen;
-        if (filterOpen) toggleAccounts(false);
-        movePreservingFocus(portable, slot);
-        slot.style.height = "";
-        floating.hidden = true;
-        if (focusedFloatControl && wasPinned) filter?.querySelector("button")?.focus({preventScroll:true});
-      }
-    }
-    if (pinned) {
-      // 모바일의 폰트·안전 영역·확대율에 따라 상단 헤더 높이가 달라질 수 있다.
-      // 고정값(56px) 대신 렌더링된 헤더 하단을 기준으로 붙인다.
-      const top = Math.max(0, headerBottom);
-      const dock = document.querySelector(".tabbar")?.getBoundingClientRect();
-      const dockHeight = dock && dock.bottom >= innerHeight - 2 && dock.width > innerWidth / 2 ? dock.height : 0;
-      floating.style.maxHeight = `${Math.max(44, innerHeight - top - dockHeight - 8)}px`;
-      floating.style.top = `${top}px`;
-      floating.style.left = `${r.left}px`;
-      floating.style.width = `${r.width}px`;
-    }
-  };
-  rangeScrollHandler = updatePosition;
-  rangeResizeHandler = updatePosition;
-  addEventListener("scroll", rangeScrollHandler, { passive: true });
-  addEventListener("resize", rangeResizeHandler, { passive: true });
-  detail.addEventListener("toggle", updatePosition);
-  updatePosition();
+  // 기간 조작은 하단 도크에 있는 단일 DOM만 쓴다. periodDock()이 먼저
+  // 슬라이더·정밀 날짜·계좌·상세 설정을 도크로 옮겼으므로, 여기서 노드를
+  // 찾을 때는 도크 안을 포함해 화면 전체에서 찾는다. 복제하지 않는다.
   const ins = end => view.querySelectorAll(`.slider input[data-end="${end}"]`);
   // 손잡이와 노란색 구간을 같은 전체 날짜 좌표계에 맞춘다.
   // min/max를 상대 손잡이 값으로 바꾸면 native thumb가 전체 축 위의 다른 위치로 이동한다.
@@ -322,6 +216,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     view.querySelectorAll('[data-label="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
     view.querySelectorAll('[data-handle-date="from"]').forEach(x => { x.textContent = rangeDate(t[a]); });
     view.querySelectorAll('[data-handle-date="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
+    updateDockDates(t, selection);
   };
   const current = presetWindow(t, selection);
   show(t.indexOf(current.from), t.indexOf(current.to));
@@ -338,7 +233,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
   let raf = 0;
-  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.isConnected) redraw(); }); };
+  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (view.querySelector(".slider")) redraw(); }); };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
     rangeStepDays = Number(button.dataset.stepDays);
@@ -409,13 +304,18 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     holds?.();
     redraw();
   }));
-  view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => {
-    selection.preset = btn.dataset.period;
+  // 프리셋 상태 변경은 한 함수에서만 한다. 숨긴 원본 버튼과 도크 버튼이
+  // 같은 함수를 부르므로, 도크 버튼이 원본 버튼을 대신 눌러 줄 필요가 없다.
+  // 원본 버튼은 syncPeriodDock()이 읽는 눌림 상태 원본으로만 남는다.
+  const applyPreset = value => {
+    selection.preset = value;
     const w = presetWindow(t, selection);
     show(t.indexOf(w.from), t.indexOf(w.to));
-    view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
+    view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.period === value)));
     redraw();
-  }));
+  };
+  applyPeriodPreset = applyPreset;
+  view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.period)));
 }
 
 // 다시 그리면 성과 칸 높이가 기간마다 달라진다(표시, 매도 목록 등). 보던 내용이 화면에서
@@ -424,8 +324,8 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
 function keepPlace(redraw) {
   // A focused control remains mounted; avoid compensating scroll for changes
   // above it while the user is actively manipulating the range or scope.
-  if(document.activeElement?.closest(".asset-controls,.range-float")) { redraw(); return; }
-  const marks = [...view.querySelectorAll("[data-trend], [data-trend] + *, .range")];
+  if(document.activeElement?.closest(".period-dock")) { redraw(); return; }
+  const marks = [...view.querySelectorAll("[data-trend], [data-trend] + *")];
   const below = marks.map(el => [el, el.getBoundingClientRect().top]).filter(([, y]) => y >= TOP);
   const pick = below.length ? below.reduce((p, q) => q[1] < p[1] ? q : p) : null;
   redraw();
@@ -815,17 +715,19 @@ function renderGroup() {
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
       if (state.model.worth?.t?.length) {
-        const overview = panel.querySelector(".slider-overview");
+        // 슬라이더는 도크로 이동했으므로 미니 차트도 도크 안에서 찾는다.
+        // 계좌 패널 안에서 찾던 기존 코드는 도크 이동 뒤 항상 null이었고,
+        // 계좌 선택을 바꿔도 슬라이더 미니 차트가 그대로였다.
+        const overview = view.querySelector(".slider-overview");
         const markup = overviewPath(state.model.worth.t);
         if (overview) overview.outerHTML = markup;
-        else if (markup) panel.querySelector(".slider")?.insertAdjacentHTML("afterbegin",markup);
+        else if (markup) view.querySelector(".period-dock .slider")?.insertAdjacentHTML("afterbegin", markup);
         paintTrends(state.model, state.model.worth.t);
       }
     };
-    // A floating filter is the active task; do not compensate page scroll for
-    // changed summary/holding heights while its control is open.
-    if (button.closest(".range-float")) redraw(); else keepPlace(redraw);
-    rangeScrollHandler?.();
+    // 도크 안에 있는 계좌 선택이 진행 중이면, 바뀐 요약·보유 높이에 맞춰
+    // 페이지 스크롤을 보정하지 않는다.
+    if (button.closest(".period-dock")) redraw(); else keepPlace(redraw);
   };
   view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
     const k = button.dataset.compareKey;
@@ -848,33 +750,103 @@ function renderGroup() {
     refreshPanel(view.querySelector(".accounts > .panel.account"), selectedView(),keys);
   };
   holdsAt = asOfIdx();
-  bindRange();
+  // 도크를 먼저 만들어 조작 DOM을 옮긴 뒤, 그 단일 DOM에 이벤트를 묶는다.
   periodDock();
+  bindRange();
   drawTrends();
 }
 
-// 기간 칩 줄(F안): 기간 프리셋이 스크롤 위치와 관계없이 엄지 닿는 곳에 늘 보인다.
-// 새 상태를 만들지 않고 본문의 [data-period]·기간 조작부를 그대로 누르거나 그곳으로 이동한다.
-function periodDock({ accounts = true } = {}) {
+// 도크 실제 높이에 맞춰 하단 여백을 잡는다. 고정 210px은 설정 패널이
+// 열리면 모자라고 닫히면 남는다. 넓은 화면은 도크가 오른쪽 위에 있어
+// 하단 여백이 필요 없다(CSS가 1024px 이상에서 여백을 끈다).
+let dockHeightObserver = null;
+function syncDockHeight() {
+  const dock = view.querySelector(".period-dock");
+  const root = document.documentElement;
+  if (!dock) { clearPeriodDock(); return; }
+  root.style.setProperty("--period-dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+}
+export function clearPeriodDock() {
+  dockHeightObserver?.disconnect(); dockHeightObserver = null;
+  const root = document.documentElement;
+  root.classList.remove("has-period-dock");
+  root.style.removeProperty("--period-dock-h");
+}
+
+// 하단 기간 컨트롤(F안): 기간 조작을 한 곳으로 모은다. 스크롤 위치와
+// 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
+// [data-period]·기간 조작부를 그대로 옮겨 쓴다(복제 금지).
+// 구조: 설정(계좌·날짜 직접 입력·상세 설정, ⚙로 열고 닫음) / 슬라이더(기본 펼침)
+// / 프리셋 + 현재 기간 + ⚙. 상단 조작 패널은 존재하지 않는다.
+function periodDock({ accounts = true, dates = state.model.worth?.t, selection = win } = {}) {
   if (!view.querySelector(".range-top")) return;
   view.querySelector(".period-dock")?.remove();
   const src = [...view.querySelectorAll(".range-top [data-period]")];
   const dock = document.createElement("nav");
   dock.className = "period-dock";
-  dock.setAttribute("aria-label", "기간 빠르게 고르기 (아래 고정)");
-  dock.innerHTML = src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("") +
-    `<button type="button" class="period-dock-more" data-dock-more aria-label="${accounts ? "기간 직접 선택·계좌·통화로 이동" : "기간 직접 선택으로 이동"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>`;
+  dock.setAttribute("aria-label", "기간");
+  dock.innerHTML = `
+    <div class="period-dock-settings" id="period-dock-settings" data-dock-settings role="group" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}" hidden></div>
+    <div class="period-dock-slider" data-dock-slider></div>
+    <div class="period-dock-dates fig" data-dock-dates aria-label="현재 조회 기간"></div>
+    <div class="period-dock-row">
+      <div class="period-dock-presets" role="group" aria-label="기간 빠르게 고르기">${src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("")}</div>
+      <button type="button" class="period-dock-more" data-dock-more aria-expanded="false" aria-controls="period-dock-settings" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+    </div>`;
+  // 단일 DOM을 옮긴다. 포커스가 옮기는 노드 안에 있으면 함께 따라간다.
+  const movePreservingFocus = (node, target) => {
+    const active = node.contains(document.activeElement) ? document.activeElement : null;
+    target.append(node);
+    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+  };
+  const settings = dock.querySelector("[data-dock-settings]");
+  const filter = accounts ? view.querySelector(".account-filter") : null;
+  if (filter) movePreservingFocus(filter, settings);
+  const fine = view.querySelector(".range-fine");
+  if (fine) movePreservingFocus(fine, settings);
+  const gift = view.querySelector(".gift-settings");
+  if (gift) movePreservingFocus(gift, settings);
+  const portable = view.querySelector(".range-portable");
+  if (portable) movePreservingFocus(portable, dock.querySelector("[data-dock-slider]"));
+  // 숨긴 프리셋 원본도 도크 안에 둔다. 원본 버튼과 도크 버튼은
+  // applyPeriodPreset() 하나로 상태를 바꾸고, syncPeriodDock()도 이 원본을 읽는다.
+  const top = view.querySelector(".range-top");
+  if (top) dock.append(top);
+  // 비게 된 상단 껍데기는 남기지 않는다. CSS로 숨기는 임시 조치가 아니다.
+  view.querySelectorAll(".range").forEach(sec => { if (!sec.querySelector("*")) sec.remove(); });
+  view.querySelectorAll(".asset-controls").forEach(box => { if (!box.querySelector("*")) box.remove(); });
   view.append(dock);
   document.documentElement.classList.add("has-period-dock");
+  syncDockHeight();
+  dockHeightObserver?.disconnect();
+  if (typeof ResizeObserver === "function") {
+    dockHeightObserver = new ResizeObserver(() => syncDockHeight());
+    dockHeightObserver.observe(dock);
+  }
+  updateDockDates(dates, selection);
   dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
-    view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
+    if (applyPeriodPreset) applyPeriodPreset(b.dataset.dockPeriod);
+    else view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
   }));
-  dock.querySelector("[data-dock-more]").addEventListener("click", () => {
-    const target = view.querySelector(".asset-controls");
-    target?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    const box = view.querySelector(".range-custom");
-    if (box && !box.open) box.open = true;
-    (accounts ? view.querySelector(".compare-pick") : box?.querySelector("summary"))?.focus({ preventScroll: true });
+  const more = dock.querySelector("[data-dock-more]");
+  // 설정 안의 details(날짜 범위·증여)를 열거나 닫으면 도크 높이가 바뀌므로
+  // ResizeObserver의 다음 프레임만 기다리지 않고 바로 여백을 맞춘다.
+  // toggle 이벤트는 열림 상태가 바뀐 뒤 작업으로 실행되며,
+  // syncDockHeight의 getBoundingClientRect가 현재 높이를 강제 계산한다.
+  dock.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", syncDockHeight));
+  const toggleSettings = open => {
+    settings.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+    syncDockHeight(); // 설정 패널 높이가 바뀌면 하단 여백도 바로 맞춘다
+    if (open) (settings.querySelector(".compare-pick, summary, input, button"))?.focus({ preventScroll: true });
+  };
+  more.addEventListener("click", () => toggleSettings(settings.hidden));
+  dock.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !settings.hidden) {
+      e.preventDefault();
+      toggleSettings(false);
+      more.focus({ preventScroll: true });
+    }
   });
 }
 // 본문 프리셋·슬라이더가 바뀌면 칩 줄의 눌림 상태를 맞춘다.
@@ -1055,8 +1027,8 @@ function bindEtfComparison(report) {
       <dl class="facts perf-facts"><div><dt>상대 누적수익</dt><dd class="fig">${num(p.relative)}</dd></div><div><dt>정보비율</dt><dd class="fig">${num(p.ir,"")}</dd></div><div><dt>하락일 포착률</dt><dd class="fig">${num(p.downside)}</dd></div></dl>
       <p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p>`;
   };
-  bindRange({dates:t,selection:etfPeriod,redraw:render,accounts:false});
-  periodDock({accounts:false});
+  periodDock({ accounts: false, dates: t, selection: etfPeriod });
+  bindRange({ dates: t, selection: etfPeriod, redraw: render, accounts: false });
   render();
 }
 function bioPerformance(report) {
@@ -1078,7 +1050,7 @@ function bioPerformance(report) {
 
 export async function renderEtf(restoreFocus = false) {
   const token = ++etfRequest;
-  document.documentElement.classList.remove("has-period-dock");
+  clearPeriodDock();
   view.innerHTML = `${etfHeader()}<p class="none">불러오는 중…</p>`;
   bindEtf();
   const repo = state.repo;

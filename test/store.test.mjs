@@ -157,3 +157,56 @@ test("입출금이 반영되지 않은 지금 평가액을 투자수익으로 �
   assert.equal(unsafe.sum.pnl, 0);
   assert.equal(unsafe.points.at(-1).t, "2026-11-27");
 });
+
+/* ---------- 실행 차단 표시 (execution_blocked 계약) ---------- */
+import { normalizeExecutionBlocked, loadRun } from "../assets/store.js";
+
+test("normalizeExecutionBlocked: execution_blocked 객체는 reason·status·detail만 남긴다", () => {
+  assert.deepEqual(
+    normalizeExecutionBlocked({ reason: "fx_missing", status: "missing", detail: "환율 기준일 없음", extra: 1 }),
+    { reason: "fx_missing", status: "missing", detail: "환율 기준일 없음" });
+  assert.deepEqual(normalizeExecutionBlocked({ reason: "gate_stop" }), { reason: "gate_stop", status: null, detail: null });
+  assert.equal(normalizeExecutionBlocked(null), null);
+  assert.equal(normalizeExecutionBlocked("fx_missing"), null);
+  assert.equal(normalizeExecutionBlocked({ status: "missing" }), null);
+  assert.equal(normalizeExecutionBlocked(undefined, false), null);
+  // 기존 fx_blocked만 있으면 환율 차단으로 본다(옛 plan.json 호환)
+  assert.deepEqual(normalizeExecutionBlocked(null, true), { reason: "fx_missing", status: null, detail: null });
+  assert.equal(normalizeExecutionBlocked(null, false), null);
+});
+
+const fakeRepo = files => ({
+  has: p => p in files,
+  json: async (p, tag, pick) => {
+    const v = files[p];
+    if (v === undefined) return null;
+    return pick ? pick(v) : v;
+  },
+});
+const runFiles = (brief, plan = {}) => ({
+  "runs/20261210-1000-TEST/brief.json": brief,
+  "runs/20261210-1000-TEST/final_decision.json": { decision: "buy", confidence: 4, rationale: "판단 근거다. 더 있다." },
+  "runs/20261210-1000-TEST/plan.json": plan,
+});
+const baseBrief = gate => ({
+  meta: { symbol: "TEST", name: "테스트", market: "US", currency: "USD", collected_at: "2026-12-10T10:00:00+09:00" },
+  quote: { price: 100, asof: "2026-12-10T10:00:00+09:00" },
+  fx: { usdkrw: null }, portfolio: { total_krw: null },
+  ...(gate === undefined ? {} : { gate }),
+});
+
+test("loadRun: brief gate.execution_blocked가 1차, 없으면 plan을 본다", async () => {
+  const fx = { reason: "fx_missing", status: "missing", detail: "환율 기준일 없음 (실운영)" };
+  const r1 = await loadRun(fakeRepo(runFiles(baseBrief({ execution_blocked: fx }))), "20261210-1000-TEST");
+  assert.deepEqual(r1.executionBlocked, fx);
+  const r2 = await loadRun(fakeRepo(runFiles(baseBrief({}),
+    { execution_blocked: { reason: "gate_stop", detail: "게이트 정지" } })), "20261210-1000-TEST");
+  assert.deepEqual(r2.executionBlocked, { reason: "gate_stop", status: null, detail: "게이트 정지" });
+  const r3 = await loadRun(fakeRepo(runFiles(baseBrief({}), { fx_blocked: true })), "20261210-1000-TEST");
+  assert.deepEqual(r3.executionBlocked, { reason: "fx_missing", status: null, detail: null });
+  const r4 = await loadRun(fakeRepo(runFiles(baseBrief({}), {})), "20261210-1000-TEST");
+  assert.equal(r4.executionBlocked, null);
+  // 모양이 아닌 차단 값은 차단으로 단정하지 않는다
+  const r5 = await loadRun(fakeRepo(runFiles(baseBrief({ execution_blocked: "fx_missing" }), {})), "20261210-1000-TEST");
+  assert.equal(r5.executionBlocked, null);
+});

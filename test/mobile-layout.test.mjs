@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 test("자산 날짜 선택기는 고정 폭 카드와 투명한 native 입력을 사용하며 아주 좁을 때만 세로 배치한다", () => {
   const css = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
   const markup = readFileSync(new URL("../assets/view-assets.js", import.meta.url), "utf8");
-  assert.match(css, /\.range\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.period-dock-settings\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(css, /\.range-inputs\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.date-select\s*\{[^}]*overflow:\s*hidden/);
   assert.match(css, /\.date-select input\s*\{[^}]*position:\s*absolute;[^}]*max-width:\s*100%;[^}]*opacity:\s*0/);
@@ -22,7 +22,7 @@ test("모바일 차트 전체 화면 단추와 가로 모드 크기 보정 스�
   assert.match(html, /orientation:\s*landscape/);
 });
 
-test("모바일 하단 도크와 스크롤 고정 슬라이더가 분리되고 range 입력은 복제하지 않는다", () => {
+test("모바일 하단 도크가 기간 조작의 유일한 영역이고 range 입력은 복제하지 않는다", () => {
   const css = readFileSync(new URL("../assets/tokens.css", import.meta.url), "utf8");
   const appCss = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
   const assets = readFileSync(new URL("../assets/view-assets.js", import.meta.url), "utf8");
@@ -32,21 +32,23 @@ test("모바일 하단 도크와 스크롤 고정 슬라이더가 분리되고 r
   assert.match(css, /\.tabbar a\s*\{[^}]*display:\s*flex/);
   assert.match(css, /\.tabbar a\s*\{[^}]*border-radius:\s*27px/);
   assert.doesNotMatch(assets, /\bonresize\s*=/);
-  assert.match(assets, /movePreservingFocus\(portable, floating, true\)/);
-  assert.match(assets, /movePreservingFocus\(portable, slot\)/);
+  assert.doesNotMatch(assets, /range-float/);
+  assert.doesNotMatch(appCss, /range-float/);
+  assert.doesNotMatch(assets, /addEventListener\("scroll"/);
+  assert.match(assets, /movePreservingFocus\(portable, dock\.querySelector\("\[data-dock-slider\]"\)\)/);
   assert.match(assets, /active\.focus\(\{ preventScroll: true \}\)/);
   assert.equal((assets.match(/\$\{sliderBox\(t, w, overview\)\}/g) || []).length, 1);
-  assert.match(assets, /addEventListener\("scroll", rangeScrollHandler, \{ passive: true \}\)/);
-  assert.match(assets, /slot\.style\.height = `\$\{portable\.getBoundingClientRect\(\)\.height\}px`/);
-  assert.match(appCss, /\.range-float\s*\{[^}]*position:\s*fixed/);
-  assert.match(appCss, /\.range-float\[hidden\]\s*\{\s*display:\s*none/);
+  assert.match(assets, /view\.querySelectorAll\("\.range"\)\.forEach\(sec => \{ if \(!sec\.querySelector\("\*"\)\) sec\.remove\(\); \}\)/);
+  assert.match(appCss, /\.period-dock\s*\{[^}]*position:\s*fixed/);
+  assert.match(appCss, /\.period-dock-settings\[hidden\]\s*\{\s*display:\s*none/);
+  assert.match(appCss, /\.period-dock-presets\s*\{[^}]*display:\s*flex/);
 });
 
 test("320·375·390px 자산 조작부는 한 줄 강제 없이 배치하고 주요 터치 대상으로 44px을 확보한다", () => {
   const css = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
   const tokens = readFileSync(new URL("../assets/tokens.css", import.meta.url), "utf8");
   assert.match(css, /\.compare-picks\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(css, /@media \(max-width: 360px\)\s*\{[^}]*\.range-top\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.period-dock-presets\s*\{[^}]*display:\s*flex/);
   assert.match(css, /@media \(max-width: 390px\)\s*\{[^}]*\.account > \.panel-h\s*\{[^}]*flex-wrap:\s*wrap/);
   assert.match(css, /\.compare-pick\s*\{[^}]*min-height:\s*44px/);
   assert.match(css, /\.compare-pick:focus-visible\s*\{/);

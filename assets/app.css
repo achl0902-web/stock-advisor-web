@@ -100,9 +100,6 @@ html.family #settings-link { display: none; }
 .today-wealth { background: transparent; }
 .today-total { font-size: clamp(29px, 7vw, 40px); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .today-wealth > .hint { margin-top: 5px; }
-.today-accounts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.today-accounts span { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--sub); }
-.today-accounts b { color: var(--ink); }
 .today-actions h3 { margin: 16px 0 5px; color: var(--sub); font-size: 13px; }
 .today-actions h3:first-of-type { margin-top: 3px; }
 .today-list { display: grid; }
@@ -139,6 +136,11 @@ html.family #settings-link { display: none; }
 .compare-pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--ink); }
 .compare-pick[aria-pressed="false"] { opacity: .7; }
 .compare-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.compare-pick { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .compare-pick { gap: 5px; padding-inline: 8px; }
+  .range-step-mode { flex-wrap: wrap; }
+}
 @media (min-width: 690px) {
   .account-filter { display: flex; align-items: center; gap: 16px; }
   .account-filter-title { flex: none; white-space: nowrap; }
@@ -426,11 +428,8 @@ html.family #settings-link { display: none; }
 .ln-key i { display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: 3px; border-top: 2px solid var(--accent); }
 .ln-key i.k-p { border-top: 2px dashed var(--sub); }
 
-/* 기간: 한 개의 두 손잡이 슬라이더가 아래 성과 칸 모두를 제어한다. */
-.range { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; padding: 12px 14px 10px; border-radius: var(--r-panel); background: var(--panel); }
-.account-filter + .range { margin-bottom: -7px; border-radius: var(--r-panel) var(--r-panel) 11px 11px; }
-.range + .accounts > .account { border-radius: 11px 11px var(--r-panel) var(--r-panel); }
-.range + .gift-settings { margin-top: -7px; }
+/* 기간 슬라이더·손잡이·정밀 날짜는 하단 기간 도크 안에만 둔다. 상단 조작 패널은 없다. */
+.range-portable { display: grid; gap: 6px; min-width: 0; }
 .gift-settings { min-width: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .gift-settings > summary { display: flex; align-items: center; min-height: 44px; gap: 8px; color: var(--sub); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; }
 .gift-settings > summary::-webkit-details-marker { display: none; }
@@ -445,37 +444,8 @@ html.family #settings-link { display: none; }
 .gift-scenario-label { display: inline-flex; width: fit-content; max-width: 100%; padding: 5px 9px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-wash); color: var(--accent); font-size: 12px; font-weight: 700; }
 .gift-delta { margin: 0 0 10px; font-size: 13px; color: var(--sub); }
 .gift-delta b { color: var(--ink); }
-/* 스크롤 시 복제본을 만들지 않고 기존 손잡이 DOM을 고정 바 안으로 이동한다. */
-.range-portable-slot { min-width: 0; }
-.range-portable { display: grid; gap: 6px; min-width: 0; }
-.range-float { position: fixed; z-index: 19; top: calc(56px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100vw; max-height: max(100px, calc(100dvh - 140px - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior-y: contain; padding: 5px 10px 8px; border: 1px solid var(--line-strong); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--panel) 97%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.range-float[hidden] { display: none; }
-.range-float .range-portable { gap: 2px; }
-.range-float .range-handles { gap: 6px; }
-.range-float .range-handles button { padding: 4px 8px; font-size: 12px; }
-@media (max-height: 450px) { .range-float { gap: 2px; padding-block: 3px; } .range-float .range-portable { gap: 0; } }
 /* 다시 그릴 때 스크롤 보정은 화면 코드가 직접 한다(브라우저 보정과 겹치지 않게) */
 html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-inset-top, 0px)); scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 24px); }
-.range .seg { background: var(--raised); }
-/* Preserve the full labels and touch targets when text grows: wrap rather than overflow. */
-.range-top .seg-fill { display: flex; flex-wrap: wrap; width: 100%; min-width: 0; }
-.range-top .seg-fill button { flex: 1 0 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.compare-pick { overflow-wrap: anywhere; }
-@media (max-width: 360px) {
-  .compare-pick { gap: 5px; padding-inline: 8px; }
-  .range-step-mode { flex-wrap: wrap; }
-}
-.range-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.range-top > :only-child { grid-column: 1 / -1; }
-@media (max-width: 360px) { .range-top { grid-template-columns: minmax(0, 1fr); } .seg-unit { justify-self: start; } }
-.range-custom { min-width: 0; border-top: 1px solid var(--line); }
-.range-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 7px 0; color: var(--sub); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
-.range-summary::-webkit-details-marker { display: none; }
-.range-summary::before { content: "▸"; color: var(--accent); font-size: 14px; }
-.range-custom[open] .range-summary::before { content: "▾"; }
-.range-summary .range-dates { margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; }
-.range-summary .range-dates b { font-size: 14px; }
-.range-custom-controls { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .range-handles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
 .range-handles button { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--sub); font-size: 13px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
 .range-handles [data-handle-date] { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -524,10 +494,9 @@ html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-ins
 .slider input:focus-visible { outline: none; }
 .slider input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
 .slider input:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
-/* 날짜 선택기/가상 키보드가 열린 동안 하단 고정 메뉴가 입력 위를 덮지 않게 한다. */
-.date-editing .tabbar, .date-editing .range-float { visibility: hidden !important; pointer-events: none !important; }
-.range-dates { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
-.range-dates b { font-size: 15px; font-weight: 600; color: var(--ink); }
+/* 날짜 선택기/가상 키보드가 열린 동안 하단 내비게이션이 입력 위를 덮지 않게 한다.
+   날짜 입력은 도크 설정 안에 있으므로 도크 자체는 감추지 않는다. */
+.date-editing .tabbar { visibility: hidden !important; pointer-events: none !important; }
 
 /* 투자성과: 손익을 크게, 수익률을 옆에. 아래 네 칸은 증권사 투자성과 화면과 같은 이름 */
 .perf { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin: 2px 0 6px; }
@@ -658,17 +627,8 @@ details.rung { display: block; }
   .seal { -webkit-mask-image: none; mask-image: none; border-color: CanvasText; color: CanvasText; }
   .plot i, .gauge-bar i, .meter i { background: CanvasText; }
   .ln-path { stroke: CanvasText; }
-  .seg [aria-current="page"], .seg [aria-pressed="true"], .chip[aria-pressed="true"], .compare-pick[aria-pressed="true"], .rung.now { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .seg [aria-current="page"], .seg [aria-pressed="true"], .chip[aria-pressed="true"], .compare-pick[aria-pressed="true"], .period-dock-presets button[aria-pressed="true"], .rung.now { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
-
-
-/* F Phase 3: one account control, moved only on explicit disclosure. */
-.float-account-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
-.float-account-button[hidden], .float-account-slot[hidden] { display: none; }
-.float-account-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
-.float-account-slot .account-filter { padding: 4px 0; background: transparent; }
-.float-account-slot .compare-picks { margin-top: 4px; }
-.float-account-slot .compare-pick { min-height: 44px; }
 
 
 /* F asset workspace: one content surface; navigation/controls are the only floating layer.
@@ -699,7 +659,6 @@ details.rung { display: block; }
 .asset-workspace [data-trend-chart]:not(:empty), .asset-holdings, .asset-detail { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; min-width: 0; }
 .asset-holdings { container: acct / inline-size; }
 .asset-workspace .asset-comparison { border-top: 1px solid var(--line); margin-top: 0; }
-.asset-controls .gift-settings { margin: 6px 0 0; }
 .asset-comparison > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 7px 0; font-weight: 600; cursor: pointer; list-style: none; }
 .asset-comparison > summary::-webkit-details-marker { display: none; }
 .asset-comparison > summary::before { content: "▸"; color: var(--accent); }
@@ -713,14 +672,6 @@ details.rung { display: block; }
 .asset-compare-table th:nth-child(2) { width: 42%; }
 .asset-compare-table thead { color: var(--sub); font-size: 13px; }
 .asset-workspace .gift-settings { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; }
-.range-float .float-account-button { order:-1; flex:none; background:var(--panel); }
-.range-float .range-portable[hidden] { display:none; }
-.range-float .float-account-slot:not([hidden]) { min-height: 0; }
-.range-float .range-portable { flex: none; min-height: 0; }
-.range-float .float-account-button[aria-expanded="true"] { color: var(--accent); }
-@media (prefers-reduced-transparency: reduce) {
-  .range-float { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
-}
 
 
 /* Red Team UX: lower control approach cost without hiding dates, financial
@@ -729,23 +680,7 @@ details.rung { display: block; }
 .asset-scope-line .account-selection { font-size:13px; overflow-wrap:anywhere; min-width:0; }
 .asset-workspace .asset-header { gap:3px; margin-bottom:8px; }
 .asset-workspace .price-status { margin-top:8px; padding:5px 0; }
-.asset-controls { padding-top:6px; margin-top:0; }
-.asset-controls .account-filter-title { font-size:13px; }
-.asset-controls .compare-picks { grid-template-columns:repeat(auto-fit,minmax(min(100%,80px),1fr)); gap:5px; margin-top:4px; }
-.asset-controls .compare-pick { padding:5px 6px; gap:4px; flex-wrap:wrap; justify-content:center; text-align:center; }
-.asset-controls .compare-pick::after { margin-left:0; }
-.asset-controls .compare-pick i { width:7px;height:7px; }
-.asset-controls .range { padding-top:6px; gap:4px; }
-.asset-controls .range-top { gap:5px; }
-.asset-controls .range-top .seg-fill button { padding-inline:6px; }
-.asset-controls .range-custom-controls { gap:4px; }
-.asset-controls .range-portable { gap:2px; }
-.asset-controls .range-summary { gap:4px 6px; }
-.asset-controls .range-custom[open] .range-summary { min-height:44px; }
 .asset-workspace [data-trend-chart]:not(:empty) { padding-top:10px; margin-top:8px; }
-.asset-controls .gift-settings { margin:0; }
-.asset-controls .range > .gift-settings { margin:0; border-bottom:0; }
-.asset-controls .range > .gift-settings .gift-settings-body { gap:5px; padding:6px 0 8px; }
 
 /* F2R: decision brief, portfolio workspace and chronological journal.
    Group by task, not by identical cards. Financial and route DOM contracts remain. */
@@ -772,9 +707,6 @@ details.rung { display: block; }
 .today-page .panel { border-radius: 0; background: transparent; padding: 12px 0 0; border-top: 1px solid var(--line); box-shadow: none; }
 .today-page .today-actions { display: grid; gap: 14px; }
 .today-action-intro, .today-action-details { min-width: 0; }
-.today-action-count { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--sub); font-size: 13px; }
-.today-action-count b { font-size: 17px; color: var(--ink); margin-left: 2px; }
-.today-page .today-actions > .today-wealth { padding-top: 10px; }
 .today-page .today-action-details { border-top: 1px solid var(--line); padding-top: 5px; }
 .today-page .today-actions h3 { margin: 12px 0 2px; }
 .today-page .today-reference { font-weight: 500; }
@@ -782,18 +714,16 @@ details.rung { display: block; }
 .today-result { min-width: 0; overflow-wrap: anywhere; flex-wrap: wrap; }
 .today-result > * { min-width: 0; }
 .today-page .today-wealth { background: none; }
-.today-accounts { margin-top: 8px; gap: 5px 14px; }
-.today-accounts span { padding: 0; background: none; border-radius: 0; flex-wrap: wrap; min-width: 0; }
 .today-latest > span:last-child { display: block; overflow: visible; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
 .today-page .strategy .axes li { background: none; border-radius: 0; padding: 3px 8px 3px 0; }
 .today-page .strategy .st-state { font-size: 22px; }
 @media (min-width: 1024px) {
  .today-page { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; }
  .today-heading, .today-fresh, .today-overview { grid-column: 1 / -1; }
- .today-page .today-actions { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
+ /* 할 일 패널은 자산 요약이 빠진 뒤 한 단으로 둔다: 옛 두 단 규칙은
+    오른쪽 열을 비워 두었다. 참고 패널도 한 단이다. */
  .today-action-intro { grid-column: 1 / -1; }
  .today-page .today-action-details { grid-column: 1; grid-row: 2; }
- .today-page .today-actions > .today-wealth { grid-column: 2; grid-row: 2; border-left: 1px solid var(--line); padding-left: 26px; }
  .today-secondary { border-left: 1px solid var(--line); padding-left: 26px; }
 }
 .log-intro { padding-block: 10px 2px; }
@@ -814,7 +744,6 @@ details.rung { display: block; }
 .tk-price, .tk-amt { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .accounts .asset-workspace { border-radius: 0; padding: 12px 0; background: transparent; }
 .asset-workspace .asset-header { padding-bottom: 4px; }
-.asset-controls .range-top .seg { border: 1px solid var(--line-strong); background: transparent; }
 .asset-workspace .asset-holdings, .asset-workspace .asset-detail { margin-top: 12px; padding-top: 12px; }
 @media (max-width: 430px) {
   .today-list li > a, .today-list .today-order { gap: 8px; }
@@ -865,24 +794,62 @@ details.rung { display: block; }
 :root[data-palette="editorial"] .seg [aria-current="page"], :root[data-palette="editorial"] .seg [aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .seg button[aria-pressed="true"], :root[data-palette="editorial"] .asset-workspace .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
 :root[data-palette="editorial"] .asset-workspace .asset-section-title { font-size: 16px; letter-spacing: .04em; font-weight: 700; border-top: 1px solid var(--ink); padding-top: 12px; }
 
-/* 기간 칩 줄: 도크 바로 위에 떠 있는 조작 레이어(유리). 넓은 화면은 오른쪽 위. */
+/* 하단 기간 컨트롤: 슬라이더·프리셋·현재 기간·설정을 한 그룹으로 모은다.
+   상단 조작 패널은 없다. 도크 바로 위에 떠 있는 조작 레이어(유리).
+   넓은 화면은 오른쪽 위. 설정 패널은 모바일에서 위로, 넓은 화면에서 아래로 펼친다. */
 .period-dock { position: fixed; z-index: 29; left: 50%; translate: -50% 0; bottom: calc(var(--tab-h) + 22px + env(safe-area-inset-bottom, 0px));
-  display: flex; align-items: center; width: min(calc(100vw - 16px), 440px); height: 44px; padding: 0 4px; border-radius: 22px;
+  display: flex; flex-direction: column; align-items: stretch; width: min(calc(100vw - 16px), 440px); padding: 6px 8px 8px; border-radius: 22px;
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px rgba(0,0,0,.28); font-family: var(--font-ui); }
-.period-dock button { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
-.period-dock button[aria-pressed="true"] { color: var(--accent-ink); font-weight: 600; }
-.period-dock button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 4px 1px; border-radius: 18px; background: var(--accent); z-index: -1; }
-.period-dock button:disabled { color: var(--dim); opacity: .55; cursor: default; }
-.period-dock .period-dock-more { flex: none; width: 44px; display: grid; place-items: center; border-left: .5px solid var(--line); }
+.period-dock-settings { order: -1; min-width: 0; max-height: min(46dvh, 340px); overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.period-dock-settings[hidden] { display: none; }
+.period-dock-settings .account-filter { display: block; background: transparent; padding: 0; }
+.period-dock-settings .account-filter-title { font-size: 13px; }
+.period-dock-settings .compare-picks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr)); gap: 5px; margin-top: 4px; }
+.period-dock-settings .compare-pick { padding: 5px 6px; gap: 4px; flex-wrap: wrap; justify-content: center; text-align: center; }
+.period-dock-settings .compare-pick::after { margin-left: 0; }
+.period-dock-settings .compare-pick i { width: 7px; height: 7px; }
+.period-dock-settings .gift-settings { background: transparent; border: 0; border-radius: 0; padding: 0; }
+.period-dock-settings .gift-settings .gift-settings-body { gap: 5px; padding: 6px 0 8px; }
+.period-dock-settings > * + * { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.period-dock-settings .seg { background: color-mix(in srgb, var(--ink) 8%, transparent); border: 0; border-radius: 999px; padding: 2px; }
+.period-dock-settings .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.period-dock-slider { min-width: 0; }
+.period-dock .range-portable { gap: 2px; }
+.period-dock .range-handles { gap: 6px; }
+.period-dock .range-handles button { padding: 4px 8px; font-size: 12px; }
+.period-dock-dates { text-align: right; font-size: 12px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 6px; }
+.period-dock-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.period-dock-presets { display: flex; flex: 1; min-width: 0; }
+.period-dock-presets button { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
+/* 기간 프리셋 선택은 탭바와 같은 밑줄 문법이다. 채움 알약은 탭바·seg의
+   선택 문법과 달라 같은 의미(선택됨)를 표면마다 다르게 표현했으므로
+   밑줄로 통일한다(밑줄: inset 0 -2px 0 var(--accent), 에디토리얼은 --ink). */
+.period-dock-presets button[aria-pressed="true"] { color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.period-dock-presets button:disabled { color: var(--dim); opacity: .55; cursor: default; }
+.period-dock-presets button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
+.period-dock .period-dock-more { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-left: .5px solid var(--line); background: none; color: var(--sub); cursor: pointer; }
+.period-dock .period-dock-more[aria-expanded="true"] { color: var(--accent); }
 .period-dock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.period-dock button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
-html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(safe-area-inset-bottom, 0px)); }
-.date-editing .period-dock { visibility: hidden; pointer-events: none; }
+.period-dock-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
+/* 도크가 붙은 화면의 하단 여백은 실제 도크 높이(--period-dock-h, JS 실측)로
+   잡는다. 고정 210px은 설정 패널이 열리면 모자라고 닫히면 남았다.
+   넓은 화면은 도크가 오른쪽 위에 있어 하단 여백이 필요 없다. */
+@media (max-width: 1023.98px) { html.has-period-dock { scroll-padding-bottom: calc(var(--tab-h) + var(--period-dock-h) + env(safe-area-inset-bottom, 0px) + 24px); } }
+@media (max-width: 1023.98px) { html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + var(--period-dock-h) + env(safe-area-inset-bottom, 0px)); } }
+/* 계좌 비교 접기를 화면에 끌어올릴 때 하단 도크에 가려지지 않게 한다.
+   짧은 화면(높이 390)에서 고정 도크가 화면 절반 가까이를 차지하면 최소
+   스크롤로 온 요약이 도크 아래에 걸려 눌리지 않았다(R30 회귀).
+   scroll-padding-bottom과 같은 높이 공식을 쓴다. */
+@media (max-width: 1023.98px) { html.has-period-dock [data-asset-compare] { scroll-margin-bottom: calc(var(--tab-h) + var(--period-dock-h) + env(safe-area-inset-bottom, 0px) + 24px); } }
 :root[data-palette="editorial"] .period-dock { border-radius: 0; box-shadow: inset 0 0 0 1px var(--ink); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
-:root[data-palette="editorial"] .period-dock button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
-:root[data-palette="editorial"] .period-dock button[aria-pressed="true"]::before { display: none; }
-@media (min-width: 1024px) { .period-dock { left: auto; right: 28px; translate: none; top: 16px; bottom: auto; width: 420px; } }
+:root[data-palette="editorial"] .period-dock-presets button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+:root[data-palette="editorial"] .period-dock-settings .seg { background: none; border-radius: 0; }
+:root[data-palette="editorial"] .period-dock-settings .seg button[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
+:root[data-palette="editorial"] .period-dock-settings .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
+@media (min-width: 1024px) { .period-dock { left: auto; right: 28px; translate: none; top: calc(68px + env(safe-area-inset-top, 0px)); bottom: auto; width: 420px; } .period-dock-settings { order: 3; border-bottom: 0; border-top: 1px solid var(--line); margin: 6px 0 0; padding: 8px 4px 2px; } }
+/* 데스크톱 도크는 머리글 도구줄 아래에 둔다. 68px = 머리글 띠 52px(.top-inner min-height 48px + padding 4px) + 간격 16px.
+   top: 16px이면 도크가 머리글 우측의 다시 읽기(#refresh)·설정 버튼을 덮어 J17 재시도를 누를 수 없었다. */
 
 /* 시간 띠: 손잡이 뒤의 전체 평가액 흐름. 선택 구간 밖은 흐리게(--a·--b는 슬라이더가 이미 갱신). */
 .slider { height: 64px; }
@@ -892,10 +859,9 @@ html.has-period-dock main.wrap { padding-bottom: calc(var(--tab-h) + 90px + env(
   -webkit-mask: linear-gradient(90deg, rgba(0,0,0,.28) var(--a), #000 var(--a), #000 var(--b), rgba(0,0,0,.28) var(--b));
           mask: linear-gradient(90deg, rgba(0,0,0,.28) var(--a), #000 var(--a), #000 var(--b), rgba(0,0,0,.28) var(--b)); }
 .slider-overview path { fill: none; stroke: var(--sub); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.range-float .slider { height: 48px; } .range-float .slider-overview { display: none; } .range-float .slider-track { top: 22px; } .range-float .slider input { inset: 2px 0; }
 /* ---------- F안 P4: 오늘 ----------
    0·0·0 카운터 대신 문장 한 줄이 화면의 주인공. 새로 할 일(조건 도달)과 상태(체결 대기 주문)를 구분하고,
-   관망일에는 행동을 유도하지 않는다. 운용 계좌는 자산 화면과 중복이라 맨 아래 한 줄 바로가기(DESIGN_SEED §2·§12). */
+   관망일에는 행동을 유도하지 않는다. 운용 계좌 요약은 QLD 복귀 카드 다음에, 미도달 관심가·관심 일정은 그 다음에 둔다(2026-12-10 순서 변경). */
 .today-page .today-actions { background: transparent; border: 0; box-shadow: none; padding-inline: 0; }
 .today-sentence { font: var(--type-hero); letter-spacing: var(--type-hero-spacing); margin: 14px 0 4px; text-wrap: balance; }
 .today-sentence-sub { margin: 0; color: var(--sub); font-size: 15px; }
@@ -944,15 +910,6 @@ html.family .no-token .tabbar { display: grid; }
 .account-filter-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .account-filter-row .compare-picks { flex: 1; margin-top: 0; }
 .account-filter-row .seg-unit { flex: none; }
-/* Desktop inline toolbar: keep the palette's selection treatment and the
-   mobile/floating filter unchanged. Wrap only when content needs more space. */
-@media (min-width: 690px) {
-  .asset-controls .account-filter { flex-wrap: wrap; }
-  .asset-controls .account-filter-row { flex: 1 1 0; min-width: 0; margin-top: 0; flex-wrap: wrap; }
-  .asset-controls .account-filter-row .compare-picks { display: flex; flex: 1 1 auto; min-width: 0; margin-top: 0; flex-wrap: wrap; gap: 8px; }
-  .asset-controls .account-filter-row .compare-pick { flex: 0 1 auto; padding-inline: 12px; }
-  .asset-controls .account-filter-row .seg-unit { margin-left: auto; }
-}
 /* 오늘: QLD 전략 요약 */
 .today-qld-rows { display: grid; gap: 6px; margin: 8px 0 4px; }
 .today-qld-rows div { display: flex; justify-content: space-between; gap: 12px; }
