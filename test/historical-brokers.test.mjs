@@ -34,13 +34,14 @@ test("verified zero archived balance is neutral to live positions", () => {
   assert.equal(livePositionsMatch(fixture(), {main:{holdings:[], cash_krw:100}}, ["main","toss","namu"]),true);
 });
 
-test("archive scope is atomic, default included, and excluded from shared views", () => {
+test("archive scope is atomic, excluded by default, and excluded from shared views", () => {
   const w=fixture();
-  assert.deepEqual(historicalScopeKeys(w),["toss","namu"]);
+  assert.deepEqual(historicalScopeKeys(w),[]);
+  assert.deepEqual(historicalScopeKeys(w,true),["toss","namu"]);
   assert.deepEqual(historicalScopeKeys(w,false),[]);
   assert.deepEqual(historicalScopeKeys(w,true,true),[]);
-  assert.equal(worthSeries(w,["main",...historicalScopeKeys(w)]).sum.pnl,13);
+  assert.equal(worthSeries(w,["main",...historicalScopeKeys(w,true)]).sum.pnl,13);
   assert.equal(worthSeries(w,["main",...historicalScopeKeys(w,false)]).sum.pnl,0);
   delete w.historical_accounts.namu;
-  assert.deepEqual(historicalScopeKeys(w),[]);
+  assert.deepEqual(historicalScopeKeys(w,true),[]);
 });

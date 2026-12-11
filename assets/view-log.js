@@ -60,7 +60,8 @@ function scopeToggle() {
   if (!sc) return "";
   return `<div class="log-scope" role="group" aria-label="판단 범위">
     <button type="button" data-scope="all" aria-pressed="${!scoped}">모든 판단</button>
-    <button type="button" data-scope="asset" aria-pressed="${scoped}">자산에서 고른 범위 <small>${esc(sc.label)}</small></button>
+    <button type="button" data-scope="asset" aria-pressed="${scoped}" aria-describedby="log-scope-detail">자산에서 고른 범위</button>
+    <p class="log-scope-detail" id="log-scope-detail">${esc(sc.label)}</p>
   </div>`;
 }
 

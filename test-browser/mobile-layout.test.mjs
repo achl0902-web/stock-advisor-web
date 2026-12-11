@@ -151,9 +151,10 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     assert.notEqual(await total.innerText(), before.total, "계좌 토글에 평가액 합계가 연동되지 않음");
     assert.notEqual(await investmentReturn.innerText(), before.investmentReturn, "계좌 토글에 투자수익률이 연동되지 않음");
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "계좌 토글 후에도 도크 슬라이더가 보임");
-    const oldRange = await page.locator("[data-dock-dates]").innerText();
+    const oldRange = await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext");
     await page.locator(".period-dock-presets button").filter({ hasText: "1주" }).click();
-    assert.notEqual(await page.locator("[data-dock-dates]").innerText(), oldRange);
+    assert.notEqual(await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext"), oldRange);
+    assert.equal(await page.locator("[data-dock-dates]").count(), 0);
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "프리셋 전환 후에도 도크 슬라이더가 보임");
     assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
   } finally {
@@ -162,7 +163,7 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
   }
 });
 
-test("계좌 선택에 따라 도크 슬라이더 미니 차트가 바뀐다", { timeout: 30_000 }, async () => {
+test("계좌 선택 시 도크 미니차트 없이 본문 평가액 차트가 갱신된다", { timeout: 30_000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -171,14 +172,16 @@ test("계좌 선택에 따라 도크 슬라이더 미니 차트가 바뀐다", {
     const response = await page.goto(server.url, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
     await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
-    const overviewPath = () => page.locator(".period-dock .slider-overview path").getAttribute("d");
-    const before = await overviewPath();
-    assert.ok(before, "도크 슬라이더에 선택 계좌 미니 차트가 있다");
+    const chart = page.locator("[data-trend-chart] svg").first();
+    const before = await chart.innerHTML();
+    assert.ok(before, "본문 평가액 차트가 있다");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator("[data-dock-more]").click();
     await page.locator('[data-compare-key="pension"]').click();
-    assert.notEqual(await overviewPath(), before, "계좌를 빼도 슬라이더 미니 차트가 그대로면 안 된다");
+    assert.notEqual(await chart.innerHTML(), before, "계좌 선택에 따라 본문 평가액 차트가 바뀐다");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator('[data-compare-key="pension"]').click();
-    assert.equal(await overviewPath(), before, "계좌 선택을 되돌리면 미니 차트도 되돌아간다");
+    assert.equal(await chart.innerHTML(), before, "계좌 선택 복원 시 본문 차트도 복원");
   } finally {
     await browser?.close();
     await server.close();
@@ -422,10 +425,11 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     const from = page.locator('.period-dock .slider input[data-end="from"]');
     const to = page.locator('.period-dock .slider input[data-end="to"]');
     assert.equal(await page.locator('.period-dock .slider').count(), 1, "한 개의 슬라이더만 표시한다");
-    await page.locator('[data-select-end="from"]').click();
-    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "from");
+    // 손잡이 선택 버튼은 상세 설정의 정밀 조정 안에 있다. 기본 도크에서 누르지 않는다.
     await page.locator("[data-dock-more]").click();
     await page.locator(".range-fine > summary").click();
+    await page.locator('[data-select-end="from"]').click();
+    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "from");
     await page.locator('[data-step-days="1"]').click();
     assert.equal(await page.locator('[data-step-end="from"][data-step="-1"]').innerText(), "−1일");
     const previousFrom = await from.getAttribute("aria-valuetext");
@@ -588,6 +592,9 @@ test("스크롤 위치와 관계없이 하단 도크의 같은 슬라이더로 �
 
         const thumb = page.locator('.period-dock .slider input[data-end="from"]');
         const oldDate = await thumb.getAttribute("aria-valuetext");
+        // 손잡이 선택 버튼은 상세 설정의 정밀 조정 안에 있다.
+        await page.locator("[data-dock-more]").click();
+        await page.locator(".range-fine > summary").click();
         await page.locator('.period-dock [data-select-end="from"]').click();
         await thumb.focus();
         await page.keyboard.press("ArrowRight");
