@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import {launchBrowser,serveDemo} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 
-async function openToday(width, height, fixedTime = "2026-12-07T03:00:00Z") {
+async function openToday(width, height, fixedTime = "2026-12-07T03:00:00Z", freshQuotes = false) {
   const server = await serveDemo();
   const browser = await launchBrowser();
   const origin = new URL(server.url).origin;
   const ctx = await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
-  await mockProduction(ctx, origin, {expanded:true, gift:true, fullRoutes:true, fixedTime,
+  await mockProduction(ctx, origin, {expanded:true, gift:true, fullRoutes:true, fixedTime, freshQuotes,
     // 공유 픽스처에는 날짜 알림이 없어 관심 일정이 렌더링되지 않는다.
     // 전체 순서(관심 일정 포함)를 검증하려고 날짜 알림만 추가한다.
     extraRaw:{"config/price_alerts.json":{items:[
@@ -103,5 +103,15 @@ test("데스크톱 오늘은 단일 단이다: 2단 그리드·보조 열 구분
     });
     assert.equal(sec.borderLeft, "0px", `보조 열 구분선이 없다 (${JSON.stringify(sec)})`);
     assert.equal(sec.paddingLeft, "0px", `보조 열 왼쪽 여백이 없다 (${JSON.stringify(sec)})`);
+  } finally { await ctx.close(); await browser.close(); await server.close(); }
+});
+
+test("최근 거래일 시세가 아직 유효하면 다음날에도 실제 평가일과 손익을 표시한다", {timeout:120000}, async () => {
+  const {server,browser,ctx,p}=await openToday(390,844,"2026-12-03T03:00:00Z",true);
+  try {
+    const daily=await p.locator(".today-wealth .today-daily").innerText();
+    assert.match(daily,/12\/2 평가손익/);
+    assert.match(daily,/\+50원/);
+    assert.match(daily,/\+38\.46%/);
   } finally { await ctx.close(); await browser.close(); await server.close(); }
 });

@@ -76,11 +76,13 @@ export const pickBoard = s => {
       verified: true, source: fallbacks.has(sym) ? "KIS" : "board", currency: w.market === "US" ? "USD" : "KRW" };
   }
   let fx = null;
-  let fxStale = false;
+  let fxStale = false, fxDate = null, fxExpectedDate = null;
   for (const m of s.macro || []) {
     if (m.sym === "KRW=X") {
       fxStale = invalid(m.sym, m.date);
       fx = fxStale ? null : m.last;
+      fxDate = m.date || null;
+      fxExpectedDate = required[m.sym] || null;
     }
     if (m.sym === "BTC-KRW" && !quotes.BTC) quotes.BTC = {
       price: m.last, chg: m.chg_pct, name: m.name, barDate: m.date || null,
@@ -90,7 +92,7 @@ export const pickBoard = s => {
   const stale = (Array.isArray(s.stale_quotes) ? s.stale_quotes : [])
     .filter(x => x && typeof x.sym === "string")
     .map(x => ({ sym: x.sym, date: x.date || null, expected: x.expected || null }));
-  return { asof: s.asof, fx, fxStale, quotes, errors: Array.isArray(s.errors) ? s.errors : [], stale };
+  return { asof: s.asof, fx, fxStale, fxDate, fxExpectedDate, quotes, errors: Array.isArray(s.errors) ? s.errors : [], stale };
 };
 
 function parseRunTime(id) {
@@ -196,7 +198,7 @@ export function levelsModel({ accounts, alerts, alertState, board, sharedAssets 
   }
   return { accounts: accounts || {}, alerts, alertState, names, quotes, boardAt,
     boardErrors: board?.errors || [], boardStale: board?.stale || [], fx: board?.fx || null,
-    fxStale: !!board?.fxStale };
+    fxStale: !!board?.fxStale, fxDate: board?.fxDate || null, fxExpectedDate: board?.fxExpectedDate || null };
 }
 
 // 수집 시각은 마지막 거래 시각이 아니다. 휴장일에도 올바르게 설명하도록 나누어 반환한다.
