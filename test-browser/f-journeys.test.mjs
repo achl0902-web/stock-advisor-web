@@ -142,6 +142,7 @@ const cases=[
   }},
   {id:"J13",title:"하단 종목 조회 중 기간 조정",height:390,run:async({p,o})=>{
     await openAsset(p,o);await dockReady(p);
+    await openSettings(p);await p.locator(".range-fine > summary").click();
     await p.locator('.period-dock [data-select-end=from]').click();
     await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
     assert.match(await fromThumb(p).getAttribute("aria-valuetext"),/2일/);

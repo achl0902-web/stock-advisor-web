@@ -95,17 +95,18 @@ function rangeControls(t, selection, { extra = "", overview = "", accounts = tru
   if (selection.preset && selection.preset!=="all" && +selection.preset>span+7) selection.preset="all";
   const w = presetWindow(t, selection);
   // 상단 조작 패널은 두지 않는다. .range-top은 숨긴 채로 도크 프리셋의 단일
-  // 상태 원본으로만 두고, 슬라이더·정밀 날짜·상세 설정은 periodDock()이
-  // 하단 기간 도크로 옮긴 뒤 빈 껍데기는 제거한다.
+  // 상태 원본으로만 두고, 슬라이더는 periodDock()이 하단 기간 도크로 옮긴 뒤
+  // 빈 껍데기는 제거한다. 손잡이 선택(시작일·종료일) 버튼은 기본 도크에 두지 않고
+  // 정밀 조정 안에 둔다 — 기본 도크의 날짜 표기는 도크 날짜 줄 하나로만 한다.
   return `<section class="range" aria-label="기간">
     <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <div class="range-portable">
       ${sliderBox(t, w, overview)}
-      ${handlePicker()}
     </div>
     <details class="range-fine">
       <summary>정밀 조정 · 날짜 직접 선택</summary>
       <div class="range-fine-controls">
+        ${handlePicker()}
         <div class="range-inputs" role="group" aria-label="기간 날짜 직접 선택">
           ${datePicker("from", "시작일", w.from, t[0], t.at(-1))}
           ${datePicker("to", "종료일", w.to, t[0], t.at(-1))}
@@ -776,8 +777,9 @@ export function clearPeriodDock() {
 // 하단 기간 컨트롤(F안): 기간 조작을 한 곳으로 모은다. 스크롤 위치와
 // 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
 // [data-period]·기간 조작부를 그대로 옮겨 쓴다(복제 금지).
-// 구조: 설정(계좌·날짜 직접 입력·상세 설정, ⚙로 열고 닫음) / 슬라이더(기본 펼침)
-// / 프리셋 + 현재 기간 + ⚙. 상단 조작 패널은 존재하지 않는다.
+// 구조: 설정(계좌·손잡이 선택·날짜 직접 입력·미세 조정·상세 설정, ⚙로 열고 닫음)
+// / 슬라이더+미니차트(기본 펼침) / 간결한 날짜 줄 / 프리셋 + ⚙.
+// 기본 도크에는 시작일·종료일 버튼을 두지 않는다. 상단 조작 패널은 존재하지 않는다.
 function periodDock({ accounts = true, dates = state.model.worth?.t, selection = win } = {}) {
   if (!view.querySelector(".range-top")) return;
   view.querySelector(".period-dock")?.remove();

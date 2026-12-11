@@ -483,9 +483,13 @@ html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-ins
 .slider-track i { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border-radius: 4px; background: var(--accent); }
 .slider input { position: absolute; inset: 2px 0; width: 100%; height: 44px; margin: 0; background: none; pointer-events: none; touch-action: none; -webkit-appearance: none; appearance: none; }
 .slider[data-active-end="from"] input[data-end="from"], .slider[data-active-end="to"] input[data-end="to"] { z-index: 1; }
-.slider input::-webkit-slider-runnable-track { background: none; height: 44px; }
-.slider input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 44px; height: 44px; border: 13px solid transparent; border-radius: 50%; background: var(--accent) padding-box; cursor: grab; }
-.slider input::-moz-range-thumb { pointer-events: auto; width: 44px; height: 44px; border: 13px solid transparent; border-radius: 50%; background: var(--accent) padding-box; cursor: grab; }
+.slider input::-webkit-slider-runnable-track { -webkit-appearance: none; appearance: none; background: none; height: 44px; }
+/* 손잡이: 44px 터치 영역 안에 18px 강조 점만 보인다(투명 테두리 + padding-box).
+   iOS Safari에서 기본 range 위젯(흰 원 + 그림자)이 다시 노출되지 않도록
+   appearance는 접두사·무접두사 모두 끄고, 배경은 색상·클립을 따로 적고,
+   기본 그림자도 명시적으로 없앤다. 활성 손잡이의 inset 고리는 아래 규칙이 이긴다. */
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 44px; height: 44px; border: 13px solid transparent; border-radius: 50%; background-color: var(--accent); background-clip: padding-box; box-shadow: none; cursor: grab; }
+.slider input::-moz-range-thumb { appearance: none; pointer-events: auto; width: 44px; height: 44px; border: 13px solid transparent; border-radius: 50%; background-color: var(--accent); background-clip: padding-box; box-shadow: none; cursor: grab; }
 .slider[data-active-end="from"] input[data-end="from"]::-webkit-slider-thumb,
 .slider[data-active-end="to"] input[data-end="to"]::-webkit-slider-thumb { box-shadow: inset 0 0 0 2px var(--ink); }
 .slider[data-active-end="from"] input[data-end="from"]::-moz-range-thumb,
@@ -816,8 +820,6 @@ details.rung { display: block; }
 .period-dock-settings .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .period-dock-slider { min-width: 0; }
 .period-dock .range-portable { gap: 2px; }
-.period-dock .range-handles { gap: 6px; }
-.period-dock .range-handles button { padding: 4px 8px; font-size: 12px; }
 .period-dock-dates { text-align: right; font-size: 12px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 6px; }
 .period-dock-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .period-dock-presets { display: flex; flex: 1; min-width: 0; }
@@ -830,7 +832,7 @@ details.rung { display: block; }
 .period-dock-presets button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
 .period-dock .period-dock-more { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-left: .5px solid var(--line); background: none; color: var(--sub); cursor: pointer; }
 .period-dock .period-dock-more[aria-expanded="true"] { color: var(--accent); }
-.period-dock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.period-dock .period-dock-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .period-dock-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
 /* 도크가 붙은 화면의 하단 여백은 실제 도크 높이(--period-dock-h, JS 실측)로
    잡는다. 고정 210px은 설정 패널이 열리면 모자라고 닫히면 남았다.
