@@ -478,10 +478,10 @@ html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-ins
 .date-select input { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; color-scheme: dark; }
 .date-select:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 360px) { .range-inputs { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
-.slider { position: relative; height: 48px; min-width: 0; touch-action: pan-y; }
-.slider-track { position: absolute; left: 22px; right: 22px; top: 22px; height: 4px; border-radius: 4px; background: var(--line-strong); }
+.slider { position: relative; height: 44px; min-width: 0; touch-action: pan-y; }
+.slider-track { position: absolute; left: 22px; right: 22px; top: 20px; height: 4px; border-radius: 4px; background: var(--line-strong); }
 .slider-track i { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border-radius: 4px; background: var(--accent); }
-.slider input { position: absolute; inset: 2px 0; width: 100%; height: 44px; margin: 0; background: none; pointer-events: none; touch-action: none; -webkit-appearance: none; appearance: none; }
+.slider input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; background: none; pointer-events: none; touch-action: none; -webkit-appearance: none; appearance: none; }
 .slider[data-active-end="from"] input[data-end="from"], .slider[data-active-end="to"] input[data-end="to"] { z-index: 1; }
 .slider input::-webkit-slider-runnable-track { -webkit-appearance: none; appearance: none; background: none; height: 44px; }
 /* 손잡이: 44px 터치 영역 안에 18px 강조 점만 보인다(투명 테두리 + padding-box).
@@ -802,7 +802,7 @@ details.rung { display: block; }
    상단 조작 패널은 없다. 도크 바로 위에 떠 있는 조작 레이어(유리).
    넓은 화면은 오른쪽 위. 설정 패널은 모바일에서 위로, 넓은 화면에서 아래로 펼친다. */
 .period-dock { position: fixed; z-index: 29; left: 50%; translate: -50% 0; bottom: calc(var(--tab-h) + 22px + env(safe-area-inset-bottom, 0px));
-  display: flex; flex-direction: column; align-items: stretch; width: min(calc(100vw - 16px), 440px); padding: 6px 8px 8px; border-radius: 22px;
+  display: flex; flex-direction: column; align-items: stretch; width: min(calc(100vw - 16px), 440px); padding: 4px 8px 6px; border-radius: 22px;
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px rgba(0,0,0,.28); font-family: var(--font-ui); }
 .period-dock-settings { order: -1; min-width: 0; max-height: min(46dvh, 340px); overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
@@ -852,14 +852,6 @@ details.rung { display: block; }
 /* 데스크톱 도크는 머리글 도구줄 아래에 둔다. 68px = 머리글 띠 52px(.top-inner min-height 48px + padding 4px) + 간격 16px.
    top: 16px이면 도크가 머리글 우측의 다시 읽기(#refresh)·설정 버튼을 덮어 J17 재시도를 누를 수 없었다. */
 
-/* 시간 띠: 손잡이 뒤의 전체 평가액 흐름. 선택 구간 밖은 흐리게(--a·--b는 슬라이더가 이미 갱신). */
-.slider { height: 64px; }
-.slider-track { top: 30px; }
-.slider input { inset: 10px 0; }
-.slider-overview { position: absolute; left: 22px; right: 22px; top: 2px; width: calc(100% - 44px); height: 22px; overflow: visible; pointer-events: none;
-  -webkit-mask: linear-gradient(90deg, rgba(0,0,0,.28) var(--a), #000 var(--a), #000 var(--b), rgba(0,0,0,.28) var(--b));
-          mask: linear-gradient(90deg, rgba(0,0,0,.28) var(--a), #000 var(--a), #000 var(--b), rgba(0,0,0,.28) var(--b)); }
-.slider-overview path { fill: none; stroke: var(--sub); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 /* ---------- F안 P4: 오늘 ----------
    0·0·0 카운터 대신 문장 한 줄이 화면의 주인공. 새로 할 일(조건 도달)과 상태(체결 대기 주문)를 구분하고,
    관망일에는 행동을 유도하지 않는다. 운용 계좌 요약은 QLD 복귀 카드 다음에, 미도달 관심가·관심 일정은 그 다음에 둔다(2026-12-10 순서 변경). */

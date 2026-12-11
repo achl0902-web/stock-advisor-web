@@ -2,7 +2,7 @@
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
-import { normalizeDateRange, rangePercent, shiftDateIndexByDays } from "./date-range.js";
+import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
 import { inline, markdown } from "./md.js";
@@ -26,7 +26,7 @@ function datePicker(end, label, date, min, max) {
   </label>`;
 }
 // 고른 기간: preset을 누르면 끝은 마지막 날, 슬라이더를 움직이면 preset이 풀린다. 날짜는 worth.t의 값
-const win = { preset: "365", from: null, to: null };
+const win = { preset: "main-start", from: null, to: null };
 let unit = "KRW"; // 계좌 탭의 성과를 원화로 볼지 달러로 볼지
 let unitOn = false; // 지금 화면이 원/달러 고르기를 쓰는지(계좌 탭만)
 let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: 기간을 바꾸면 이것만 다시 그린다
@@ -38,6 +38,11 @@ let historicalIncluded = false; // 명시적으로 포함할 때만 반영
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
 
 function presetWindow(t, selection = win) {
+  if (selection.preset === "main-start") {
+    const worth = state.model?.worth;
+    const life = accountLifecycle(worth, "main");
+    return mainHistoryWindow(t, worth?.v?.main, !life?.invalid && life?.first >= 0 ? life.first : 0);
+  }
   if (selection.preset === "all") return { from: t[0], to: t.at(-1) };
   if (!selection.preset) return normalizeDateRange(t, selection.from || t[0], selection.to || t.at(-1));
   const from = new Date(Date.parse(t.at(-1)) - +selection.preset * 86400000).toISOString().slice(0, 10);
@@ -46,32 +51,13 @@ function presetWindow(t, selection = win) {
 
 // 기간 고르기: 버튼(1주~전체)과 시작·끝 손잡이 두 개짜리 슬라이더. 단일 DOM으로
 // 하단 기간 도크에 옮겨 담는다(상단에는 조작 패널을 두지 않는다). 복제하지 않는다.
-function sliderBox(t, w, overview = overviewPath(t)) {
+function sliderBox(t, w) {
   const at = d => rangePercent(t.indexOf(d), t.length);
   return `<div class="slider" data-active-end="${activeRangeEnd}" role="group" aria-label="시작일과 종료일 범위 슬라이더" style="--a:${at(w.from)}%;--b:${at(w.to)}%">
-      ${overview}
       <span class="slider-track" aria-hidden="true"><i></i></span>
       <input type="range" data-end="from" min="0" max="${t.length - 1}" value="${t.indexOf(w.from)}" aria-label="기간 시작일" aria-valuetext="${esc(spokenDate(w.from))}" ${t.length < 2 ? "disabled" : ""}>
       <input type="range" data-end="to" min="0" max="${t.length - 1}" value="${t.indexOf(w.to)}" aria-label="기간 종료일" aria-valuetext="${esc(spokenDate(w.to))}" ${t.length < 2 ? "disabled" : ""}>
     </div>`;
-}
-
-// 시간 띠(F안): 기간 손잡이 뒤에 선택 계좌의 전체 평가액 흐름을 옅게 깔아, 어느 구간을 고르는지 모양으로 보이게 한다.
-// 장식이 아니라 위치 정보이므로 낭독기에는 숨긴다(기간은 손잡이의 aria-valuetext가 말한다). 가상 시나리오와 무관한 실제 이력.
-function overviewPath(t) {
-  const v = state.model.worth?.v || {}, keys = selectedKeys().filter(k => Array.isArray(v[k]));
-  if (!keys.length || t.length < 2) return "";
-  const first = Object.fromEntries(keys.map(k => [k, v[k].findIndex(Number.isFinite)]));
-  const sum = t.map((_, i) => { let x = 0, ok = false; for (const k of keys) { if (Number.isFinite(v[k][i])) { x += v[k][i]; ok = true; } else if (first[k] < 0 || i >= first[k]) return null; } return ok ? x : null; });
-  return seriesOverview(sum);
-}
-function seriesOverview(sum) {
-  const vals = sum.filter(x => x != null);
-  if (vals.length < 2) return "";
-  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
-  let d = "", pen = false;
-  sum.forEach((x, i) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + (i / (sum.length - 1) * 1000).toFixed(1) + " " + (36 - (x - lo) / span * 32).toFixed(1); pen = true; });
-  return `<svg class="slider-overview" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 }
 
 function handlePicker() {
@@ -88,9 +74,9 @@ function rangeBox({ units = false } = {}) {
   if (!t?.length) return "";
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
   rangeUnitSeg = unitSeg;
-  return rangeControls(t, win, { extra: giftSettings(), overview: overviewPath(t) });
+  return rangeControls(t, win, { extra: giftSettings() });
 }
-function rangeControls(t, selection, { extra = "", overview = "", accounts = true } = {}) {
+function rangeControls(t, selection, { extra = "", accounts = true } = {}) {
   const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
   if (selection.preset && selection.preset!=="all" && +selection.preset>span+7) selection.preset="all";
   const w = presetWindow(t, selection);
@@ -101,7 +87,7 @@ function rangeControls(t, selection, { extra = "", overview = "", accounts = tru
   return `<section class="range" aria-label="기간">
     <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <div class="range-portable">
-      ${sliderBox(t, w, overview)}
+      ${sliderBox(t, w)}
     </div>
     <details class="range-fine">
       <summary>정밀 조정 · 날짜 직접 선택</summary>
@@ -578,7 +564,7 @@ function paintComparison() {
 export const renderAccounts = () => renderGroup();
 
 // 자산 화면에서 고른 계좌·기간을 다른 화면(기록)이 그대로 쓰도록 내보낸다(F안: 한 번 고른 범위를 화면 사이에서 공유).
-// 자산 화면을 아직 열지 않았다면 기본 선택(주 계좌·바이오, 1년)을 같은 규칙으로 계산한다. 새 상태 저장소를 만들지 않는다.
+// 자산 화면을 아직 열지 않았다면 기본 선택(주 계좌·바이오, 주 계좌 기록 시작일부터 최신 기록일)을 같은 규칙으로 계산한다. 새 상태 저장소를 만들지 않는다.
 export function assetScope() {
   const t = state.model?.worth?.t;
   if (!state.model?.accounts) return null;
@@ -618,7 +604,7 @@ function restoreMarketHandoff(options) {
     comparedReady = true;
     comparedFamily = false;
     const p = saved.win?.preset;
-    if (PERIODS.some(([k])=>k===p)) Object.assign(win,{preset:p,from:null,to:null});
+    if (p === "main-start" || PERIODS.some(([k])=>k===p)) Object.assign(win,{preset:p,from:null,to:null});
     else if (p === null && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.to || ""))
       Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
     unit = saved.unit === "USD" ? "USD" : "KRW";
@@ -706,16 +692,7 @@ function renderGroup() {
       panel.querySelector("[data-account-extras]").innerHTML=accountExtras(selectedView(),liveView());
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
-      if (state.model.worth?.t?.length) {
-        // 슬라이더는 도크로 이동했으므로 미니 차트도 도크 안에서 찾는다.
-        // 계좌 패널 안에서 찾던 기존 코드는 도크 이동 뒤 항상 null이었고,
-        // 계좌 선택을 바꿔도 슬라이더 미니 차트가 그대로였다.
-        const overview = view.querySelector(".slider-overview");
-        const markup = overviewPath(state.model.worth.t);
-        if (overview) overview.outerHTML = markup;
-        else if (markup) view.querySelector(".period-dock .slider")?.insertAdjacentHTML("afterbegin", markup);
-        paintTrends(state.model, state.model.worth.t);
-      }
+      if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
     };
     // 도크 안에 있는 계좌 선택이 진행 중이면, 바뀐 요약·보유 높이에 맞춰
     // 페이지 스크롤을 보정하지 않는다.
@@ -769,7 +746,7 @@ export function clearPeriodDock() {
 // 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
 // [data-period]·기간 조작부를 그대로 옮겨 쓴다(복제 금지).
 // 구조: 설정(계좌·손잡이 선택·날짜 직접 입력·미세 조정·상세 설정, ⚙로 열고 닫음)
-// / 슬라이더+미니차트(기본 펼침) / 프리셋 + ⚙.
+// / 슬라이더(기본 펼침) / 프리셋 + ⚙.
 // 기본 도크에는 별도 날짜 줄이나 시작일·종료일 버튼을 두지 않는다. 상단 조작 패널은 존재하지 않는다.
 function periodDock({ accounts = true } = {}) {
   if (!view.querySelector(".range-top")) return;
@@ -987,7 +964,7 @@ function etfComparison(report) {
   return `<section class="panel" data-etf-comparison>
     ${head("패시브 ETF 대비 성과")}
     <div data-etf-result></div>
-    <div class="asset-controls">${rangeControls(t,etfPeriod,{overview:seriesOverview(rows.map(r=>r[1])),accounts:false})}</div>
+    <div class="asset-controls">${rangeControls(t,etfPeriod,{accounts:false})}</div>
     <details class="asset-comparison"><summary>성과 지표 및 산출 기준</summary><div data-etf-details></div>
       <p class="hint">원화 수정주가 · Yahoo Finance · ${esc(t.at(-1))} 기준. 시장가격 비교이며 공식 NAV·기초지수 수익률과 다릅니다. 분배금·분할은 제공자 수정주가 반영 범위에 따릅니다.</p>
     </details>

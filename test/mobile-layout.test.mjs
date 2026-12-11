@@ -37,7 +37,7 @@ test("모바일 하단 도크가 기간 조작의 유일한 영역이고 range �
   assert.doesNotMatch(assets, /addEventListener\("scroll"/);
   assert.match(assets, /movePreservingFocus\(portable, dock\.querySelector\("\[data-dock-slider\]"\)\)/);
   assert.match(assets, /active\.focus\(\{ preventScroll: true \}\)/);
-  assert.equal((assets.match(/\$\{sliderBox\(t, w, overview\)\}/g) || []).length, 1);
+  assert.equal((assets.match(/\$\{sliderBox\(t, w\)\}/g) || []).length, 1);
   assert.match(assets, /view\.querySelectorAll\("\.range"\)\.forEach\(sec => \{ if \(!sec\.querySelector\("\*"\)\) sec\.remove\(\); \}\)/);
   assert.match(appCss, /\.period-dock\s*\{[^}]*position:\s*fixed/);
   assert.match(appCss, /\.period-dock-settings\[hidden\]\s*\{\s*display:\s*none/);

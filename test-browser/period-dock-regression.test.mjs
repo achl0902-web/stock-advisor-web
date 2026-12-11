@@ -1,4 +1,4 @@
-// 기간 도크 회귀: 미니차트·손잡이·선택 구간·날짜가 같은 좌표계를 쓰는지
+// 기간 도크 회귀: 손잡이·선택 구간·날짜가 같은 좌표계를 쓰는지
 // getBoundingClientRect 수치로 확인한다. DOM 존재나 path 데이터만으로는 부족하다.
 // (실제 iPhone Safari는 이 파일로 검증하지 않는다 — WebKit headless와 구분해 기록한다.)
 import test from "node:test";
@@ -15,13 +15,13 @@ const shotDir = resolve(root, "browser-artifacts", "period-dock-regression", eng
 
 const geometry = (page) => page.evaluate(() => {
   const slider = document.querySelector(".period-dock .slider");
-  const overview = document.querySelector(".period-dock .slider-overview");
   const track = document.querySelector(".period-dock .slider-track");
   const from = slider.querySelector('[data-end="from"]');
   const to = slider.querySelector('[data-end="to"]');
   const r = (el) => { const b = el.getBoundingClientRect(); return { left: +b.left.toFixed(1), width: +b.width.toFixed(1), height: +b.height.toFixed(1), right: +b.right.toFixed(1) }; };
   return {
-    slider: r(slider), overview: r(overview), track: r(track),
+    slider: r(slider), track: r(track), row: r(document.querySelector(".period-dock-row")),
+    sliderBottom: slider.getBoundingClientRect().bottom, rowTop: document.querySelector(".period-dock-row").getBoundingClientRect().top,
     dockHeight: +document.querySelector(".period-dock").getBoundingClientRect().height.toFixed(1),
     fromValue: +from.value, toValue: +to.value, max: +from.max,
     fromText: from.getAttribute("aria-valuetext"), toText: to.getAttribute("aria-valuetext"),
@@ -36,7 +36,7 @@ const thumbCenter = (g, end) => {
   return g.track.left + ratio * g.track.width;
 };
 
-test("미니차트가 슬라이더 유효 가로축과 일치하고 전체 기간 선택 시 손잡이가 양 끝에 있다", { timeout: 120_000 }, async () => {
+test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡이가 일치한다", { timeout: 120_000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -46,11 +46,11 @@ test("미니차트가 슬라이더 유효 가로축과 일치하고 전체 기�
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator(".period-dock .slider").waitFor();
 
-    // 1. 미니차트·트랙이 슬라이더의 전체 유효 가로축과 일치한다.
+    // 1. 미니차트는 제거하고 슬라이더와 프리셋을 가깝게 배치한다.
     const g0 = await geometry(page);
-    approx(g0.overview.width, g0.slider.width - 44, 1.5, "미니차트 너비가 슬라이더 유효 가로축과 다름");
-    approx(g0.overview.left, g0.slider.left + 22, 1.5, "미니차트 왼쪽이 슬라이더 축 시작과 다름");
-    approx(g0.overview.height, 22, 1, "미니차트 높이");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
+    approx(g0.slider.height, 44, 1, "슬라이더 높이");
+    assert.ok(g0.rowTop - g0.sliderBottom <= 4, "슬라이더와 프리셋 사이 과도한 여백");
     approx(g0.track.left, g0.slider.left + 22, 1.5, "트랙 왼쪽이 슬라이더 축 시작과 다름");
     approx(g0.track.width, g0.slider.width - 44, 1.5, "트랙 너비가 슬라이더 유효 가로축과 다름");
 
@@ -61,8 +61,8 @@ test("미니차트가 슬라이더 유효 가로축과 일치하고 전체 기�
     assert.match(g0.fromText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
     assert.match(g0.toText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
     // 손잡이 버튼이 빠진 도크는 이전(186.6px)보다 작아진다. 무너지지 않았는지도 함께 본다.
-    assert.ok(g0.dockHeight < 160, `도크 높이가 줄지 않음: ${g0.dockHeight}px`);
-    assert.ok(g0.dockHeight > 100, `도크가 무너짐: ${g0.dockHeight}px`);
+    assert.ok(g0.dockHeight <= 112, `도크 높이가 줄지 않음: ${g0.dockHeight}px`);
+    assert.ok(g0.dockHeight >= 88, `도크가 무너짐: ${g0.dockHeight}px`);
     await page.locator(".period-dock").screenshot({ path: resolve(shotDir, "assets-dock-390.png") });
 
     // 3. 전체 기간 선택: 양쪽 손잡이가 각각 좌우 끝에 있고 날짜·막대가 일치한다.
@@ -140,8 +140,9 @@ test("ETF 성과 비교가 자산과 동일한 기간 컴포넌트를 쓴다", {
     await page.locator(".period-dock .slider").waitFor();
 
     const g0 = await geometry(page);
-    approx(g0.overview.width, g0.slider.width - 44, 1.5, "ETF 미니차트 너비가 슬라이더 유효 가로축과 다름");
-    approx(g0.overview.left, g0.slider.left + 22, 1.5, "ETF 미니차트 왼쪽이 슬라이더 축 시작과 다름");
+    assert.equal(await page.locator(".slider-overview").count(), 0);
+    approx(g0.slider.height, 44, 1, "ETF 슬라이더 높이");
+    approx(g0.track.width, g0.slider.width - 44, 1.5, "ETF 트랙 너비");
     assert.equal(await page.locator(".period-dock [data-select-end]:visible").count(), 0, "ETF 기본 도크에 시작일·종료일 버튼이 보인다");
     assert.equal(await page.locator(".period-dock .slider").count(), 1, "ETF 도크 슬라이더가 하나가 아님");
     assert.equal(await page.locator("[data-dock-dates]").count(), 0);
