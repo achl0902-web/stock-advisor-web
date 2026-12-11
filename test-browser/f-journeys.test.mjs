@@ -84,7 +84,7 @@ const cases=[
   {id:"J05",title:"다음 주문 또는 관심가",run:async({p,o})=>{
     await p.goto(o+"/log.html#/today");
     const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');
-    await a.waitFor();assert.match(await a.innerText(),/합성 관심가/);
+    await a.waitFor();const t=await a.innerText();assert.match(t,/Synthetic A/);assert.match(t,/8\.3% 위/);assert.doesNotMatch(t,/합성 관심가/);
     await p.locator(".today-order-action").waitFor();
     await a.click();await p.waitForURL(/#\/market\/levels\/SYN-A$/);
     await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
@@ -93,7 +93,7 @@ const cases=[
     await p.goto(o+"/log.html#/today"); // 참고용 QLD 전략은 오늘 탭 요약, 자세한 전망은 백테스터
     await p.locator(".today-qld").waitFor();
     const t=await p.locator(".today-qld").innerText();
-    assert.match(t,/복귀일/);assert.match(t,/예상 매매일/);
+    assert.match(t,/복귀일/);assert.doesNotMatch(t,/예상 매매일/);
     assert.match(await p.locator(".today-qld a.more").getAttribute("href"),/back-testing\/qld/);
   }},
   {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o,target})=>{
