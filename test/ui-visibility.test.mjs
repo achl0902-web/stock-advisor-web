@@ -78,7 +78,7 @@ test("자산 기간 조작은 하단 도크 하나로 단일화하고 기존 날
   assert.match(assets, /\$\{datePicker\("from"/);
   assert.match(assets, /\$\{datePicker\("to"/);
   assert.match(assets, /\$\{sliderBox\(t, w, overview\)\}/);
-  assert.match(assets, /data-dock-dates/);
+  assert.doesNotMatch(assets, /data-dock-dates/);
   assert.match(assets, /data-dock-more/);
   assert.match(assets, /periodDock\(\);/);
   assert.match(css, /\.period-dock-settings\[hidden\]\s*\{\s*display:\s*none/);

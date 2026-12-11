@@ -26,11 +26,9 @@ const geometry = (page) => page.evaluate(() => {
     fromValue: +from.value, toValue: +to.value, max: +from.max,
     fromText: from.getAttribute("aria-valuetext"), toText: to.getAttribute("aria-valuetext"),
     a: parseFloat(slider.style.getPropertyValue("--a")), b: parseFloat(slider.style.getPropertyValue("--b")),
-    dates: document.querySelector("[data-dock-dates]")?.textContent,
     periodLabel: document.querySelector("[data-trend-summary] .asset-period-label")?.textContent || "",
   };
 });
-const yy = (spoken) => { const m = spoken.match(/(\d{4})년 (\d{1,2})월 (\d{1,2})일/); return `${m[1].slice(2)}.${m[2].padStart(2, "0")}.${m[3].padStart(2, "0")}`; };
 // 손잡이의 실제 그려진 중심: 네이티브 thumb는 입력 너비 안에서
 // [22px, 너비-22px]을 이동한다. 드래그로 이 좌표에 손잡이가 있는지 확인한다.
 const thumbCenter = (g, end) => {
@@ -59,8 +57,9 @@ test("미니차트가 슬라이더 유효 가로축과 일치하고 전체 기�
     // 2. 기본 도크는 손잡이 버튼 없이 날짜 줄 하나로만 날짜를 표시한다.
     assert.equal(await page.locator(".period-dock [data-select-end]:visible").count(), 0, "기본 도크에 시작일·종료일 버튼이 보인다");
     assert.equal(await page.locator(".period-dock [data-handle-date]:visible").count(), 0, "기본 도크에 날짜가 중복 표시된다");
-    assert.ok(await page.locator("[data-dock-dates]").isVisible(), "기본 도크에 간결한 날짜 표시가 없다");
-    assert.equal(g0.dates, `${yy(g0.fromText)} ~ ${yy(g0.toText)}`, "도크 날짜 줄이 손잡이 날짜와 다름");
+    assert.equal(await page.locator("[data-dock-dates]").count(), 0, "기본 도크에 별도 날짜 줄 없음");
+    assert.match(g0.fromText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
+    assert.match(g0.toText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
     // 손잡이 버튼이 빠진 도크는 이전(186.6px)보다 작아진다. 무너지지 않았는지도 함께 본다.
     assert.ok(g0.dockHeight < 160, `도크 높이가 줄지 않음: ${g0.dockHeight}px`);
     assert.ok(g0.dockHeight > 100, `도크가 무너짐: ${g0.dockHeight}px`);
@@ -91,7 +90,7 @@ test("미니차트가 슬라이더 유효 가로축과 일치하고 전체 기�
     const after = await geometry(page);
     assert.ok(after.fromValue > before.fromValue, "시작 손잡이를 실제로 드래그해도 날짜가 움직이지 않음");
     assert.equal(after.toValue, before.toValue, "시작 손잡이 드래그가 종료일을 변경함");
-    assert.notEqual(after.dates, before.dates, "드래그 후 도크 날짜 표시가 바뀌지 않음");
+    assert.notEqual(after.periodLabel, before.periodLabel, "드래그 후 본문 성과 기간 변경");
     assert.notEqual(after.fromText, before.fromText, "드래그 후 시작일 말풍선이 바뀌지 않음");
 
     // 5. 손잡이 선택은 상세 설정의 정밀 조정 안에 보존된다.
@@ -145,6 +144,7 @@ test("ETF 성과 비교가 자산과 동일한 기간 컴포넌트를 쓴다", {
     approx(g0.overview.left, g0.slider.left + 22, 1.5, "ETF 미니차트 왼쪽이 슬라이더 축 시작과 다름");
     assert.equal(await page.locator(".period-dock [data-select-end]:visible").count(), 0, "ETF 기본 도크에 시작일·종료일 버튼이 보인다");
     assert.equal(await page.locator(".period-dock .slider").count(), 1, "ETF 도크 슬라이더가 하나가 아님");
+    assert.equal(await page.locator("[data-dock-dates]").count(), 0);
     await page.locator(".period-dock").screenshot({ path: resolve(shotDir, "etf-dock-390.png") });
 
     await page.locator('.period-dock [data-dock-period="all"]').click();

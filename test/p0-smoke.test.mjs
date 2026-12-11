@@ -51,7 +51,9 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     const from = root.querySelector('.period-dock .slider input[data-end="from"]');
     from.value = "2";
     from.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    assert.equal(root.querySelector('[data-dock-dates]').textContent, "26.11.26 ~ 26.11.27", "슬라이더 움직임이 도크 날짜 표기에 반영됨");
+    assert.equal(root.querySelector("[data-dock-dates]"), null, "기본 도크 날짜 줄 제거");
+    assert.equal(root.querySelector('[data-date="from"]').value, "2026-11-26");
+    assert.equal(root.querySelector('[data-date="to"]').value, "2026-11-27");
     assert.equal(root.querySelector('.period-dock .slider input[data-end="from"]').getAttribute("aria-valuetext"), "2026년 11월 26일", "스크린리더에 축약 표기가 아닌 연월일 전달");
     assert.ok(root.querySelector('.range-steps').closest('.range-fine'), "미세 조정 버튼은 보조 메뉴로 이동한다");
     assert.equal(root.querySelectorAll('.range-step-pair button').length, 4);
@@ -72,7 +74,8 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     // 같아 조회 기간을 복원한다(짧은 fixture에서 30/90/365는 비활성).
     root.querySelector('[data-dock-period="7"]').click();
     assert.equal(root.querySelector('[data-dock-period="7"]').getAttribute("aria-pressed"), "true");
-    assert.equal(root.querySelector('[data-dock-dates]').textContent, "26.11.24 ~ 26.11.27");
+    assert.equal(root.querySelector('[data-date="from"]').value, "2026-11-24");
+    assert.equal(root.querySelector('[data-date="to"]').value, "2026-11-27");
     assert.equal(root.querySelector(".account .perf b").textContent, pnlBefore, "프리셋 전환이 조회 기간을 복원한다");
     // ⚙ 설정 열기/닫기: 도크 설정이 열리고, 계좌 토글이 그 안에서 동작한다.
     root.querySelector('[data-dock-more]').click();

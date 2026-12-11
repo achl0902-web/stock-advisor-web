@@ -21,7 +21,7 @@ export function historicalAccountKeys(worth) {
 }
 
 // The archive group is atomic: never silently include just one broker.
-export function historicalScopeKeys(worth, include = true, shared = false) {
+export function historicalScopeKeys(worth, include = false, shared = false) {
   if (!include || shared) return [];
   const keys = historicalAccountKeys(worth);
   return keys.length === HISTORICAL_BROKERS.length ? keys : [];
