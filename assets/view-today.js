@@ -1,6 +1,7 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
-import { state, accountGroup, accountView, levelItems, nearest, upcoming, quoteStatus, todayKST, worthSeries, livePositionsMatch } from "./store.js";
+import { state, accountGroup, accountView, levelItems, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
+import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
@@ -8,50 +9,6 @@ import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
 const signedWon = v => (v > 0 ? "+" : v < 0 ? "−" : "") + money(Math.abs(v), "KRW");
-
-// 당일 손익(시안 형식): 마지막 이력일 하루의 투자손익.
-// worthSeries는 기말 − 기초 − 순입출금으로 내므로 입금·출금·증여가 손익이 되지 않는다.
-// 기초는 그 전날 종가, 기말은 검증된 현재 평가액('지금' 행은 보유 수량·현금이
-// 마지막 이력과 같을 때만 붙는다) 또는 오늘이 포함된 이력이다.
-// 끝이 오늘이 아니면 당일 손익이 아니라 미확인이다(수집이 오래됐거나 보유가
-// 달라져 현재 평가액을 검증 못 하면 0으로 대체하지 않는다).
-// 기말값에 실시간 평가액이 쓰이면, 그 평가액의 기준일은 수집 시각이 아니라
-// 평가액에 들어간 각 보유 종목 종가의 실제 관측일(barDate) 중 가장 오래된
-// 날짜다. 하나라도 오늘(KST)이 아니거나 확인할 수 없으면 미확인이다.
-function liveBasisDate(views) {
-  let basis = null;
-  for (const v of views) {
-    if (!v?.live) return null;
-    for (const r of v.rows || []) {
-      if (!r.h?.qty) continue; // 수량 0인 종목은 평가액에 들어가지 않는다
-      const d = r.q?.barDate;
-      if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
-      if (basis === null || d < basis) basis = d;
-    }
-  }
-  return basis;
-}
-
-function dailyPnl(keys, views) {
-  const m = state.model, w = m.worth, t = w?.t;
-  if (!t || t.length < 2 || !keys.length) return null;
-  const last = t.at(-1), prev = t.at(-2), today = todayKST();
-  const now = {};
-  for (let i = 0; i < keys.length; i++) {
-    const v = views[i];
-    if (!v?.live || !Number.isFinite(v.total)) return null;
-    now[keys[i]] = v.total;
-  }
-  const verifiedLive = livePositionsMatch(w, m.accounts, keys);
-  const { sum } = worthSeries(w, keys, { from: last, to: last }, now, today, { verifiedLive });
-  if (!sum || sum.from !== prev || !Number.isFinite(sum.pnl) || sum.rate == null) return null;
-  if (sum.to !== "지금" && sum.to !== today) return null;
-  // 실시간 평가액이 기말값에 쓰이면(마지막 이력 행 교체 또는 '지금' 행 추가),
-  // 그 시세의 실제 관측일이 오늘(KST)이어야 한다. 수집 시각(boardAt)은 기준일이
-  // 아니다 — 수집만 새로워지고 종가가 오래되면 그날 손익을 오늘 손익으로 표시하지 않는다.
-  if (verifiedLive && liveBasisDate(views) !== today) return null;
-  return sum;
-}
 
 // 자산 요약(시안 형식): 총평가액 · 당일 손익 · 평가액 상위 보유 종목 · 현금 · 자산 전체 보기.
 // 숫자는 전부 기존 데이터 연결에서 오며 시안 예시는 하드코딩하지 않는다.
@@ -62,12 +19,12 @@ function wealthSummary() {
   const total = mv?.total ?? null;
   const names = state.model.names || {};
   const rows = (mv?.rows || []).filter(r => r.value != null).sort((a, b) => b.value - a.value).slice(0, 3);
-  const daily = total == null ? null : dailyPnl(keys, views);
+  const daily = total == null ? null : dailyPnl(state.model, keys, views);
   const detail = [...rows.map(r => `${esc(names[r.h.symbol] || r.h.symbol)} ${krwShort(r.value)}`), mv?.cash != null ? `현금 ${krwShort(mv.cash)}` : ""].filter(Boolean).join(" · ");
   void cryptoHidden;
   return `<section class="panel today-wealth" aria-label="자산 요약">
     ${head("자산 요약")}
-    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}">${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">당일 손익 확인 중</span>`}</div>
+    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
     ${detail ? `<p class="today-wealth-rows">${detail}</p>` : ""}
     <a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>
   </section>`;
