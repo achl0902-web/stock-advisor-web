@@ -10,7 +10,7 @@ test("기록 범위 버튼은 같은 행·높이, 날짜는 아래 구분선 하
     browser = await launchBrowser();
     ctx = await browser.newContext({ viewport: {width:390,height:844} });
     const origin = new URL(server.url).origin;
-    await mockProduction(ctx, origin, {});
+    await mockProduction(ctx, origin, {fullRoutes: true});
     const page = await ctx.newPage();
     await page.goto(origin + "/log.html#/assets");
     await page.locator(".period-dock .slider").waitFor();

@@ -433,8 +433,16 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     await page.locator('[data-step-days="1"]').click();
     assert.equal(await page.locator('[data-step-end="from"][data-step="-1"]').innerText(), "−1일");
     const previousFrom = await from.getAttribute("aria-valuetext");
+    // 기본 기간이 주 계좌 기록 시작일이라 시작일은 이력 최솟값에 있다.
+    // −1일 조정을 검증하려면 먼저 +1일로 이동 가능한 위치로 옮긴다.
+    await page.locator('[data-step-end="from"][data-step="1"]').click();
+    const movedFrom = await from.getAttribute("aria-valuetext");
+    assert.notEqual(movedFrom, previousFrom, "1일씩 이후 날짜로 조정되지 않음");
     await page.locator('[data-step-end="from"][data-step="-1"]').click();
-    assert.notEqual(await from.getAttribute("aria-valuetext"), previousFrom, "1일씩 이전 날짜로 조정되지 않음");
+    assert.equal(await from.getAttribute("aria-valuetext"), previousFrom, "1일씩 이전 날짜로 조정되지 않음");
+    // 최솟값 경계: 다시 −1일을 눌러도 시작일은 그대로다.
+    await page.locator('[data-step-end="from"][data-step="-1"]').click();
+    assert.equal(await from.getAttribute("aria-valuetext"), previousFrom, "최솟값에서 1일 이전 조정이 값을 바꿈");
 
     // 날짜 직접 입력으로 손잡이 둘을 같은 날짜에 놓은 뒤 각각을 다시 이동한다.
     const last = await page.locator('[data-date="to"]').inputValue();
