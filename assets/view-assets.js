@@ -34,7 +34,7 @@ let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할�
 let rangeStepDays = 7;
 let applyPeriodPreset = null; // bindRange가 정하는 프리셋 상태 변경 함수. 도크 버튼도 같은 함수를 부른다.
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
-let historicalIncluded = true; // default include on new entry
+let historicalIncluded = false; // 명시적으로 포함할 때만 반영
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
 
 function presetWindow(t, selection = win) {
@@ -97,7 +97,7 @@ function rangeControls(t, selection, { extra = "", overview = "", accounts = tru
   // 상단 조작 패널은 두지 않는다. .range-top은 숨긴 채로 도크 프리셋의 단일
   // 상태 원본으로만 두고, 슬라이더는 periodDock()이 하단 기간 도크로 옮긴 뒤
   // 빈 껍데기는 제거한다. 손잡이 선택(시작일·종료일) 버튼은 기본 도크에 두지 않고
-  // 정밀 조정 안에 둔다 — 기본 도크의 날짜 표기는 도크 날짜 줄 하나로만 한다.
+  // 정밀 조정 안에 둔다. 날짜는 성과 본문과 정밀 조정에서 확인한다.
   return `<section class="range" aria-label="기간">
     <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <div class="range-portable">
@@ -165,14 +165,6 @@ function priceStatusBar() {
 }
 
 const TOP = 64; // 위 막대 높이(56) + 여유
-// 도크에 보이는 현재 조회 기간(YY.MM.DD ~ YY.MM.DD). 슬라이더 손잡이 날짜와
-// 같은 원본에서 갱신한다. 시작일·종료일을 큰 입력 박스로 상시 노출하지 않는다.
-function updateDockDates(t, selection) {
-  if (!t?.length) return;
-  const w = presetWindow(t, selection);
-  const text = `${rangeDate(w.from)} ~ ${rangeDate(w.to)}`;
-  view.querySelectorAll("[data-dock-dates]").forEach(x => { x.textContent = text; });
-}
 // iOS 날짜 선택기/키보드가 열린 동안 하단 도크를 감춘다. 닫으면 그대로 복원한다.
 // WebKit의 native date picker는 focus() 없이도 열릴 수 있어 실제 pointer/click도 감지한다.
 addEventListener("pointerdown", e => {
@@ -217,7 +209,6 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     view.querySelectorAll('[data-label="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
     view.querySelectorAll('[data-handle-date="from"]').forEach(x => { x.textContent = rangeDate(t[a]); });
     view.querySelectorAll('[data-handle-date="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
-    updateDockDates(t, selection);
   };
   const current = presetWindow(t, selection);
   show(t.indexOf(current.from), t.indexOf(current.to));
@@ -632,12 +623,12 @@ function restoreMarketHandoff(options) {
       Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
     unit = saved.unit === "USD" ? "USD" : "KRW";
     giftMode = saved.giftMode === "without" ? "without" : "actual";
-    historicalIncluded = saved.historical !== false;
+    historicalIncluded = saved.historical === true;
   } catch {}
 }
 export function resetAssetScenario() {
   giftMode = "actual";
-  historicalIncluded = true;
+  historicalIncluded = false;
   try { sessionStorage.removeItem(HANDOFF); } catch {}
 }
 function activeKeys() {
@@ -778,9 +769,9 @@ export function clearPeriodDock() {
 // 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
 // [data-period]·기간 조작부를 그대로 옮겨 쓴다(복제 금지).
 // 구조: 설정(계좌·손잡이 선택·날짜 직접 입력·미세 조정·상세 설정, ⚙로 열고 닫음)
-// / 슬라이더+미니차트(기본 펼침) / 간결한 날짜 줄 / 프리셋 + ⚙.
-// 기본 도크에는 시작일·종료일 버튼을 두지 않는다. 상단 조작 패널은 존재하지 않는다.
-function periodDock({ accounts = true, dates = state.model.worth?.t, selection = win } = {}) {
+// / 슬라이더+미니차트(기본 펼침) / 프리셋 + ⚙.
+// 기본 도크에는 별도 날짜 줄이나 시작일·종료일 버튼을 두지 않는다. 상단 조작 패널은 존재하지 않는다.
+function periodDock({ accounts = true } = {}) {
   if (!view.querySelector(".range-top")) return;
   view.querySelector(".period-dock")?.remove();
   const src = [...view.querySelectorAll(".range-top [data-period]")];
@@ -790,7 +781,6 @@ function periodDock({ accounts = true, dates = state.model.worth?.t, selection =
   dock.innerHTML = `
     <div class="period-dock-settings" id="period-dock-settings" data-dock-settings role="group" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}" hidden></div>
     <div class="period-dock-slider" data-dock-slider></div>
-    <div class="period-dock-dates fig" data-dock-dates aria-label="현재 조회 기간"></div>
     <div class="period-dock-row">
       <div class="period-dock-presets" role="group" aria-label="기간 빠르게 고르기">${src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("")}</div>
       <button type="button" class="period-dock-more" data-dock-more aria-expanded="false" aria-controls="period-dock-settings" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -825,7 +815,6 @@ function periodDock({ accounts = true, dates = state.model.worth?.t, selection =
     dockHeightObserver = new ResizeObserver(() => syncDockHeight());
     dockHeightObserver.observe(dock);
   }
-  updateDockDates(dates, selection);
   dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
     if (applyPeriodPreset) applyPeriodPreset(b.dataset.dockPeriod);
     else view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
@@ -1029,7 +1018,7 @@ function bindEtfComparison(report) {
       <dl class="facts perf-facts"><div><dt>상대 누적수익</dt><dd class="fig">${num(p.relative)}</dd></div><div><dt>정보비율</dt><dd class="fig">${num(p.ir,"")}</dd></div><div><dt>하락일 포착률</dt><dd class="fig">${num(p.downside)}</dd></div></dl>
       <p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p>`;
   };
-  periodDock({ accounts: false, dates: t, selection: etfPeriod });
+  periodDock({ accounts: false });
   bindRange({ dates: t, selection: etfPeriod, redraw: render, accounts: false });
   render();
 }

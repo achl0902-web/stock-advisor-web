@@ -258,7 +258,7 @@ html.family #settings-link { display: none; }
 .log-search input { display: block; box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--ink); font: inherit; font-size: 16px; }
 .log-search input::placeholder { color: var(--dim); opacity: 1; }
 .log-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.run-results { display: grid; gap: 14px; min-width: 0; }
+.run-results { display: grid; gap: 10px; min-width: 0; }
 .day { display: grid; gap: 6px; }
 .day h2, .group > h2 { padding-left: 4px; font-size: 14px; font-weight: 600; color: var(--sub); }
 .foot { padding: 0 4px; }
@@ -735,8 +735,8 @@ details.rung { display: block; }
 .log-search input { border-radius: 6px; background: var(--panel); }
 .log-result-basis { margin: 0; padding-bottom: 4px; }
 #run-results .panel.rows { padding: 0; border-radius: 0; background: none; }
-#run-results .day { border-top: 1px solid var(--line); padding-top: 8px; gap: 0; }
-#run-results .day h2 { padding-left: 0; }
+#run-results .day { gap: 0; }
+#run-results .day h2 { padding: 0 0 4px; border-bottom: 1px solid var(--line); }
 .rr { min-height: 44px; padding: 9px 0; }
 .rr-main b, .rr small, .bar-main b, .bars small { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .rr-side { min-width: 0; }
@@ -820,7 +820,6 @@ details.rung { display: block; }
 .period-dock-settings .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .period-dock-slider { min-width: 0; }
 .period-dock .range-portable { gap: 2px; }
-.period-dock-dates { text-align: right; font-size: 12px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 6px; }
 .period-dock-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .period-dock-presets { display: flex; flex: 1; min-width: 0; }
 .period-dock-presets button { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
@@ -880,21 +879,21 @@ details.rung { display: block; }
 /* ---------- F안 P6: 기록 ----------
    첫 문장은 채점 결과를 '건수'로(표본 크기를 숨기지 않음, 중립색). 판단 목록은 상자 없이 괘선 장부. 검색은 밑줄 하나. */
 .log-sentence { font: var(--type-hero); letter-spacing: var(--type-hero-spacing); margin: 10px 0 4px; color: var(--ink); text-wrap: balance; word-break: keep-all; }
-.log-sentence-sub { margin: 0 0 10px; color: var(--sub); font: var(--type-secondary); }
+.log-sentence-sub { margin: 0 0 4px; color: var(--sub); font: var(--type-secondary); }
 .log-sentence-sub a { color: inherit; text-underline-offset: 3px; }
 .log-search { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .log-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .log-search input { border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; background: transparent; padding-inline: 0; font-size: 16px; }
 .log-result-basis { display: none; } /* 같은 기준을 위 보조 문장이 말한다 */
-.run-results .rr { border-top: 1px solid var(--line); padding-block: 13px; }
+.run-results .rr { padding-block: 10px; }
 .run-results .rr .mark { background: none; min-width: 34px; padding: 0; height: auto; font-weight: 600; border-radius: 0; }
 :root[data-palette="editorial"] .log-sentence { font-family: var(--font-fig); }
 :root[data-palette="editorial"] .run-results .rr-side .fig { font-family: var(--font-fig); }
 
 /* 공용 범위: 자산에서 고른 계좌·기간으로 기록을 거른다. 기본은 모든 판단. */
-.log-scope { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
-.log-scope button { display: inline-flex; align-items: baseline; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
-.log-scope button small { font-size: 12px; color: inherit; opacity: .85; }
+.log-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; margin: 0; min-width: 0; }
+.log-scope button { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--sub); font: inherit; font-size: 14px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.log-scope-detail { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
 .log-scope button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 :root[data-palette="editorial"] .log-scope button { border-radius: 0; background: none; }
 :root[data-palette="editorial"] .log-scope button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }

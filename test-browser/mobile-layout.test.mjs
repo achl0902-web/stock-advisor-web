@@ -151,9 +151,10 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     assert.notEqual(await total.innerText(), before.total, "계좌 토글에 평가액 합계가 연동되지 않음");
     assert.notEqual(await investmentReturn.innerText(), before.investmentReturn, "계좌 토글에 투자수익률이 연동되지 않음");
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "계좌 토글 후에도 도크 슬라이더가 보임");
-    const oldRange = await page.locator("[data-dock-dates]").innerText();
+    const oldRange = await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext");
     await page.locator(".period-dock-presets button").filter({ hasText: "1주" }).click();
-    assert.notEqual(await page.locator("[data-dock-dates]").innerText(), oldRange);
+    assert.notEqual(await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext"), oldRange);
+    assert.equal(await page.locator("[data-dock-dates]").count(), 0);
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "프리셋 전환 후에도 도크 슬라이더가 보임");
     assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
   } finally {
