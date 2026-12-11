@@ -23,7 +23,7 @@ Purpose: correctly identify actual assets, period performance, required action w
 | `.chip[aria-pressed="true"]` | filled `--ink` background, `--bg` text |
 | `.compare-pick[aria-pressed="true"]` | ✓ check mark + `--accent` border + inset shadow (base); inside `.asset-workspace`, `--accent-wash` background (no accent fill) |
 | `.range-handles` / `.range-step-mode` button `[aria-pressed="true"]` | `--accent-wash` background, `--accent` text and border |
-| `.period-dock` button `[aria-pressed="true"]` | `--accent` pill via `::before`, `--accent-ink` text |
+| `.period-dock` button `[aria-pressed="true"]` | `--accent` underline via inset `box-shadow` (same grammar as `.tabbar`); `--ink` underline in editorial |
 | `.log-scope` button `[aria-pressed="true"]` | filled `--accent` background, `--accent-ink` text |
 | `.tabbar a[aria-current="page"]` | underline via inset `box-shadow`: `--accent` underline (mobile bottom, desktop wide rail left); `--ink` underline (top) in editorial |
 | Editorial palette (filled selections) | no fill; `--ink` underline instead |

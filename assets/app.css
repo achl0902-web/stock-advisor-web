@@ -627,7 +627,7 @@ details.rung { display: block; }
   .seal { -webkit-mask-image: none; mask-image: none; border-color: CanvasText; color: CanvasText; }
   .plot i, .gauge-bar i, .meter i { background: CanvasText; }
   .ln-path { stroke: CanvasText; }
-  .seg [aria-current="page"], .seg [aria-pressed="true"], .chip[aria-pressed="true"], .compare-pick[aria-pressed="true"], .rung.now { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .seg [aria-current="page"], .seg [aria-pressed="true"], .chip[aria-pressed="true"], .compare-pick[aria-pressed="true"], .period-dock-presets button[aria-pressed="true"], .rung.now { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
 
 
@@ -822,8 +822,10 @@ details.rung { display: block; }
 .period-dock-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .period-dock-presets { display: flex; flex: 1; min-width: 0; }
 .period-dock-presets button { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; }
-.period-dock-presets button[aria-pressed="true"] { color: var(--accent-ink); font-weight: 600; }
-.period-dock-presets button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 4px 1px; border-radius: 18px; background: var(--accent); z-index: -1; }
+/* 기간 프리셋 선택은 탭바와 같은 밑줄 문법이다. 채움 알약은 탭바·seg의
+   선택 문법과 달라 같은 의미(선택됨)를 표면마다 다르게 표현했으므로
+   밑줄로 통일한다(밑줄: inset 0 -2px 0 var(--accent), 에디토리얼은 --ink). */
+.period-dock-presets button[aria-pressed="true"] { color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 .period-dock-presets button:disabled { color: var(--dim); opacity: .55; cursor: default; }
 .period-dock-presets button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 18px; }
 .period-dock .period-dock-more { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-left: .5px solid var(--line); background: none; color: var(--sub); cursor: pointer; }
@@ -842,7 +844,6 @@ details.rung { display: block; }
 @media (max-width: 1023.98px) { html.has-period-dock [data-asset-compare] { scroll-margin-bottom: calc(var(--tab-h) + var(--period-dock-h) + env(safe-area-inset-bottom, 0px) + 24px); } }
 :root[data-palette="editorial"] .period-dock { border-radius: 0; box-shadow: inset 0 0 0 1px var(--ink); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 :root[data-palette="editorial"] .period-dock-presets button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
-:root[data-palette="editorial"] .period-dock-presets button[aria-pressed="true"]::before { display: none; }
 :root[data-palette="editorial"] .period-dock-settings .seg { background: none; border-radius: 0; }
 :root[data-palette="editorial"] .period-dock-settings .seg button[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
 :root[data-palette="editorial"] .period-dock-settings .compare-pick[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }

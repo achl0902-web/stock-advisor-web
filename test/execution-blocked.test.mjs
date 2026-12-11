@@ -14,10 +14,22 @@ globalThis.requestAnimationFrame = callback => { callback(); return 1; };
 globalThis.cancelAnimationFrame = () => {};
 globalThis.localStorage = dom.window.localStorage;
 
-const { executionBlockedBadge, executionBlockedMark, runRow } = await import("../assets/ui.js");
+const { executionBlockedBadge, executionBlockedMark, runRow, ticket, ticketWatch } = await import("../assets/ui.js");
 const { state } = await import("../assets/store.js");
+const { logTop } = await import("../assets/view-home.js");
 
 const FX = { reason: "fx_missing", status: "missing", detail: "환율을 받지 못해 주문을 만들지 않음 (환율 기준일 없음)" };
+
+// 차단 회차의 plan: 주문 1건 + 참고 가격 2건 + 비중 축소 구간
+const blockedPlan = () => ({
+  currency: "KRW", qty_unit: "주", session: "다음 정규장 지정가",
+  orders: [{ side: "buy", leg: "1차 매수", zone: { low: 100, high: 110 }, limit_price: 105, qty: 2, amount_local: 210 }],
+  watch: [
+    { leg: "2차 관심가", center: 120, odds: { days: 5, touch_pct: 30 } },
+    { leg: "3차 관심가", center: 90 },
+  ],
+  trim_zone: { price: 150 },
+});
 
 test("executionBlockedBadge: 환율 차단 배지는 판단 문구와 분리된 경고 줄이다", () => {
   const html = executionBlockedBadge(FX);
@@ -50,4 +62,47 @@ test("runRow: 차단 회차는 목록에서도 환율 차단 표시가 붙는다
   assert.match(html, /매수/);
   const ok = runRow({ ...r, executionBlocked: null });
   assert.doesNotMatch(ok, /환율 차단/);
+});
+
+test("ticketWatch: 차단 상태의 참고 가격만 보여 주고 주문은 내지 않는다", () => {
+  const html = ticketWatch(blockedPlan());
+  assert.match(html, /참고 가격/);
+  assert.match(html, /주문이 아닙니다/);
+  assert.match(html, /2차 관심가/);
+  assert.match(html, /3차 관심가/);
+  assert.doesNotMatch(html, /1차 매수/);
+  assert.doesNotMatch(html, /지정가/);
+  assert.doesNotMatch(html, /매수|매도/);
+  assert.equal(ticketWatch({ currency: "KRW", orders: [], watch: [] }), "");
+  assert.equal(ticketWatch({ currency: "KRW" }), "");
+});
+
+test("ticket: 차단이 아니면 주문과 참고 가격을 함께 보여 준다", () => {
+  const html = ticket(blockedPlan());
+  assert.match(html, /1차 매수/);
+  assert.match(html, /지정가/);
+  assert.match(html, /2차 관심가/);
+  assert.match(html, /3차 관심가/);
+});
+
+test("logTop: 차단 회차의 홈 히어로는 주문을 숨기고 참고 가격을 유지한다", () => {
+  const id = "20261210-1000-TEST";
+  const r = { id, name: "테스트", accountKey: "main",
+    at: new Date("2026-12-10T10:00:00+09:00"), price: 100, currency: "KRW",
+    dec: { decision: "buy", confidence: 4 }, plan: blockedPlan(), executionBlocked: FX };
+  state.model = { doneIds: [id], shown: 1, byId: new Map([[id, r]]),
+    accounts: { main: { label: "주 계좌", holdings: [] } }, alerts: [], alertState: { fired: {} },
+    names: {}, openOrders: [], quotes: {}, scorecard: [] };
+  const html = logTop();
+  assert.match(html, /환율 차단/);
+  assert.match(html, /2차 관심가/);
+  assert.match(html, /3차 관심가/);
+  assert.match(html, /참고 가격/);
+  assert.doesNotMatch(html, /1차 매수/);
+  assert.doesNotMatch(html, /지정가/);
+  state.model.byId.set(id, { ...r, executionBlocked: null });
+  const htmlOk = logTop();
+  assert.match(htmlOk, /1차 매수/);
+  assert.match(htmlOk, /2차 관심가/);
+  assert.doesNotMatch(htmlOk, /환율 차단/);
 });

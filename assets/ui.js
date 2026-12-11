@@ -110,7 +110,20 @@ export function confidence(n) {
   return `<span class="conf" role="img" aria-label="확신도 ${n}/5">${[1, 2, 3, 4, 5].map(i => `<b class="${i <= n ? "on" : ""}"></b>`).join("")}<span aria-hidden="true">확신도 ${n}/5</span></span>`;
 }
 
-/* ---------- 주문 티켓: 넣을 주문과 그 아래 기다리는 관심가 ---------- */
+/* ---------- 주문 티켓: 넣을 주문과 그 아래 기다리는 관심가 ----------
+   관심가는 주문이 아니다. 실행 차단 상태에서도 참고 가격으로만 보여 주기 위해
+   주문 행과 관심가 행을 나눈다(ticketWatch). ---------- */
+const watchRows = plan => (plan?.watch || []).filter(w => (w.center ?? w.price) != null).map(w => `<li class="tk tk-watch">
+      <span class="mark mark-flat">대기</span>
+      <span class="tk-leg">${esc(w.leg)}${w.odds?.touch_pct != null ? `<small>${w.odds.days}거래일 안 도달 ${nf(0).format(w.odds.touch_pct)}%</small>` : ""}</span>
+      <span class="tk-price"><b class="fig">${money(w.center ?? w.price, plan.currency)}</b><small>관심가</small></span>
+    </li>`);
+/* 차단 상태의 참고 가격만: 주문 행은 내지 않고, 관심가임을 밝혀 보여 준다. */
+export function ticketWatch(plan) {
+  const watch = watchRows(plan);
+  if (!watch.length) return "";
+  return `<p class="hint">참고 가격 · 주문이 아닙니다. 아래 가격에 닿으면 다시 봅니다.</p><ul class="ticket">${watch.join("")}</ul>`;
+}
 export function ticket(plan) {
   const cur = plan?.currency;
   const orders = (plan?.orders || []).map(o => {
@@ -122,11 +135,7 @@ export function ticket(plan) {
       <span class="tk-amt"><b class="fig">${qtyText(o.qty, plan.qty_unit)}</b><small>${money(o.amount_local, cur)}${cur === "USD" ? ` (약 ${krwShort(o.amount_krw)})` : ""}</small></span>
     </li>`;
   });
-  const watch = (plan?.watch || []).filter(w => (w.center ?? w.price) != null).map(w => `<li class="tk tk-watch">
-      <span class="mark mark-flat">대기</span>
-      <span class="tk-leg">${esc(w.leg)}${w.odds?.touch_pct != null ? `<small>${w.odds.days}거래일 안 도달 ${nf(0).format(w.odds.touch_pct)}%</small>` : ""}</span>
-      <span class="tk-price"><b class="fig">${money(w.center ?? w.price, cur)}</b><small>관심가</small></span>
-    </li>`);
+  const watch = watchRows(plan);
   if (!orders.length && !watch.length) return `<p class="none">이번 판단에는 주문이 없습니다.</p>`;
   return `${orders.length ? "" : `<p class="none">지금 넣을 주문은 없습니다. 아래 가격에 닿으면 다시 봅니다.</p>`}<ul class="ticket">${orders.join("")}${watch.join("")}</ul>`;
 }

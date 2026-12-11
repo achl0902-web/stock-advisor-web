@@ -1,7 +1,7 @@
 // 기록: 판단 목록, 추천 성적표, 판단 상세.
 import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, verdict, MORE_PAGE } from "./store.js";
 import { markdown } from "./md.js";
-import { view, esc, money, nf, pct, pp, tone, dateLabel, krwShort, qtyText, seal, mark, confidence, ticket, runRow, head, subtabs, chips, bindChips, note, icon, executionBlockedBadge, LOG_TABS as TABS } from "./ui.js";
+import { view, esc, money, nf, pct, pp, tone, dateLabel, krwShort, qtyText, seal, mark, confidence, ticket, ticketWatch, runRow, head, subtabs, chips, bindChips, note, icon, executionBlockedBadge, LOG_TABS as TABS } from "./ui.js";
 
 const PREMORTEM = { skip: "생략", pass: "통과", revise: "계획 수정", block: "중단" };
 
@@ -219,8 +219,8 @@ export async function renderRun(id) {
         </section>
         ${gradePanel(r)}
         <section class="panel">
-          ${head("주문", plan.session ? `<span class="hint">${esc(plan.session)}</span>` : "")}
-          ${r.executionBlocked ? `<p class="none">${esc(r.executionBlocked.reason === "fx_missing" ? "환율 차단으로 주문이 없습니다." : "실행 차단으로 주문이 없습니다.")}</p>` : ticket(plan)}
+          ${head("주문", r.executionBlocked ? "" : (plan.session ? `<span class="hint">${esc(plan.session)}</span>` : ""))}
+          ${r.executionBlocked ? `<p class="none">${esc(r.executionBlocked.reason === "fx_missing" ? "환율 차단으로 주문이 없습니다." : "실행 차단으로 주문이 없습니다.")}</p>${ticketWatch(plan)}` : ticket(plan)}
           ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${(plan.notes || []).map(n => note(n)).join("")}
         </section>
