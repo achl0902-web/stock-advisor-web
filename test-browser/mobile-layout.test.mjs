@@ -422,10 +422,11 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     const from = page.locator('.period-dock .slider input[data-end="from"]');
     const to = page.locator('.period-dock .slider input[data-end="to"]');
     assert.equal(await page.locator('.period-dock .slider').count(), 1, "한 개의 슬라이더만 표시한다");
-    await page.locator('[data-select-end="from"]').click();
-    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "from");
+    // 손잡이 선택 버튼은 상세 설정의 정밀 조정 안에 있다. 기본 도크에서 누르지 않는다.
     await page.locator("[data-dock-more]").click();
     await page.locator(".range-fine > summary").click();
+    await page.locator('[data-select-end="from"]').click();
+    assert.equal(await page.locator('.period-dock .slider').getAttribute("data-active-end"), "from");
     await page.locator('[data-step-days="1"]').click();
     assert.equal(await page.locator('[data-step-end="from"][data-step="-1"]').innerText(), "−1일");
     const previousFrom = await from.getAttribute("aria-valuetext");
@@ -588,6 +589,9 @@ test("스크롤 위치와 관계없이 하단 도크의 같은 슬라이더로 �
 
         const thumb = page.locator('.period-dock .slider input[data-end="from"]');
         const oldDate = await thumb.getAttribute("aria-valuetext");
+        // 손잡이 선택 버튼은 상세 설정의 정밀 조정 안에 있다.
+        await page.locator("[data-dock-more]").click();
+        await page.locator(".range-fine > summary").click();
         await page.locator('.period-dock [data-select-end="from"]').click();
         await thumb.focus();
         await page.keyboard.press("ArrowRight");
