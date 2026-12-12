@@ -1,6 +1,7 @@
 // 화면이 쓰는 데이터 모델. 저장소 파일을 읽어 판단·계좌·시세·관심가를 한 모양으로 맞춘다.
 // 아래 순수 함수(mergeLevels·nearest·upcoming·valueAccount)는 test/store.test.mjs가 확인한다.
 import { cryptoHidden, cryptoSymbols, withoutCryptoAccounts, isCryptoRun } from "./crypto-visibility.js";
+import { activePlanLines } from "./plan-lines.js";
 
 export const DEC = {
   buy: { label: "매수", mark: "매수", seal: ["매", "수"], tone: "up", group: "buy" },
@@ -92,7 +93,7 @@ export const pickBoard = s => {
   const stale = (Array.isArray(s.stale_quotes) ? s.stale_quotes : [])
     .filter(x => x && typeof x.sym === "string")
     .map(x => ({ sym: x.sym, date: x.date || null, expected: x.expected || null }));
-  return { asof: s.asof, fx, fxStale, fxDate, fxExpectedDate, quotes, errors: Array.isArray(s.errors) ? s.errors : [], stale };
+  return { asof: s.asof, fx, fxStale, fxDate, fxExpectedDate, quotes, planLines: s.plan_lines || {}, errors: Array.isArray(s.errors) ? s.errors : [], stale };
 };
 
 function parseRunTime(id) {
@@ -197,6 +198,7 @@ export function levelsModel({ accounts, alerts, alertState, board, sharedAssets 
     if (q.invalid) quotes[code] = { ...quotes[code], invalid: true, verified: false, barDate: q.barDate };
   }
   return { accounts: accounts || {}, alerts, alertState, names, quotes, boardAt,
+    planLines: sharedAssets ? {} : board?.planLines || {},
     boardErrors: board?.errors || [], boardStale: board?.stale || [], fx: board?.fx || null,
     fxStale: !!board?.fxStale, fxDate: board?.fxDate || null, fxExpectedDate: board?.fxExpectedDate || null };
 }
@@ -675,8 +677,9 @@ export function levelLabel(msg) {
 export const levelNote = msg => { const i = String(msg || "").indexOf(":"); return i < 0 ? "" : msg.slice(i + 1).trim(); };
 
 // 같은 계좌·같은 종목 항목을 하나로 합친다(자동으로 덧붙은 관심가가 같은 종목을 여러 번 만든다). 기한이 지난 항목은 뺀다.
-export function mergeLevels(alerts, fired = {}, accountKeyOf = () => "pension", today = todayKST()) {
+export function mergeLevels(alerts, fired = {}, accountKeyOf = () => "pension", today = todayKST(), projections = {}) {
   const out = new Map();
+  const active = activePlanLines(alerts, projections, today);
   for (const it of alerts?.items || []) {
     if (it.until && it.until < today) continue;
     const account = it.account ? accountKeyOf(it.account) : "pension";
@@ -684,7 +687,9 @@ export function mergeLevels(alerts, fired = {}, accountKeyOf = () => "pension", 
     let o = out.get(key);
     if (!o) out.set(key, o = { code: it.code, name: it.name, account, currency: it.market === "US" ? "USD" : "KRW", plan: !it.account, hold: null, keep: null, prices: [], dates: [] });
     if (it.hold != null) { o.hold = it.hold; o.keep = it.keep; }
-    for (const x of it.alerts || []) {
+    const steps = (active[it.code] || []).filter(x => x.source_plan_id === it.buy_plan?.id)
+      .map(x => ({...x, msg: `${x.label}: 승인된 단계 매수 계획`}));
+    for (const x of [...(it.alerts || []), ...steps]) {
       const row = { ...x, fired: fired[x.id] || null };
       if (x.price != null) { if (!o.prices.some(p => p.price === x.price && p.op === x.op)) o.prices.push(row); }
       else if (x.date) o.dates.push(row);
@@ -718,7 +723,7 @@ export function levelItems() {
   const m = state.model;
   const keyOf = label => Object.keys(m.accounts).find(k => m.accounts[k]?.label === label)
     || ACCOUNT_ORDER.find(k => label.includes(ACCOUNT_FALLBACK[k].replace(" 계좌", ""))) || "main";
-  const items = mergeLevels(m.alerts, m.alertState?.fired, keyOf);
+  const items = mergeLevels(m.alerts, m.alertState?.fired, keyOf, todayKST(), m.planLines);
   for (const it of items) it.name = m.names[it.code] || it.name;
   return items;
 }

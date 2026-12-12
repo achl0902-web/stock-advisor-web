@@ -1,3 +1,4 @@
+import { chartLines } from "../assets/plan-lines.js";
 const timezoneFormatters = new Map();
 function Co(t, e) {
   if (e === "UTC") return 0;
@@ -70,6 +71,7 @@ export function buildRegistry(t) {
       col: "bars",
       doc: n.doc,
       macro: n,
+      lines: chartLines(n.lines, familyMode ? [] : t.plan_lines?.[n.sym]),
     });
   }
   for (let n of t.watch) {
@@ -96,6 +98,7 @@ export function buildRegistry(t) {
           ? n.extended
           : null,
       watch: n,
+      lines: chartLines(n.lines, familyMode ? [] : t.plan_lines?.[n.yf]),
     });
   }
   return e;
