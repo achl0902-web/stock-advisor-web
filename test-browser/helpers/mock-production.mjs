@@ -12,6 +12,11 @@ export async function mockProduction(context, origin, options = {}) {
   const snap = board["market--snapshot.json"];
   snap.asof = options.fixedTime || new Date().toISOString(); // collection time, not price date
   snap.history_asof = snap.asof;
+  if (options.freshQuotes) {
+    const rows = [...(snap.watch || []), ...(snap.macro || [])];
+    snap.required_quotes = Object.fromEntries(rows.map(r=>[r.yf || r.sym || r.code,r.date]));
+    snap.quote_valid_until = Object.fromEntries(rows.map(r=>[r.yf || r.sym || r.code,"2026-12-03T07:30:00Z"]));
+  }
   const mainTree = tree(raw, "main");
   let boardHead = "board-head", boardTree = tree(board, "board");
   const seen = [], unexpected = [];
