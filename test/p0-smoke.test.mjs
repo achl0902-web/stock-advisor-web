@@ -108,7 +108,6 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.equal(root.querySelectorAll(".accounts > .account").length, 1);
     assert.equal(root.querySelector(".accounts > .account").dataset.key, "all");
     assert.ok(root.querySelector(".account .donut"), "보유종목 구성 도넛은 유지한다");
-    assert.equal(root.querySelector('.account .donut').getAttribute('style'), '--size:180px');
     assert.match(root.querySelector(".account").textContent, /투자수익률/);
     root.querySelector('[data-compare-key="crypto"]').click();
     assert.equal(root.querySelector('[data-compare-key="crypto"]').getAttribute("aria-pressed"), "true");

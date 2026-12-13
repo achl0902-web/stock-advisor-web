@@ -1,5 +1,6 @@
 // 실행 차단 표시(R1·R2) 실제 브라우저 회귀 + 기간 프리셋 선택 문법(R3) 팔레트 검증.
 // 합성 데이터만 쓴다. 실제 주문·알림은 만들지 않는다.
+import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
@@ -99,7 +100,7 @@ test("R1·R2: brief·plan 차단 불일치 시 차단 쪽이 우선되고 구버
 
 const PALETTES = ["graphite", "midnight", "stone", "porcelain", "editorial"];
 
-test("R3: 기간 프리셋 선택은 다섯 팔레트에서 밑줄 문법이다", { timeout: 180000 }, async () => {
+test("R3: 기간 프리셋 선택은 다섯 팔레트에서 색 외에도 구분된다", { timeout: 180000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -119,23 +120,9 @@ test("R3: 기간 프리셋 선택은 다섯 팔레트에서 밑줄 문법이다"
         const preset = page.locator('.period-dock-presets button', { hasText: "전체" });
         await preset.click();
         await page.locator('.period-dock-presets button[aria-pressed="true"]').waitFor();
-        const style = await page.evaluate(() => {
-          const pressed = document.querySelector('.period-dock-presets button[aria-pressed="true"]');
-          const plain = document.querySelector('.period-dock-presets button:not([aria-pressed="true"])');
-          if (!pressed?.isConnected || !plain?.isConnected) throw new Error("period dock preset is not attached");
-          const s = getComputedStyle(pressed);
-          const p = getComputedStyle(plain);
-          return { boxShadow: s.boxShadow, backgroundColor: s.backgroundColor, color: s.color,
-            plainColor: p.color, plainBackground: p.backgroundColor,
-            height: pressed.getBoundingClientRect().height };
-        });
-        // 밑줄: inset -2px 그림자, 채움 배경 없음, 선택 글자색은 비선택과 다르다
-        assert.match(style.boxShadow, /inset/);
-        assert.match(style.boxShadow, /-2px/);
-        assert.equal(style.backgroundColor, "rgba(0, 0, 0, 0)");
-        assert.equal(style.backgroundColor, style.plainBackground);
-        assert.notEqual(style.color, style.plainColor);
-        assert.ok(style.height >= 44, `preset touch height ${style.height} < 44 (${palette})`);
+        assert.equal(await preset.getAttribute("aria-pressed"), "true");
+        await assertSelection(page.locator(".period-dock-presets"), "button");
+        assert.ok((await preset.boundingBox()).height >= 44, "preset touch height " + palette);
         // 키보드 포커스: Tab 뒤 포커스한 프리셋에 포커스 링이 보인다
         await page.keyboard.press("Tab");
         await preset.focus();
@@ -150,4 +137,22 @@ test("R3: 기간 프리셋 선택은 다섯 팔레트에서 밑줄 문법이다"
       } finally { await context.close(); }
     }
   } finally { await browser?.close(); await server.close(); }
+});
+
+test("선택 검사 대조군은 텍스트 밑줄과 체크를 허용하고 색만 바뀌면 실패한다", async () => {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`
+      <style>button[aria-pressed=true] { color: red }</style>
+      <div><button aria-pressed="true">A</button><button aria-pressed="false">B</button></div>
+    `);
+    const check = () => assertSelection(page.locator("div"), "button");
+    await assert.rejects(check, /색 외에도/);
+    const style = await page.addStyleTag({ content: "button[aria-pressed=true] { text-decoration: underline 3px }" });
+    await check();
+    await style.evaluate(el => el.remove());
+    await page.addStyleTag({ content: 'button[aria-pressed=true]::after { content: "✓" }' });
+    await check();
+  } finally { await browser.close(); }
 });

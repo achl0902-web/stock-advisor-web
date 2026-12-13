@@ -1,3 +1,4 @@
+import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -1087,7 +1088,7 @@ test("F4 design alternatives: three real renders on identical synthetic producti
   }finally{await browser?.close();await server.close();}
 });
 
-test("desktop account filter stays on one row and preserves editorial underlines", { timeout: 90000 }, async () => {
+test("desktop account filter avoids overlap and distinguishes editorial selection", { timeout: 90000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
@@ -1110,11 +1111,8 @@ test("desktop account filter stays on one row and preserves editorial underlines
             const r = el.getBoundingClientRect();
             return { left: r.left, right: r.right, center: (r.top + r.bottom) / 2, height: r.height };
           };
-          const selected = filter.querySelector('.compare-pick[aria-pressed="true"]');
           return {
             filter: rect(filter), picks: picks.map(rect), units: rect(units),
-            selectedShadow: getComputedStyle(selected).boxShadow,
-            selectedRadius: getComputedStyle(selected).borderRadius,
             viewport: document.documentElement.clientWidth,
             scrollWidth: document.documentElement.scrollWidth,
           };
@@ -1122,8 +1120,7 @@ test("desktop account filter stays on one row and preserves editorial underlines
         assert.ok(metrics.picks.length >= 3, "fixture must exercise three accounts");
         for (const item of metrics.picks) assert.ok(item.height >= 44, "account touch target");
         assert.ok(metrics.picks.at(-1).right <= metrics.units.left, "currency must follow accounts without overlap");
-        assert.equal(metrics.selectedRadius, "0px");
-        assert.match(metrics.selectedShadow, /inset/, "editorial selected underline retained");
+        await assertSelection(page.locator(".period-dock-settings .account-filter"), ".compare-pick");
         assert.ok(metrics.scrollWidth <= metrics.viewport + 1, "no document overflow");
       } finally {
         await page.close();

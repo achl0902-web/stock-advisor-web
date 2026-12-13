@@ -1,17 +1,13 @@
-# Component guidelines
-| Element | Contract | Why / rejection criterion |
+# 화면과 컴포넌트에서 판단 기준을 쓰는 법
+
+아래는 [MUST를 확인하는 질문](DESIGN_PRINCIPLES.md)과 가능한 설계 예시다. 예시는 조합하거나 대체할 수 있다. 제품 동작은 [README](../../README.md)를 참조한다.
+
+| 사용자 과제 | 결과를 확인할 질문 | 가능한 선택 |
 |---|---|---|
-| Asset header | explicit selected scope, basis, actual valuation | first question is what and how much; do not place filter above amount |
-| Period performance | requested date interval, currency, signed P&L/rate, warnings | never visually blend actual and hypothetical |
-| Quote status | collection and stale details | near summary because affects trust; no new status card |
-| Account buttons | one source of selection, 44px, pressed+check | grouping describes scope; not unrelated decorative chips |
-| Period range | one native-semantic, custom-styled range and date input | stable drag/keyboard; float only on demand, preserve focus |
-| Chart | one existing worth/principal line with legend | trend not additional KPI boxes |
-| Comparison | closed by default; actual history only, common base/end, same currency, missing shown as dash | adjacent to summary so comparison requires one disclosure without scrolling, not a second portfolio summary |
-| Holdings | one existing donut and list, actual observation dates | composition plus precise values; no second allocation chart |
-| Details | gift mode collapsed below period; calculation/attribution facts below holdings | useful but secondary, no invented return formulas |
-| Navigation | existing four tabs and route | continuity; no new menu for fashion |
-| Today action groups | reached conditions, open orders, approaching conditions, schedules; all reached/unknown conditions and orders; approaching preview with full-list link | never present near as reached; actual data status first |
-| Market | selected-symbol quote header, existing chart engine and selectors, secondary macro tape, first-viewport price-condition and ETF links, single side scroll area | retain chart state, price basis, tools and refresh semantics |
-| Journal | chronological list, search and account filters before entries, score basis and detail link | search covers loaded entries only; keep controls mounted during filtering and preserve order, score and report evidence |
-| Shared navigation | flat active indicator, four routes, 44px targets, safe area | no decorative shadows or duplicated tab controls |
+| 자산 규모와 성과 읽기 | 선택 범위·실제액·가격 근거·시세 상태가 분명한가? 증여 가정을 바꿔도 실제액이 유지되는가? | 요약 행에 상태를 붙이거나 별도 경고 영역에서 근거로 연결한다. |
+| 계좌와 기간 바꾸기 | 직접 입력·프리셋·미세 조정·드래그·키보드가 같은 날짜와 선택을 가리키는가? 확대하거나 설정을 닫아도 초점이 남는가? | 현재 도크를 활용하거나 공간에 맞는 인라인 조작부를 설계한다. 겹친 range는 실제 트랙·손잡이로 조작해 본다. |
+| 계좌 비교와 보유 구성 해석 | 비교가 합산 선택을 바꾸지 않는가? 비교 불가·음수 현금·가격일 차이를 숨기지 않는가? 값과 원금, 귀속 근거를 확인할 수 있는가? | 접힌 비교, 표, 추이선, 구성 차트와 정확한 값 목록을 과제에 맞게 조합한다. |
+| 오늘 확인할 일 찾기 | 긴 목록에서 도달·미확인·체결 대기를 모두 찾을 수 있는가? 미도달 요약에서 전체로 갈 수 있는가? QLD 가정과 실제 지시가 구분되는가? | 연속 브리핑이나 우선순위가 드러나는 그룹을 사용한다. |
+| 시장 움직임 조사 | 종목·관측일·세션·가격이 차트와 맞는가? 도구·과거 이동·갱신과 관심가·ETF 진입이 가능한가? | 좁은 폭의 빠른 전환이나 넓은 폭의 병렬 비교를 고려한다. |
+| 기록 검색과 판단 검토 | 검색 대상과 불러온 수·전체 수, 채점 근거, 상세 링크가 명확한가? 필터 갱신 시 초점과 최신 결과가 유지되는가? 주문과 체결을 추정해 연결하지 않는가? | 날짜 묶음, 목록, 비교 표 등에서 검색과 결과를 함께 살핀다. |
+| 공통 탐색 | 현재 위치와 다음 경로가 명확한가? 키보드·안전 영역·긴 레이블·가족 잠금에서도 허용된 경로만 조작 가능한가? | 밑줄, 위치 표시선, 명시적 선택 표식 등을 비교한다. |

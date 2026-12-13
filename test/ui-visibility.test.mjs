@@ -1,3 +1,4 @@
+import { JSDOM } from "jsdom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,7 +38,9 @@ function contrast(a, b) {
 
 test("모든 화면 모양의 입력 경계 3:1 및 글자 4.5:1 대비를 유지한다", () => {
   const palettes = paletteTokens();
-  assert.deepEqual([...palettes.keys()], ["graphite", "midnight", "stone", "porcelain", "editorial"]);
+  for (const id of ["graphite", "midnight", "stone", "porcelain", "editorial"]) {
+    assert.ok(palettes.has(id), "기존 사용자 선택 보존: " + id);
+  }
   for (const [name, palette] of palettes) {
     for (const surface of ["--panel", "--raised"]) {
       assert.ok(contrast(palette["--line-strong"], palette[surface]) >= 3,
@@ -57,9 +60,16 @@ test("모든 화면 모양의 입력 경계 3:1 및 글자 4.5:1 대비를 유�
 });
 
 test("브랜드 포인트는 테마 선택기와 실제 토큰이 일치한다", () => {
-  for (const palette of paletteTokens().values()) {
-    assert.ok(theme.toLowerCase().includes('accent: "' + palette["--accent"].toLowerCase() + '"'));
-  }
+  const dom = new JSDOM("", { runScripts: "outside-only" });
+  try {
+    dom.window.eval(theme);
+    const options = dom.window.saTheme.themes;
+    const tokens = paletteTokens();
+    assert.deepEqual(Array.from(options, t => t.id).sort(), [...tokens.keys()].sort());
+    for (const { id, accent } of options) {
+      assert.equal(accent.toLowerCase(), tokens.get(id)["--accent"].toLowerCase(), id);
+    }
+  } finally { dom.window.close(); }
   assert.match(theme, /\.theme-btn\{width:44px;height:44px/);
   assert.match(theme, /focus-visible/);
 });

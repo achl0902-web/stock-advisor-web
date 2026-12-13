@@ -1,8 +1,4 @@
-// PR #102 회귀: 오늘 탭 섹션 순서와 데스크톱 할 일 패널 한 단 레이아웃.
-// 문서 순서: 오늘 문장·할 일 → QLD 전략 → 자산 요약 → 나스닥100 하락 비교
-// → 미도달 관심가 → 관심 일정. 하락 비교 위치는 README·DESIGN_SEED·PR 설명과 같다.
-// 데스크톱에서 할 일 패널은 자산 요약이 빠진 뒤 한 단이다: 옛 두 단 규칙은
-// 오른쪽 열을 비워 두었다.
+// 오늘 탭의 과제 우선순위·도달성·금융 의미를 합성 데이터로 검증한다.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {launchBrowser,serveDemo} from "./helpers/browser.mjs";
@@ -40,23 +36,27 @@ test("오늘 탭 순서: 문장·할 일 → QLD → 자산 요약 → 하락 �
   } finally { await ctx.close(); await browser.close(); await server.close(); }
 });
 
-test("데스크톱 할 일 패널은 한 단이다: 빈 오른쪽 열이 없다", {timeout:120000}, async () => {
+test("데스크톱에서 할 일 상세와 참고 영역이 잘리거나 서로 겹치지 않는다", {timeout:120000}, async () => {
   const {server, browser, ctx, p} = await openToday(1440, 1000);
   try {
-    const cols = await p.locator(".today-actions:not(.today-ref)").evaluate(e => getComputedStyle(e).gridTemplateColumns.split(" ").filter(Boolean).length);
-    assert.equal(cols, 1, "할 일 패널 그리드는 한 단이다");
-    const boxes = await p.evaluate(() => {
-      const panel = document.querySelector(".today-actions:not(.today-ref)");
-      const details = document.querySelector(".today-action-details");
-      const pr = panel.getBoundingClientRect(), dr = details.getBoundingClientRect();
-      return {panelRight: pr.right, detailsRight: dr.right, panelWidth: pr.width, detailsWidth: dr.width};
-    });
-    assert.ok(Math.abs(boxes.panelRight - boxes.detailsRight) <= 2, `할 일 상세가 패널 오른쪽 끝까지 닿는다 (${JSON.stringify(boxes)})`);
-    assert.ok(boxes.detailsWidth > boxes.panelWidth * 0.9, "할 일 상세가 패널 너비 대부분을 쓴다");
+    const areas = [".today-action-details", ".today-primary", ".today-secondary"];
+    const boxes = [];
+    for (const area of areas) {
+      const item = p.locator(area);
+      assert.ok(await item.isVisible(), area);
+      assert.ok(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1), area);
+      const box = await item.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 1441, area);
+      for (const b of boxes) {
+        assert.ok(b.x + b.width <= box.x || box.x + box.width <= b.x ||
+          b.y + b.height <= box.y || box.y + box.height <= b.y, area);
+      }
+      boxes.push(box);
+    }
   } finally { await ctx.close(); await browser.close(); await server.close(); }
 });
 
-test("오늘 재구성: 자산 요약 형식·미도달 간결 행·데스크톱 단일 단", {timeout:120000}, async () => {
+test("오늘 재구성: 자산 요약·미도달 관심가·수집 상태", {timeout:120000}, async () => {
   const {server, browser, ctx, p} = await openToday(390, 844);
   try {
     // 시안 형식 자산 요약: 제목·총평가액·당일 손익·보유 종목·현금·바로가기 하나.
@@ -67,13 +67,10 @@ test("오늘 재구성: 자산 요약 형식·미도달 간결 행·데스크톱
     assert.match(wealth, /Synthetic A 120원/);
     assert.match(wealth, /Synthetic C 60원/);
     assert.equal(await p.locator(".today-wealth a").count(), 1, "자산 요약 바로가기는 하나만 유지한다");
-    // 미도달 행은 종목명 + 도달 거리만 간결히 표시한다(관심 일정 행은 별도).
-    const nearRows = await p.locator(".today-ref .today-list li:has(a)").evaluateAll(els => els.map(e => ({ text: e.innerText, small: e.querySelectorAll("small").length })));
-    assert.ok(nearRows.length >= 1, "미도달 행이 있다");
-    assert.ok(nearRows.every(r => r.small === 0), `미도달 행에 설명문이 없다 (${JSON.stringify(nearRows)})`);
-    // 제거된 것: 오늘 h1·안내 부문구·최근 판단 패널.
-    assert.equal(await p.locator(".today-heading").count(), 0, "시안에는 없는 '오늘' 제목이 없다");
-    assert.equal(await p.locator(".today-sentence-sub").count(), 0, "중복 안내 부문구가 없다");
+    const near = p.locator(".today-reference + .today-list li a").first();
+    assert.ok(await near.isVisible());
+    assert.match(await near.innerText(), /Synthetic A/);
+    assert.ok(await near.getAttribute("href"));
     assert.equal(await p.locator(".today-judgment, .today-latest").count(), 0, "최근 판단 패널이 오늘 탭에 없다");
     // 수집 배너가 브리핑 최상단이다.
     const first = await p.evaluate(() => document.querySelector(".today-page").firstElementChild.className);
@@ -89,20 +86,6 @@ test("당일 손익: 평가 기준일이 오늘이면 계산값을 표시한다"
     const daily = await p.locator(".today-wealth .today-daily").innerText();
     assert.match(daily, /\+50원/, `당일 손익 계산값이 표시된다 (${daily})`);
     assert.match(daily, /\+38\.46%/, `당일 수익률이 표시된다 (${daily})`);
-  } finally { await ctx.close(); await browser.close(); await server.close(); }
-});
-
-test("데스크톱 오늘은 단일 단이다: 2단 그리드·보조 열 구분선이 없다", {timeout:120000}, async () => {
-  const {server, browser, ctx, p} = await openToday(1440, 1000);
-  try {
-    const cols = await p.locator(".today-page").evaluate(e => getComputedStyle(e).gridTemplateColumns.split(" ").filter(Boolean).length);
-    assert.equal(cols, 1, "오늘 페이지는 데스크톱에서도 한 단이다");
-    const sec = await p.locator(".today-secondary").evaluate(e => {
-      const c = getComputedStyle(e);
-      return { borderLeft: c.borderLeftWidth, paddingLeft: c.paddingLeft };
-    });
-    assert.equal(sec.borderLeft, "0px", `보조 열 구분선이 없다 (${JSON.stringify(sec)})`);
-    assert.equal(sec.paddingLeft, "0px", `보조 열 왼쪽 여백이 없다 (${JSON.stringify(sec)})`);
   } finally { await ctx.close(); await browser.close(); await server.close(); }
 });
 

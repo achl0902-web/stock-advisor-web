@@ -30,7 +30,6 @@ test("모바일 하단 도크가 기간 조작의 유일한 영역이고 range �
   // 도크에서 살아남은 격자→플렉스 전환만 유리 알약 블록으로 이전했다.
   assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.tabbar\s*\{[^}]*bottom:\s*calc\(12px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(css, /\.tabbar a\s*\{[^}]*display:\s*flex/);
-  assert.match(css, /\.tabbar a\s*\{[^}]*border-radius:\s*27px/);
   assert.doesNotMatch(assets, /\bonresize\s*=/);
   assert.doesNotMatch(assets, /range-float/);
   assert.doesNotMatch(appCss, /range-float/);
