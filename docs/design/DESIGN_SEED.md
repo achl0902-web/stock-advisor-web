@@ -1,31 +1,15 @@
-# Stock-Advisor-Web design seed (F3)
-Purpose: correctly identify actual assets, period performance, required action with minimum manipulation. Preserve Today / Assets / Market / Log and existing default route. No invented figures or decorative content.
-- Assets structure: scope and valuation basis → actual amount → period and actual/hypothetical performance → quote status → optional actual comparison → value and principal chart → one donut and holdings → calculation attribution. Period controls live in one bottom dock (compact slider + presets + settings for account selection, handle-end choice, direct date entry, fine step adjustment and gift settings); there is no top control panel. The start/end handle buttons live inside the fine-adjustment details; no mini-chart or separate date row in the default dock. Default asset window starts at the main account’s first verified valuation record and ends at the latest available record; explicit presets and ETF-specific defaults are unchanged. Dates remain in the performance summary and accessible range values. Historical brokers are excluded by default. Phase 5 moved comparison and gift controls after measured scroll regression.
-- Existing palette variables in assets/tokens.css are authoritative. Accent means an active control or reference line, warning means a material state; positive/negative with sign/text, never color alone. Five palettes preserved.
-- Typography: existing --font-ui/--font-fig; tabular numeric text, actual amount 32–46px, performance 19–28px, section 20px (`--type-section` role token; editorial 16px), basis 13px. Wrap full numbers; no unexplained truncation.
-- Spacing: 4px label relationship; 8–12px control groups; 16–18px section transition; responsive 14–24px surface inset. Use whitespace and rules before adding a filled card.
-- Solid content surface; one translucent bottom period dock, always present on Assets (and ETF comparison); reduce-transparency override, no decorative gradients. Native accessible semantics with existing custom visual controls. Do not draw new browser-default looking controls.
-- Acceptance: 320/390 normal viewport shows financial summary/status; 44px major touch targets; 200% computed text stress; one range and donut; no private requests in family mode. Native iOS/VoiceOver not run per user. CI evidence is not WCAG certification.
+# 제품의 기본 표현 · SHOULD
 
-- Red Team: avoid scroll compensation during focused controls; adapt account selection to one row when space permits; date entry precedes step controls; maintain visible period dates. Gift settings stay closed inside the dock settings panel and appear only with actual gift history. These placement decisions are subject to measured common-path scroll and focus checks.
+[판단 기준](DESIGN_PRINCIPLES.md)에 따른 출발점이다. Stock Advisor의 인상은 숫자와 그 근거를 가까이 놓고, 조용한 바탕에서 변화와 행동을 알아보기 쉽게 하는 데서 온다.
 
-- Today: 하나의 연속 브리핑 — 오늘 문장·할 일(도달, 체결 대기 주문, 시세 미확인) 먼저, 그다음 QLD 전략 요약(상태·복귀일만, 예상 매매일 없음), 자산 요약(총평가액·당일 손익·평가액 상위 보유 종목·현금·자산 전체 보기), 나스닥100 하락 비교, 미도달 관심가(종목명·도달 거리만 간결히), 관심 일정, 주요 시장 일정 순서. 모바일·데스크톱 모두 같은 순서의 단일 흐름이다(데스크톱 2단 없음, D3 2단 유지는 2026-12-11 재구성으로 폐기). 최근 판단 패널은 오늘 탭에서 제거하고 기록 탭에서 본다. Never cap required actions. Near conditions may be summarized with count and full-list route. 4개 탭 구조를 유지하고 오늘 탭을 홈으로 바꾸지 않는다. 평가손익은 한국 평가일 기준의 최근 검증된 평가 구간 투자손익(순입출금 제외)이다. 국내·환율은 관측일, 미국 종가는 다음 한국 평가일로 매핑한다. 새 평가일의 종가를 전날 이력에 덮어 두 거래일 손익을 합산하지 않는다. 실제 평가일 또는 구간을 표시하고, 휴장일에는 최근 유효 시세를 인정하되 생산자의 시장별 유효기한·보유 수량·현금·평가액 검증은 유지한다. 수집 시각은 기준일이 아니다.
-- Market: selected symbol identity, observation date, quote and session form the header of the actual Funnest chart; watch and price ladder support that symbol. Macro/index tape and heatmap follow the primary workspace. The full price-condition and ETF routes are visible in the market title row; avoid an extra scroll just to enter those views. Desktop uses one side scroll area; mobile retains quick selection and chart navigation. No duplicate Today link. Never modify the engine to achieve a visual effect.
-- Journal: title, judgment/score navigation, search and account filters, result basis, chronological rows with rules instead of repeated boxes. Scope buttons share one equal-height row; asset scope description sits below. Date headings have a single lower rule, no upper or duplicate first-row separator. Filter updates only results, preserving controls and focus. Loaded vs total counts stay explicit; do not infer order/fill joins. Decision details and signed results remain visible without truncation.
-- Surfaces: content is flat, rules separate topics, controls use contrast-bearing boundaries; the single bottom period dock replaces the former top panel and floating bar. Avoid blur on ordinary headers. Five palettes, existing paths and initial selection preserved.
+- **색과 재질** — 중립적인 바탕과 절제된 강조를 선호한다. 중요한 수치 위의 투명 효과는 대비가 배경에 따라 달라진다. 테마 및 투명도 감소 설정에서 확인한다.
+- **선택** — 탐색과 기간에는 짧은 선이 익숙하다. 탭은 좁은 화면의 밑줄, 넓은 레일의 옆선처럼 방향이 바뀔 수 있다. 범위 전환은 채움, 계좌 다중 선택은 체크, 에디토리얼은 잉크색 선도 활용한다. 상태를 구분하는 방법과 CSS 속성은 자유롭다. 선택과 초점이 동시에 보이는지 살핀다.
+- **문자와 수치** — 공통 UI·숫자 글꼴, 자릿수 정렬, 크기와 굵기의 차이로 금액·변화·근거의 위계를 만든다. 긴 금액은 단위와 부호를 잃지 않게 줄을 바꾼다. 섹션 제목의 크기도 테마와 과제에 맞출 수 있다.
+- **리듬과 밀도** — 관련 값은 가깝게, 과제 전환은 더 넓게 둔다. 선과 여백으로 충분한 곳은 가볍게, 서로 섞이기 쉬운 독립 단위는 카드 등으로 묶을 수 있다. 여러 행을 비교할 때와 조작을 정밀하게 할 때의 밀도는 다를 수 있다.
+- **공통 구현** — 동작이 같으면 검증된 컴포넌트와 네이티브 의미 체계를 우선 고려한다. 상태 원천을 공유하고 불필요한 중복 조작과 덮어쓰기를 줄인다. 새 구성이나 상호작용은 같은 접근성과 동작을 제공하는지 확인한다.
 
-- Governance (canonical contract; README '지키는 규칙' summarizes it, it does not restate it differently): five palettes — graphite (default), midnight, stone, porcelain, editorial — defined once in `assets/tokens.css`. Meaning is fixed across palettes, only lightness differs: `--accent` active control or reference line, `--warn` material state, `--up`/`--down` signed gain/loss (never color alone), `--virtual` hypothetical values, `--ink`/`--sub`/`--dim` text. Text stays 4.5:1 and boundaries 3:1 on `--bg`/`--panel`/`--raised` in every palette. Four tabs (Today / Assets / Market / Log) and the floating period dock are retained.
-- Selection winners — one winner declaration per scope; a second winner for the same selector in the same scope fails `npm run check:tokens` unless grandfathered in `scripts/design-tokens-allowlist.json` with a reason:
+## 토큰을 고를 때
 
-| Selection | Winner |
-|---|---|
-| `.seg [aria-pressed="true"]` | filled `--accent` background, `--accent-ink` text |
-| `.chip[aria-pressed="true"]` | filled `--ink` background, `--bg` text |
-| `.compare-pick[aria-pressed="true"]` | ✓ check mark + `--accent` border + inset shadow (base); inside `.asset-workspace`, `--accent-wash` background (no accent fill) |
-| `.range-handles` / `.range-step-mode` button `[aria-pressed="true"]` | `--accent-wash` background, `--accent` text and border |
-| `.period-dock` button `[aria-pressed="true"]` | `--accent` underline via inset `box-shadow` (same grammar as `.tabbar`); `--ink` underline in editorial |
-| `.log-scope` button `[aria-pressed="true"]` | filled `--accent` background, `--accent-ink` text |
-| `.tabbar a[aria-current="page"]` | underline via inset `box-shadow`: `--accent` underline (mobile bottom, desktop wide rail left); `--ink` underline (top) in editorial |
-| Editorial palette (filled selections) | no fill; `--ink` underline instead |
+현재 공통 색·글꼴은 `assets/tokens.css`, 공통 반경은 `assets/shared.css`, 테마 선택기는 `assets/theme.js`에 있다. 활성·기준선은 `--accent`, 주의는 `--warn`, 가상은 `--virtual`, 방향은 `--up`·`--down`, 방향 글자는 각각의 `-ink` 변형, 일반 글자는 `--ink`·`--sub`·`--dim`이 출발점이다.
 
-- Token governance is enforced by `scripts/check-design-tokens.mjs` (`npm run check:tokens`, part of `npm run check`): no duplicate custom-property definition in the same scope, no undefined `var()` reference, no font-size / radius / spacing literal outside the approved baseline inventory in `scripts/design-tokens-allowlist.json`, and no selection rule without a winner. A new literal value or an intended override is added to the allowlist with its reason in the PR — never by silently widening the checker.
+같은 뜻이면 기존 역할을 우선한다. 값이 우연히 같아도 의미가 다르면 분리할 수 있다. 예를 들어 경고와 선택을 한 테마의 비슷한 색 때문에 연결하면 다른 테마에서 구별이 깨진다. 반복되거나 테마별로 달라질 역할은 범위를 정해 새 토큰으로 두고, 한 구성의 광학 보정에는 지역 값도 쓸 수 있다. 의도치 않은 덮어쓰기, 같은 역할의 별칭 증가, 다른 테마에서의 대비를 리뷰한다. 검사 방법은 [README](../../README.md#개발검사)에 있다.

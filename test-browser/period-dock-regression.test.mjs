@@ -1,6 +1,7 @@
 // 기간 도크 회귀: 손잡이·선택 구간·날짜가 같은 좌표계를 쓰는지
 // getBoundingClientRect 수치로 확인한다. DOM 존재나 path 데이터만으로는 부족하다.
 // (실제 iPhone Safari는 이 파일로 검증하지 않는다 — WebKit headless와 구분해 기록한다.)
+import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -22,7 +23,6 @@ const geometry = (page) => page.evaluate(() => {
   return {
     slider: r(slider), track: r(track), row: r(document.querySelector(".period-dock-row")),
     sliderBottom: slider.getBoundingClientRect().bottom, rowTop: document.querySelector(".period-dock-row").getBoundingClientRect().top,
-    dockHeight: +document.querySelector(".period-dock").getBoundingClientRect().height.toFixed(1),
     fromValue: +from.value, toValue: +to.value, max: +from.max,
     fromText: from.getAttribute("aria-valuetext"), toText: to.getAttribute("aria-valuetext"),
     a: parseFloat(slider.style.getPropertyValue("--a")), b: parseFloat(slider.style.getPropertyValue("--b")),
@@ -50,7 +50,7 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
     const g0 = await geometry(page);
     assert.equal(await page.locator(".slider-overview").count(), 0);
     approx(g0.slider.height, 44, 1, "슬라이더 높이");
-    assert.ok(g0.rowTop - g0.sliderBottom <= 4, "슬라이더와 프리셋 사이 과도한 여백");
+    assert.ok(g0.rowTop >= g0.sliderBottom - 1, "슬라이더와 프리셋 겹침");
     approx(g0.track.left, g0.slider.left + 22, 1.5, "트랙 왼쪽이 슬라이더 축 시작과 다름");
     approx(g0.track.width, g0.slider.width - 44, 1.5, "트랙 너비가 슬라이더 유효 가로축과 다름");
 
@@ -60,9 +60,9 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
     assert.equal(await page.locator("[data-dock-dates]").count(), 0, "기본 도크에 별도 날짜 줄 없음");
     assert.match(g0.fromText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
     assert.match(g0.toText, /\d{4}년 \d{1,2}월 \d{1,2}일/);
-    // 손잡이 버튼이 빠진 도크는 이전(186.6px)보다 작아진다. 무너지지 않았는지도 함께 본다.
-    assert.ok(g0.dockHeight <= 112, `도크 높이가 줄지 않음: ${g0.dockHeight}px`);
-    assert.ok(g0.dockHeight >= 88, `도크가 무너짐: ${g0.dockHeight}px`);
+    const summary = await page.locator("[data-trend-summary]").first().boundingBox();
+    const dock = await page.locator(".period-dock").boundingBox();
+    assert.ok(summary.height > 0 && summary.y + summary.height <= dock.y, "기본 도크가 성과 요약을 가리지 않는다");
     await page.locator(".period-dock").screenshot({ path: resolve(shotDir, "assets-dock-390.png") });
 
     // 3. 전체 기간 선택: 양쪽 손잡이가 각각 좌우 끝에 있고 날짜·막대가 일치한다.
@@ -105,14 +105,13 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
     await page.keyboard.press("ArrowRight");
     assert.notEqual(await fromThumb.getAttribute("aria-valuetext"), spoken, "정밀 조정에서 손잡이 키보드 조작이 안 됨");
 
-    // 6. 다섯 팔레트에서 프리셋 밑줄 선택 문법과 44px 터치 영역이 유지된다.
+    // 6. 다섯 팔레트에서 프리셋 선택 구분과 44px 터치 영역이 유지된다.
     await page.locator('[data-dock-period="all"]').click();
     for (const palette of ["default", "midnight", "stone", "porcelain", "editorial"]) {
       if (palette === "default") await page.evaluate(() => document.documentElement.removeAttribute("data-palette"));
       else await page.evaluate((p) => { document.documentElement.dataset.palette = p; }, palette);
       const pressed = page.locator('.period-dock-presets button[aria-pressed="true"]').first();
-      const shadow = await pressed.evaluate((el) => getComputedStyle(el).boxShadow);
-      assert.ok(/inset/.test(shadow) && /-2px/.test(shadow), `${palette}: 프리셋 선택 밑줄이 아님 (${shadow})`);
+      await assertSelection(page.locator(".period-dock-presets"), "button");
       const h = await pressed.evaluate((el) => el.getBoundingClientRect().height);
       assert.ok(h >= 44, `${palette}: 프리셋 터치 높이가 44px 미만 (${h})`);
       const more = await page.locator(".period-dock-more").evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; });

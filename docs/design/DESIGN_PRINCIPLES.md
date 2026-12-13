@@ -1,14 +1,35 @@
-# Design principles
-1. Financial scope and provenance precede decoration: do not confuse collection timestamp, price observation day, valuation date or requested period. Legacy unknown remains unknown. Never replace missing selected data with a subset.
-2. Content-first reading order is actual DOM order, not merely CSS reordering. Actual balance remains actual even when hypothetical performance is enabled.
-3. Progressive disclosure: compare actual account results on demand, identical endpoints and currency; do not change combined selection. No rank for incomparable windows. Keep range open; collapsed gift detail belongs to the period controls rather than below holdings.
-4. Only persistent controls needed for the user's current task float. Preserve focus and reuse nodes; no duplicated slider/store.
-5. Minimize nesting, decorative badges, gratuitous gradients, cards, shadows and explanatory text detached from action. Each grouping must identify a relationship.
-6. Convention is a hypothesis: four tabs are retained because they preserve known work paths, not because four is ideal. Home change requires separate approval. Actual user evidence is distinct from synthetic browser metrics.
-7. Respect keyboard, touch, text expansion, visible focus, sign/labels and theme contrast. Prefer semantic HTML and existing tokens, no new dependency or custom widget that recreates native semantics.
+# 디자인 판단 기준
 
-8. Today answers what requires attention; assets answers how much and why; market answers what moved and where to investigate; journal answers what was decided and how it performed. Do not force shared dashboard geometry. Use DOM order for priority and actual links for handoffs.
-9. Distinguish full-page scroll extent from task scroll; compare with identical fixtures, dates and route state. Label browser assertions, subjective review and independent human review separately. A passing CI is not proof of visual quality or WCAG conformance.
+사용자는 지금 얼마를 보유하고 있는지, 어떤 기간에 왜 달라졌는지, 무엇을 확인해야 하는지 판단한다. 숫자가 정확해도 기준이 다르거나 다음 행동을 찾지 못하면 잘못 판단할 수 있다. 화면 사이에서 같은 뜻을 같은 방식으로 읽을 수 있게 하고, 각 과제에 맞게 구조를 선택한다.
 
-10. Do not cap reached conditions, unknown-price conditions or orders awaiting fill confirmation. A summary count is not a substitute for actionable detail. A pointer-transparent native range is tested at its track/thumb and with real input changes, not at the center of an overlapping input rectangle.
-11. Maintain one canonical selector for each shared surface when the existing cascade allows it. Replace prior rules rather than appending a new visual override layer; no new framework or library by default.
+## 적용 순서
+
+1. 요청 범위와 [README](../../README.md)의 제품 동작·데이터·공유 정책을 확인한다. 디자인 자율성으로 메뉴, 초기 경로, 기본 선택, 계산이나 권한을 바꾸지 않는다.
+2. 이 문서가 디자인 규범의 기준이다. 아래 MUST를 충족하는 대안 사이에서 판단한다. 충족할 수 없으면 충돌 범위를 밝히고 해당 변경을 보류한다.
+3. [SEED](DESIGN_SEED.md)는 SHOULD의 출발점, [컴포넌트 가이드](COMPONENT_GUIDELINES.md)는 적용 사례다. 기존 화면, 외부 시스템, 과거 F안 13–21과 AUDIT_BASELINE은 참고 자료다. 과거 문서의 링크는 당시 버전의 맥락으로 읽는다.
+
+## MUST · 사용자에게 보장할 결과
+
+| 보장 | 위반 시 손해 |
+|---|---|
+| 원천과 검증된 계산을 보존한다. 계좌 범위·통화·단위·기간·평가일·가격 관측일·수집 시각을 구별하고 지연·누락·미확인을 드러낸다. 선택 일부를 전체로, 결측을 0으로 대체하지 않는다. | 오래된 가격을 현재가로 보거나 입출금을 수익으로 오인한다. |
+| 실제 잔고와 가정 성과를 분리한다. 비교는 같은 시작·종료일과 통화의 실제 이력에 한한다. 근거가 다른 구성·순위·성과는 보류한다. 차트와 본문도 기준·부호·수치가 일치해야 한다. | 가상 자산을 실제로 믿거나 비교 불가능한 수익률로 판단한다. |
+| 상승·매수는 빨강, 하락·매도는 파랑, 가상은 보라, 주의는 황색 계열의 뜻을 모든 테마에서 유지한다. 활성·기준선과 경고를 구분하고 부호·문구 등 색 외 단서를 제공한다. | 테마 전환 또는 색 구별이 어려울 때 손익·위험을 반대로 읽는다. |
+| 개인 정보와 인증 수단을 보호한다. 가족 보기의 요청·표시·캐시·다른 탭·복원 경계는 README ‘가족 보기’를 따른다. 검증·캡처에는 합성 데이터만 쓴다. | 숨긴 화면 밖의 요청이나 복원된 문서에서도 계좌가 노출될 수 있다. |
+| 기존 경로·조작·상태·상세 접근을 보존한다. 도달·시세 미확인 조건과 체결 대기 주문을 잘라내지 않는다. 미도달·참고선·주문·체결·실행 차단을 혼동시키지 않는다. | 필요한 확인을 놓치거나 참고 정보를 실행 신호로 착각한다. |
+| 읽기·초점 순서가 과제와 맞고 이름·역할·값·선택 상태가 보조 기술과 화면에 전달되어야 한다. 키보드와 터치로 과제를 완료하고, 갱신 후 초점과 진행 상태를 유지한다. 확대·좁은 화면·고정 영역에서 값이나 조작부가 잘리거나 가려지지 않게 한다. 움직임 감소 설정을 존중한다. | 조작할 수 없거나 잘못된 계좌·날짜를 선택한다. |
+| 기존 접근성 하한을 지킨다. 주요 터치 대상 44px 이상, 본문·보조·금융 글자 대비 4.5:1 이상, 필수 조작 경계 3:1 이상, 가시적인 키보드 초점과 색 이외의 선택 단서를 확보한다. | 낮은 대비와 좁은 표적은 판독 실패와 오입력을 유발한다. |
+
+## SHOULD · 기본 선택
+
+익숙한 의미, 조작의 예측 가능성, 숫자의 판독성을 먼저 고려한다. 같은 일을 하는 다른 화면과 함께 보고 [제품의 기본 표현](DESIGN_SEED.md)을 재사용하면 이점이 있는지 판단한다. 더 읽기 쉽거나, 이해·조작이 빠르거나, 시각적 완성도가 높은 대안은 바로 선택할 수 있다. 예외 승인·목록 등록·별도 보고서는 필요 없다.
+
+## MAY · 설계자가 선택할 영역
+
+전체 및 부분 배치, 강조 순서, 그룹·카드·구분선, 밀도와 여백, 반응형 전환, 차트 종류와 개수, 세부 정보 공개 방식, 인터랙션·모션, 컴포넌트 조합과 신규 패턴을 독립적으로 선택한다. 한 화면의 성공이나 과거의 실패는 다른 맥락의 결론을 정하지 않는다.
+
+## 대안을 판단할 때
+
+- 이 화면에서 사용자가 처음 답해야 할 질문은 무엇인가? 숫자와 기준을 함께 찾을 수 있는가? 오류·누락·긴 금액에서도 같은 판단이 가능한가?
+- 익숙한 방법과 비교해 어디서 읽기나 조작이 나아지고 어디서 학습 비용이 생기는가? 필요할 때만 같은 합성 데이터·시각·테마·폭·경로 상태로 비교한다. 전체 페이지 길이와 과제에 필요한 스크롤은 구분한다.
+- 테스트가 특정 DOM이나 위치를 전제로 하면 보호하던 실패 사례부터 확인한다. 설계가 바뀔 때 동등 이상의 결과 검증으로 함께 갱신할 수 있다. 기능·접근성·금융·격리 검사를 건너뛰거나 실패를 성공으로 기록하지 않는다. 자동 측정, 실제 기기·보조 기술, 사람의 평가를 구분한다.

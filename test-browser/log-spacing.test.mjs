@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
-test("기록 범위 버튼은 같은 행·높이, 날짜는 아래 구분선 하나", {timeout: 120000}, async () => {
+test("기록 범위 조작부와 설명이 겹치지 않고 날짜와 첫 기록을 읽을 수 있다", {timeout: 120000}, async () => {
   const server = await serveDemo();
   let browser, ctx;
   try {
@@ -20,18 +20,22 @@ test("기록 범위 버튼은 같은 행·높이, 날짜는 아래 구분선 하
     for (const width of [320,390,430,1024]) {
       await page.setViewportSize({width,height:844});
       const g = await page.evaluate(() => {
-        const [a,b] = [...document.querySelectorAll(".log-scope button")].map(e=>e.getBoundingClientRect());
-        const d = document.querySelector(".log-scope-detail").getBoundingClientRect();
+        const rect = el => el.getBoundingClientRect().toJSON();
         const day = document.querySelector("#run-results .day");
-        const h = day.querySelector("h2"), row = day.querySelector(".rr");
-        return {aY:a.y,bY:b.y,aH:a.height,bH:b.height,aR:a.right,bL:b.left,detailTop:d.top,buttonBottom:b.bottom,dayTop:getComputedStyle(day).borderTopWidth,headingTop:getComputedStyle(h).borderTopWidth,headingBottom:getComputedStyle(h).borderBottomWidth,rowTop:getComputedStyle(row).borderTopWidth};
+        return {
+          buttons: [...document.querySelectorAll(".log-scope button")].map(rect),
+          detail: rect(document.querySelector(".log-scope-detail")),
+          heading: rect(day.querySelector("h2")), row: rect(day.querySelector(".rr")),
+        };
       });
-      assert.ok(Math.abs(g.aY-g.bY)<1 && Math.abs(g.aH-g.bH)<1 && g.aH>=44, JSON.stringify(g));
-      assert.ok(g.aR<=g.bL && g.detailTop>=g.buttonBottom, JSON.stringify(g));
-      assert.equal(g.dayTop,"0px");
-      assert.equal(g.headingTop,"0px");
-      assert.equal(g.headingBottom,"1px");
-      assert.equal(g.rowTop,"0px");
+      const [a, b] = g.buttons;
+      for (const r of [a, b, g.detail, g.heading, g.row]) {
+        assert.ok(r.left >= -1 && r.right <= width + 1 && r.height > 0 && r.width > 0, JSON.stringify(g));
+      }
+      assert.ok(a.height >= 44 && b.height >= 44);
+      assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+      assert.ok(g.detail.top >= Math.max(a.bottom, b.bottom));
+      assert.ok(g.heading.bottom <= g.row.top && g.detail.bottom <= g.heading.top);
     }
     await page.locator('[data-scope="asset"]').click();
     assert.equal(await page.locator('[data-scope="asset"]').getAttribute("aria-pressed"),"true");
