@@ -420,7 +420,7 @@ function paintTrends(m, t) {
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
-      ${line(points, { fmt: inU ? usdShort : krwShort, marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
+      ${line(points, { seriesId: el.dataset.trend, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
@@ -514,7 +514,11 @@ function assetHeader(v, keys) {
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
   const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
   const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
-  return `<div class="asset-scope-line"><h2 class="asset-scope">${esc(title)}</h2>${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}</div>
+  const expanded = view.querySelector("[data-dock-more]")?.getAttribute("aria-expanded") === "true";
+  const selector = !window.saFamily && state.model.worth?.t?.length
+    ? `<button type="button" data-open-accounts aria-expanded="${expanded}" aria-controls="period-dock-settings">${esc(title)}${icon("next")}<span class="sr">계좌 선택</span></button>`
+    : esc(title);
+  return `<div class="asset-scope-line"><h2 class="asset-scope">${selector}</h2>${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}</div>
     <p class="asset-basis">${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</p>
     <b class="fig total"><span data-total>${amt(v.total,v.fx)}</span></b>`;
 }
@@ -802,18 +806,31 @@ function periodDock({ accounts = true } = {}) {
   // toggle 이벤트는 열림 상태가 바뀐 뒤 작업으로 실행되며,
   // syncDockHeight의 getBoundingClientRect가 현재 높이를 강제 계산한다.
   dock.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", syncDockHeight));
+  // 합산 범위에서도 같은 도크를 연다. 계좌 변경 후 머리글은 새 노드로 교체된다.
+  const scopeButton = () => view.querySelector("[data-open-accounts]");
+  let fromScope = false;
   const toggleSettings = open => {
     settings.hidden = !open;
     more.setAttribute("aria-expanded", String(open));
+    scopeButton()?.setAttribute("aria-expanded", String(open));
     syncDockHeight(); // 설정 패널 높이가 바뀌면 하단 여백도 바로 맞춘다
     if (open) (settings.querySelector(".compare-pick, summary, input, button"))?.focus({ preventScroll: true });
   };
-  more.addEventListener("click", () => toggleSettings(settings.hidden));
+  more.addEventListener("click", () => {
+    fromScope = false;
+    toggleSettings(settings.hidden);
+  });
+  if (filter) view.querySelector(".asset-header")?.addEventListener("click", e => {
+    if (!e.target.closest("[data-open-accounts]")) return;
+    fromScope = true;
+    toggleSettings(settings.hidden);
+  });
   dock.addEventListener("keydown", e => {
     if (e.key === "Escape" && !settings.hidden) {
       e.preventDefault();
       toggleSettings(false);
-      more.focus({ preventScroll: true });
+      if (fromScope && scopeButton()) scopeButton().focus();
+      else more.focus({ preventScroll: true });
     }
   });
 }

@@ -67,6 +67,10 @@ test("오늘 재구성: 자산 요약·미도달 관심가·수집 상태", {tim
     assert.match(wealth, /Synthetic A 120원/);
     assert.match(wealth, /Synthetic C 60원/);
     assert.equal(await p.locator(".today-wealth a").count(), 1, "자산 요약 바로가기는 하나만 유지한다");
+    const reached = p.locator(".today-quote").first();
+    assert.match(await reached.innerText(), /210원/);
+    assert.match(await reached.locator("..").innerText(), /200원 이상/);
+    assert.match(await reached.locator("..").innerText(), /2026-12-02 종가/);
     const near = p.locator(".today-reference + .today-list li a").first();
     assert.ok(await near.isVisible());
     assert.match(await near.innerText(), /Synthetic A/);

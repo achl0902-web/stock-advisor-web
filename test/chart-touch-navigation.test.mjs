@@ -35,6 +35,17 @@ test("차트는 터치 외에도 44px 이상 버튼으로 날짜를 정확히 �
     nextButton.click();
     assert.match(readout.textContent, /120원/, "값이 없는 11/25는 건너뜀");
 
+    const first = nav.querySelector("[data-line-first]");
+    const last = nav.querySelector("[data-line-last]");
+    first.click();
+    assert.match(readout.textContent, /11\/24/);
+    assert.equal(first.disabled, true);
+    assert.equal(document.activeElement, nextButton);
+    last.click();
+    assert.equal(document.activeElement, previousButton);
+    assert.match(readout.textContent, /11\/27/);
+    assert.equal(last.disabled, true);
+
     chart.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Home", bubbles: true }));
     assert.match(readout.textContent, /11\/24/);
     chart.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true }));

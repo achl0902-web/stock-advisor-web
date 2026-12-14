@@ -49,7 +49,7 @@ function renderRunResults() {
 function logSentence() {
   if (!Array.isArray(state.model?.scorecard)) return "";
   const ss = scoreSummary("now");
-  if (!ss.hitD) return `<p class="log-sentence">아직 채점된 판단이 없어요</p>`;
+  if (!ss.hitD) return `<p class="log-sentence unscored">아직 채점된 판단이 없어요</p>`;
   const small = ss.hitD < 10;
   return `<p class="log-sentence">채점된 판단 ${ss.hitD}건 중 ${ss.hitN}건이 시장을 이겼어요</p>
     <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/score">성적 자세히</a></p>`;
@@ -73,10 +73,10 @@ export function renderRuns(initialQuery = null) {
   if (acct !== "all" && !keys.includes(acct)) acct = "all";
   const left = moreLeft();
   view.innerHTML = `
-    <div class="log-intro"><h1>판단 기록</h1></div>
-    ${subtabs(TABS, "runs")}
+    <div class="log-intro"><h1>판단 기록</h1>${subtabs(TABS, "runs")}</div>
     ${logSentence()}
     <div class="log-search">
+      <svg class="ic" aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4.5 4.5"/></svg>
       <label for="run-search">판단 검색</label>
       <input id="run-search" type="search" inputmode="search" autocomplete="off" placeholder="종목·티커·날짜·판단 검색" aria-controls="run-results" aria-describedby="run-search-summary" />
     </div>
@@ -128,8 +128,7 @@ export function renderScore() {
   const maxAbs = Math.max(0.05, ...rows.map(r => Math.abs(r.x.excess || 0)));
   const asof = sc.map(s => s.h?.now?.date).filter(Boolean).sort().pop();
   view.innerHTML = `
-    <div class="log-intro"><h1>판단 성적</h1></div>
-    ${subtabs(TABS, "score")}
+    <div class="log-intro"><h1>판단 성적</h1>${subtabs(TABS, "score")}</div>
     <p class="lede">지난 판단을 결정가부터 다시 채점합니다.${asof ? ` ${esc(asof)} 종가 기준.` : ""}</p>
     <div class="seg seg-fill" role="group" aria-label="채점 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${hLabel(h)}</button>`).join("")}</div>
     <dl class="tiles tiles-wide">
