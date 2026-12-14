@@ -420,11 +420,16 @@ html.family #settings-link { display: none; }
 .ln-selected { display: grid; align-content: center; justify-items: center; gap: 2px 12px; padding: 5px 2px; min-width: 0; border-radius: var(--r-item); background: var(--raised); font-size: 13px; color: var(--sub); text-align: center; }
 .ln-selected b { max-width: 100%; color: var(--ink); font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
 .ln-selected small { max-width: 100%; font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
-@media (max-width: 370px) {
+/* CSS 확대 시에도 네 버튼의 실제 가용 폭을 기준으로 줄을 바꾼다. */
+[data-trend-chart], [data-etf-result] { container: history / inline-size; }
+@container history (max-width: 338px) {
   .ln-inspect { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .ln-selected { grid-row: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; }
 }
-@media (min-width: 720px) {
+@container history (max-width: 188px) {
+  .ln-inspect { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container history (min-width: 650px) {
   .ln-inspect { grid-template-columns: 64px 64px minmax(0,1fr) 64px 64px; }
   .ln-selected { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; }
 }
