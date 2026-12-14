@@ -1121,6 +1121,15 @@ test("desktop account filter avoids overlap and distinguishes editorial selectio
         for (const item of metrics.picks) assert.ok(item.height >= 44, "account touch target");
         assert.ok(metrics.picks.at(-1).right <= metrics.units.left, "currency must follow accounts without overlap");
         await assertSelection(page.locator(".period-dock-settings .account-filter"), ".compare-pick");
+        if (width >= 1024) {
+          await page.locator("[data-dock-more]").click();
+          const unobstructed = await page.locator("[data-line-step='1']").first().evaluate(button => {
+            button.scrollIntoView({block: "nearest"});
+            const r = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          assert.ok(unobstructed, "닫힌 에디토리얼 도크가 차트의 다음 기록 버튼을 가리지 않는다");
+        }
         assert.ok(metrics.scrollWidth <= metrics.viewport + 1, "no document overflow");
       } finally {
         await page.close();

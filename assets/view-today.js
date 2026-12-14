@@ -1,5 +1,5 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
-import { state, accountGroup, accountView, levelItems, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
+import { state, accountGroup, accountView, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
 import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
@@ -47,18 +47,36 @@ function actionPanel() {
     const q = m.quotes[item.code];
     return !q?.price || q.invalid ? item.prices.filter(level => !level.fired).map(level => ({item,level})) : [];
   });
-  const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${esc(String(x.level.msg || "").split(":")[0])}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
-  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${esc(String(x.level.msg || "").split(":")[0])}</small></span><span class="today-result ${x.reached ? "tone-warn" : ""}">${x.reached ? "조건 도달 · 확인" : distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const condition = ({item, level}) => {
+    const op = level.op === "<=" ? "이하" : level.op === ">=" ? "이상" : "";
+    const message = levelLabel(level.msg);
+    return esc([message, op && `${money(level.price, item.currency)} ${op}`].filter(Boolean).join(" · "));
+  };
+  const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${condition(x)}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const quoteBasis = q => {
+    if (q.barDate) return `${q.barDate} 가격 관측일`;
+    const source = q.source === "alert" ? "알림 수집" : q.source ? "시세 수집" : "판단 시세 수집";
+    return q.at instanceof Date && Number.isFinite(q.at.getTime())
+      ? `${source} ${dayOnly(q.at)} · 가격일 미확인`
+      : "가격일 미확인";
+  };
+  const reachedRows = `<ul class="today-list">${reached.map(x => `<li>
+    <a href="${marketLevels}/${encodeURIComponent(x.item.code)}">
+      <span><b>${esc(x.item.name)}</b><small>${condition(x)}</small>
+        <small>${esc(quoteBasis(x.quote))}</small></span>
+      <span class="today-result today-quote"><b class="fig">${money(x.quote.price, x.quote.currency || x.item.currency)}</b>
+        <small class="tone-warn">조건 도달 · 확인${icon("next")}</small></span>
+    </a></li>`).join("")}</ul>`;
   const orders = m.openOrders.filter(o => !o.expires || o.expires >= today)
     .sort((a, b) => (a.expires || "9999-12-31").localeCompare(b.expires || "9999-12-31"));
   return `<section class="panel today-actions">
     <div class="today-action-intro">
-      <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : "오늘은 새로 할 일이 없어요"}</h2>
+      <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : orders.length ? `체결을 기다리는 주문이 ${orders.length}건 있어요` : "오늘은 새로 할 일이 없어요"}</h2>
     </div>
     <div class="today-action-details">
-    ${reached.length ? `<h3>조건 도달</h3>${alertRows(reached)}` : ""}
+    ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
     ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
-      <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small>${o.side === "sell" ? "매도" : "매수"} · ${esc(o.account || "")} · 관련 판단 보기</small></span>
+      <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
     ${unknown.length ? `<h3>시세 미확인 · ${unknown.length}건</h3>${unknownRows(unknown)}` : ""}

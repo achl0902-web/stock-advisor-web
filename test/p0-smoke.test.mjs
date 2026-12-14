@@ -84,6 +84,7 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.equal(root.querySelector('[data-dock-more]').getAttribute("aria-expanded"), "true");
     assert.equal(root.querySelector(".period-dock-settings").hidden, false);
     assert.equal(root.querySelector(".slider-overview"), null, "기본 도크 미니차트 없음");
+    assert.equal(root.querySelector("[data-open-accounts]").getAttribute("aria-expanded"), "true");
     const chartBefore = root.querySelector("[data-trend-chart] svg")?.innerHTML;
     assert.ok(chartBefore, "본문 평가액 차트 유지");
     root.querySelector('[data-compare-key="crypto"]').click();
@@ -95,6 +96,10 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.equal(root.querySelector("[data-trend-chart] svg")?.innerHTML, chartBefore, "계좌 선택 복원 시 본문 평가액 차트 복원");
     root.querySelector('[data-dock-more]').click();
     assert.equal(root.querySelector('[data-dock-more]').getAttribute("aria-expanded"), "false");
+    root.querySelector("[data-open-accounts]").click();
+    assert.equal(root.querySelector("[data-dock-more]").getAttribute("aria-expanded"), "true");
+    root.querySelector("[data-compare-key]").dispatchEvent(new dom.window.KeyboardEvent("keydown", {key:"Escape",bubbles:true}));
+    assert.equal(dom.window.document.activeElement,root.querySelector("[data-open-accounts]"));
     assert.equal(root.querySelector(".period-dock-settings").hidden, true);
     assert.match(root.querySelector(".account").textContent, /투자수익률/);
     assert.equal(root.querySelectorAll("[data-compare-key]").length, 4);

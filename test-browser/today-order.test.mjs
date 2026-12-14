@@ -14,7 +14,7 @@ async function openToday(width, height, fixedTime = "2026-12-07T03:00:00Z", fres
     // 전체 순서(관심 일정 포함)를 검증하려고 날짜 알림만 추가한다.
     extraRaw:{"config/price_alerts.json":{items:[
       {code:"SYN-A",name:"Synthetic A",account:"Synthetic A",market:"KR",alerts:[{id:"synthetic-level",price:130,op:">=",msg:"합성 관심가: 확인"},{id:"synthetic-date",date:"2026-12-20",msg:"합성 일정: 확인"}]},
-      {code:"SYN-B",name:"Synthetic B",account:"Synthetic B",market:"KR",alerts:[{id:"synthetic-reached",price:200,op:">=",msg:"합성 도달 조건"}]},
+      {code:"SYN-B",name:"Synthetic B",account:"Synthetic B",market:"KR",alerts:[{id:"synthetic-reached",price:200,op:">=",msg:"합성 도달 조건 200원 도달: 확인"}]},
       {code:"SYN-MISSING",name:"Synthetic missing quote",account:"Synthetic A",market:"KR",alerts:[{id:"synthetic-missing",price:100,op:">=",msg:"합성 미확인 조건"}]}]}}});
   const p = await ctx.newPage();
   await p.clock.setFixedTime(new Date(fixedTime));
@@ -67,6 +67,11 @@ test("오늘 재구성: 자산 요약·미도달 관심가·수집 상태", {tim
     assert.match(wealth, /Synthetic A 120원/);
     assert.match(wealth, /Synthetic C 60원/);
     assert.equal(await p.locator(".today-wealth a").count(), 1, "자산 요약 바로가기는 하나만 유지한다");
+    const reached = p.locator(".today-quote").first();
+    assert.match(await reached.innerText(), /210원/);
+    assert.match(await reached.locator("..").innerText(), /200원 이상/);
+    assert.match(await reached.locator("..").innerText(), /2026-12-02 가격 관측일/);
+    assert.equal((await reached.locator("..").innerText()).match(/200원/g)?.length, 1, "기존 관심가 문구와 기준가가 중복되지 않는다");
     const near = p.locator(".today-reference + .today-list li a").first();
     assert.ok(await near.isVisible());
     assert.match(await near.innerText(), /Synthetic A/);
