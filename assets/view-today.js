@@ -97,11 +97,17 @@ function referencePanel() {
   </section>`;
 }
 
-function eventsPanel(items) {
+function eventsPanel(doc) {
   const now = todayKST();
-  const next = (items || []).filter(x => x.date >= now).slice(0, 4);
-  if (!next.length) return `<p class="hint">예정된 주요 일정이 없습니다.</p>`;
-  return `<ul class="today-list">${next.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.kind)} · ${esc(x.date)}${x.time ? ` ${esc(x.time)}` : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
+  const upcoming = (doc?.items || []).filter(x => x.date >= now)
+    .sort((a,b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"));
+  const major = upcoming.filter(x => x.kind !== "holiday");
+  const holidays = upcoming.filter(x => x.kind === "holiday");
+  const rows = items => `<ul class="today-list">${items.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.date)}${x.time ? ` ${esc(x.time)} KST` : x.kind !== "holiday" ? (x.date_zone === "ET" ? " (미국 날짜) · 시간 미정" : " · 시간 미정") : ""}${x.sub ? ` · ${esc(x.sub)}` : ""}${x.stale ? " · 갱신 실패(이전 일정)" : x.status === "tentative" ? " · 잠정" : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
+  return `${major.length ? rows(major.slice(0,8)) : '<p class="hint">확인된 주요 발표 일정이 없습니다.</p>'}
+    ${major.length > 8 ? `<details><summary>이후 발표 일정 ${major.length-8}건</summary>${rows(major.slice(8))}</details>` : ""}
+    ${holidays.length ? `<details><summary>거래소 운영 일정 ${holidays.length}건</summary>${rows(holidays)}</details>` : ""}
+    ${doc?.errors?.length ? '<p class="hint" role="status">일부 일정 수집 실패 · 최신 일정이 누락될 수 있습니다.</p>' : ""}`;
 }
 
 const QLD_PAGE = "https://achl0902-web.github.io/back-testing/qld/";
@@ -128,12 +134,12 @@ export function renderToday() {
     <div class="today-overview">${actionPanel()}</div>
     <div class="today-primary">${qldBrief()}${wealthSummary()}${drawdownSection()}</div>
     <div class="today-secondary">${referencePanel()}
-    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">가까운 일정 4건</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
+    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
   fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
   state.repo.raw("reports/events.json").then(doc => {
-    if (target?.isConnected) target.innerHTML = eventsPanel(doc?.items);
+    if (target?.isConnected) target.innerHTML = eventsPanel(doc);
   }).catch(() => {
     if (target?.isConnected) target.innerHTML = `<p class="hint">일정을 가져오지 못했습니다.</p>`;
   });
