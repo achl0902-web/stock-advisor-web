@@ -121,11 +121,33 @@ const cases=[
     assert.match(await p.locator(".gauge").innerText(),/100(?:[.,]0)?%\s*\/ 한도 70%/);
     assert.match(await p.locator(".gauge").innerText(),/30(?:[.,]0)?%p 넘었습니다/);
   }},
-  {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o})=>{
+  {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o,target})=>{
     await openAsset(p,o);await single(p,"main");await checkRate(p,"50.00");
     await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     await checkRate(p,"20.00");assert.equal(await amount(p),120);
     assert.match(await p.locator(".gift-scenario-label").innerText(),/가상 시나리오/);
+    if(target==="before")return "PARTIAL: 원본은 실제 평가액을 가상 색으로 표시";
+    const hero=p.locator("[data-virtual-total]");
+    assert.ok(await hero.isVisible());
+    assert.equal(Number(await hero.getAttribute("data-scenario-end")),240);
+    assert.equal(await hero.innerText(),"240원");
+    assert.match(await p.locator(".asset-header .asset-basis").first().innerText(),/2026-12-02 평가 · 가상 평가액/);
+    assert.match(await p.locator("[data-scenario-actual]").innerText(),/120원/);
+    assert.equal(await p.locator(".ln-selected b").innerText(),"240원");
+    const holdings=await p.locator("[data-hold]").innerText();
+    await p.locator("[data-unit=USD]").click();
+    assert.ok(Math.abs(Number(await hero.getAttribute("data-scenario-end"))-240/1300)<1e-10);
+    assert.equal(await p.locator(".ln-selected b").innerText(),"$0.18");
+    await p.locator("[data-unit=KRW]").click();
+    assert.equal(await p.locator("[data-hold]").innerText(),holdings);
+    await selected(p,"pension").click();
+    assert.equal(Number(await hero.getAttribute("data-scenario-end")),450);
+    await selected(p,"pension").click();
+    assert.equal(Number(await hero.getAttribute("data-scenario-end")),240);
+    await actual(p).click();
+    assert.ok(await hero.isHidden());
+    assert.equal(await p.locator("[data-total]").innerText(),"120원");
+    assert.match(await p.locator(".asset-header .asset-basis").first().innerText(),/실제 평가액/);
   }},
   {id:"J11",title:"원화와 달러 성과",run:async({p,o})=>{
     await openAsset(p,o);await checkRate(p,"20.00");await openSettings(p);await p.locator("[data-unit=USD]").click();
@@ -281,6 +303,10 @@ const cases=[
     }
     await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     assert.equal(await amount(p),before);assert.equal(await p.locator(".donut").count(),1);
+    if(target!=="before"){
+      assert.ok(await p.locator("[data-virtual-total]").isVisible());
+      assert.equal(await p.locator("[data-total]").innerText(),"240원");
+    }
     assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
     if(target!=="before")assert.equal(await disclosure.locator("tbody").innerText(),real);
     await actual(p).click();assert.equal(await p.locator(".gift-scenario-label").count(),0);
