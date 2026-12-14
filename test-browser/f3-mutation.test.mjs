@@ -34,13 +34,15 @@ async function verifyFilter(p){
   check(JSON.stringify(await p.locator(".rr").allTextContents())===JSON.stringify(before),"filter restoration");
 }
 async function verifyGift(p){
-  const v=await amount(p),before=await perf(p);
+  const v=await amount(p),before=await perf(p),holdings=await p.locator("[data-hold]").innerText();
   await openSettings(p);
   await p.locator(".gift-settings summary").click();
   await p.locator("[data-gift-mode=without]").click();
-  check(await amount(p)===v&&await perf(p)!==before,"virtual performance must change, actual value stays fixed");
+  const hero=p.locator("[data-virtual-total]");
+  check(await hero.isVisible()&&Number(await hero.getAttribute("data-scenario-end"))===v+120&&await perf(p)!==before,"virtual hero and performance must change together");
+  check(await amount(p)===v&&await p.locator("[data-hold]").innerText()===holdings,"actual holdings and value stay fixed");
   await p.locator("[data-gift-mode=actual]").click();
-  check(await perf(p)===before,"gift restoration");
+  check(await hero.isHidden()&&await amount(p)===v&&await perf(p)===before,"gift restoration");
 }
 async function verifyPeriod(p){
   const before=await perf(p),value=await amount(p);
