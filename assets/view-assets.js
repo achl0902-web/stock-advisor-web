@@ -371,9 +371,10 @@ function drawTrends() {
   const m = state.model, t = m.worth?.t;
   if (!t?.length) return;
   keepPlace(() => {
-    paintTrends(m, t);
     const i = asOfIdx();
     if (holds && i !== holdsAt) { holdsAt = i; holds(); }
+    // Refresh actual holdings/header first; the scenario projection must be last.
+    paintTrends(m, t);
   });
 }
 function paintTrends(m, t) {
@@ -394,6 +395,8 @@ function paintTrends(m, t) {
     const source = inU ? inUsd(basis) : basis;
     el.closest(".asset-workspace")?.classList.toggle("is-virtual", hypothetical);
     const { points, marks, sum, missing, invalid, coverage, missingFlow, archiveGaps } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
+    const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
+    paintScenarioHeader(el.closest(".asset-workspace")?.querySelector(".asset-header"), hypothetical, sum, real);
     if (!sum) {
       const message = missingFlow?.length ? "입출금 기록이 누락된 계좌: "+missingFlow.map(accountShort).join(" · ")+". 전체 투자성과 계산을 보류합니다." : missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
         : invalid ? "비정상 평가 기록이 있어 투자성과 계산을 보류합니다."
@@ -404,7 +407,6 @@ function paintTrends(m, t) {
     }
     const shownMarks = window.saFamily ? [] : hypothetical ? marks.filter(x => !/증여/.test(x.label)) : marks;
     const legend = shownMarks.length ? `<ul class="ln-legend">${shownMarks.map(x => `<li><i></i>${esc(dayText(x.t))} ${esc(x.label)}</li>`).join("")}</ul>` : "";
-    const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
     const delta = hypothetical && real ? `<p class="gift-delta">실제 증여 반영 대비 손익 <b class="fig tone-${tone(sum.pnl - real.pnl)}">${won(sum.pnl - real.pnl)}</b>${sum.rate != null && real.rate != null ? ` · 수익률 <b class="fig">${(sum.rate - real.rate >= 0 ? "+" : "") + nf(2).format(sum.rate - real.rate)}%p</b>` : ""}</p>` : "";
     summary.innerHTML = `
       <p class="asset-period-label">성과 기간 <span class="fig">${esc(w.from)} – ${esc(w.to)}</span> · ${inU ? "USD" : "KRW"}</p>
@@ -519,8 +521,29 @@ function assetHeader(v, keys) {
     ? `<button type="button" data-open-accounts aria-expanded="${expanded}" aria-controls="period-dock-settings">${esc(title)}${icon("next")}<span class="sr">계좌 선택</span></button>`
     : esc(title);
   return `<div class="asset-scope-line"><h2 class="asset-scope">${selector}</h2>${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}</div>
-    <p class="asset-basis">${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</p>
-    <b class="fig total"><span data-total>${amt(v.total,v.fx)}</span></b>`;
+    <p class="asset-basis"><span data-actual-basis>${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</span><span data-virtual-basis hidden></span></p>
+    <b class="fig total"><span data-total><span data-actual-total>${amt(v.total,v.fx)}</span><span data-virtual-total hidden></span></span></b>
+    <p class="asset-basis" data-scenario-actual hidden></p>`;
+}
+// The hero and trend share the same already converted period result. Never
+// mix today's live FX/holdings into a historical or counterfactual endpoint.
+function paintScenarioHeader(header, hypothetical, sum, real) {
+  if (!header) return;
+  const actualBasis = header.querySelector("[data-actual-basis]");
+  const actualTotal = header.querySelector("[data-actual-total]");
+  const virtualBasis = header.querySelector("[data-virtual-basis]");
+  const virtualTotal = header.querySelector("[data-virtual-total]");
+  const comparison = header.querySelector("[data-scenario-actual]");
+  actualBasis.hidden = actualTotal.hidden = hypothetical;
+  virtualBasis.hidden = virtualTotal.hidden = !hypothetical;
+  const valid = hypothetical && Number.isFinite(sum?.end);
+  virtualBasis.textContent = !hypothetical ? "" : valid ? sum.to + " 평가 · 가상 평가액" : "가상 평가액 · 계산 보류";
+  virtualTotal.textContent = !hypothetical ? "" : valid ? (usd() ? usdShort(sum.end) : krwShort(sum.end)) : "–";
+  if (valid) virtualTotal.dataset.scenarioEnd = String(sum.end);
+  else delete virtualTotal.dataset.scenarioEnd;
+  const comparable = valid && Number.isFinite(real?.end) && real.to === sum.to;
+  comparison.hidden = !comparable;
+  comparison.textContent = comparable ? "같은 날 실제 평가액 " + money(real.end, usd() ? "USD" : "KRW") : "";
 }
 function accountExtras(v, live) {
   const a=v.a;
