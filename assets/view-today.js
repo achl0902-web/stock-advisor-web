@@ -1,5 +1,5 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
-import { state, accountGroup, accountView, levelItems, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
+import { state, accountGroup, accountView, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
 import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
@@ -49,14 +49,21 @@ function actionPanel() {
   });
   const condition = ({item, level}) => {
     const op = level.op === "<=" ? "이하" : level.op === ">=" ? "이상" : "";
-    const message = String(level.msg || "").split(":")[0];
+    const message = levelLabel(level.msg);
     return esc([message, op && `${money(level.price, item.currency)} ${op}`].filter(Boolean).join(" · "));
   };
   const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${condition(x)}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const quoteBasis = q => {
+    if (q.barDate) return `${q.barDate} 가격 관측일`;
+    const source = q.source === "alert" ? "알림 수집" : q.source ? "시세 수집" : "판단 시세 수집";
+    return q.at instanceof Date && Number.isFinite(q.at.getTime())
+      ? `${source} ${dayOnly(q.at)} · 가격일 미확인`
+      : "가격일 미확인";
+  };
   const reachedRows = `<ul class="today-list">${reached.map(x => `<li>
     <a href="${marketLevels}/${encodeURIComponent(x.item.code)}">
       <span><b>${esc(x.item.name)}</b><small>${condition(x)}</small>
-        <small>${x.quote.barDate ? esc(x.quote.barDate) + " 종가" : "가격일 미확인"}</small></span>
+        <small>${esc(quoteBasis(x.quote))}</small></span>
       <span class="today-result today-quote"><b class="fig">${money(x.quote.price, x.quote.currency || x.item.currency)}</b>
         <small class="tone-warn">조건 도달 · 확인${icon("next")}</small></span>
     </a></li>`).join("")}</ul>`;
