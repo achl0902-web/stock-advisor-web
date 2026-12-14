@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" data-palette="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>나의 투자 · 인터랙션 실험실</title>
+<link rel="icon" href="../assets/icon.svg">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="lab.css">
+<script src="../assets/nav.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img width="32" height="32" src="../assets/icon.svg" alt="">나의 투자 <small>실험실</small></div>
+  <nav aria-label="실험 선택">
+    <button data-mode="0" aria-pressed="true"><i>A</i>종목 연결</button>
+    <button data-mode="1" aria-pressed="false"><i>B</i>변동 분석</button>
+    <button data-mode="2" aria-pressed="false"><i>C</i>판단 복기</button>
+  </nav>
+  <div class="tools">
+    <button id="guide">현행 비교</button>
+    <select id="theme" aria-label="화면 모양">
+      <option value="graphite">그래파이트</option><option value="midnight">미드나이트</option>
+      <option value="stone">스톤</option><option value="porcelain">포슬린</option><option value="editorial">에디토리얼</option>
+    </select>
+  </div>
+</header>
+<main></main>
+<div class="sr" role="status" id="status"></div>
+<dialog aria-labelledby="title"><form method="dialog"><h2 id="title"></h2><button aria-label="닫기">×</button></form><section id="contents"></section></dialog>
+<script type="module" src="app.js"></script>
+</body></html>
