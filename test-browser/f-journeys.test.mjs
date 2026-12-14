@@ -144,6 +144,12 @@ const cases=[
     assert.equal(Number(await hero.getAttribute("data-scenario-end")),450);
     await selected(p,"pension").click();
     assert.equal(Number(await hero.getAttribute("data-scenario-end")),240);
+    await toThumb(p).focus();
+    await p.keyboard.press("ArrowLeft");
+    await p.waitForFunction(()=>document.querySelector("[data-virtual-total]")?.dataset.scenarioEnd==="200");
+    assert.equal(await hero.innerText(),"200원");
+    await p.keyboard.press("ArrowRight");
+    await p.waitForFunction(()=>document.querySelector("[data-virtual-total]")?.dataset.scenarioEnd==="240");
     await actual(p).click();
     assert.ok(await hero.isHidden());
     assert.equal(await p.locator("[data-total]").innerText(),"120원");
