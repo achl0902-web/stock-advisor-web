@@ -825,6 +825,29 @@ function periodDock({ accounts = true } = {}) {
     fromScope = true;
     toggleSettings(settings.hidden);
   });
+  // WebKit may scroll the document instead of the nested fixed settings pane
+  // when a native date input receives focus in a short/landscape viewport.
+  // Reveal the focused control within the existing scroll container only.
+  const revealSetting = target => {
+    if (settings.hidden || !settings.contains(target) || !settings.clientHeight) return;
+    const frame = settings.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const scale = frame.height / settings.offsetHeight || 1;
+    const top = frame.top + settings.clientTop * scale;
+    const bottom = top + settings.clientHeight * scale;
+    const inset = 4 * scale;
+    if (rect.bottom > bottom - inset) settings.scrollTop += (rect.bottom - bottom + inset) / scale;
+    if (rect.top < top + inset) settings.scrollTop -= (top + inset - rect.top) / scale;
+  };
+  settings.addEventListener("focusin", e => {
+    const target = e.target;
+    revealSetting(target);
+    // Native focus scrolling can finish after focusin; correct it without
+    // moving the page or stealing focus from a different control.
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => {
+      if (document.activeElement === target) revealSetting(target);
+    });
+  });
   dock.addEventListener("keydown", e => {
     if (e.key === "Escape" && !settings.hidden) {
       e.preventDefault();
