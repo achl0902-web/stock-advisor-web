@@ -99,13 +99,19 @@ function referencePanel() {
 
 function eventsPanel(doc) {
   const now = todayKST();
-  const upcoming = (doc?.items || []).filter(x => x.date >= now)
+  const upcoming = (doc?.items || []).filter(x => (x.end_date || x.date) >= now)
     .sort((a,b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"));
   const major = upcoming.filter(x => x.kind !== "holiday");
   const holidays = upcoming.filter(x => x.kind === "holiday");
-  const rows = items => `<ul class="today-list">${items.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.date)}${x.time ? ` ${esc(x.time)} KST` : x.kind !== "holiday" ? (x.date_zone === "ET" ? " (미국 날짜) · 시간 미정" : " · 시간 미정") : ""}${x.sub ? ` · ${esc(x.sub)}` : ""}${x.stale ? " · 갱신 실패(이전 일정)" : x.status === "tentative" ? " · 잠정" : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
-  return `${major.length ? rows(major.slice(0,8)) : '<p class="hint">확인된 주요 발표 일정이 없습니다.</p>'}
-    ${major.length > 8 ? `<details><summary>이후 발표 일정 ${major.length-8}건</summary>${rows(major.slice(8))}</details>` : ""}
+  const priority = new Set(["cpi","ppi","pce","jobs","fomc","fomc_minutes","fed_chair","boj","ecb","gdp","ism_mfg","ism_services","retail","index_rebalance","options_expiry","discovered","conf_jpm","conf_gtc","conf_aacr","conf_asco","conf_wclc","conf_slas","conf_ces"]);
+  const topEarnings = new Set(["NVDA","ORCL","MSFT","AAPL","AMZN","GOOGL","META","AVGO","AMD","TSM","MU","ASML"]);
+  const urgent = major.filter(x => priority.has(x.kind) || (x.kind === "earnings" && topEarnings.has(x.code)));
+  const chosen = new Set();
+  for (const x of [...urgent.slice(0,6), ...major]) { if (chosen.size >= 8) break; chosen.add(x); }
+  const first = major.filter(x => chosen.has(x)), rest = major.filter(x => !chosen.has(x));
+  const rows = items => `<ul class="today-list">${items.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.date)}${x.end_date && x.end_date !== x.date ? ` ~ ${esc(x.end_date)}` : ""}${x.time ? ` ${esc(x.time)} KST` : x.kind !== "holiday" ? (x.date_zone ? ` (${x.date_zone === "ET" || x.date_zone.startsWith("America/") ? "미국" : "현지"} 날짜) · 시간 미정` : " · 시간 미정") : ""}${x.sub ? ` · ${esc(x.sub)}` : ""}${x.stale ? " · 갱신 실패(이전 일정)" : x.status === "tentative" ? " · 잠정" : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
+  return `${major.length ? rows(first) : '<p class="hint">확인된 주요 발표 일정이 없습니다.</p>'}
+    ${rest.length ? `<details><summary>그 외 발표 일정 ${rest.length}건</summary>${rows(rest)}</details>` : ""}
     ${holidays.length ? `<details><summary>거래소 운영 일정 ${holidays.length}건</summary>${rows(holidays)}</details>` : ""}
     ${doc?.errors?.length ? '<p class="hint" role="status">일부 일정 수집 실패 · 최신 일정이 누락될 수 있습니다.</p>' : ""}`;
 }
