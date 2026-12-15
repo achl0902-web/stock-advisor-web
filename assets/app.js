@@ -9,6 +9,7 @@ import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPerio
 import { homeOf, arrive, play, remember, goBackTo, bindNavigation, restoreSource } from "./navigate.js";
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
+import { outline } from "./folio.js";
 import { bindPeek } from "./peek.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
@@ -83,6 +84,7 @@ function route({ keep = false } = {}) {
     setTab(homeOf(path)); // 누른 탭은 바로 켜진다
     clearPeriodDock(); showMarket(false);
     view.innerHTML = loadingView("판단 기록을 읽는 중…");
+    outline(view);
     scrollTo(0, 0);
     completeModel().then(() => { if (currentPath() === want) route({ keep }); }, () => {});
     return;
@@ -104,14 +106,33 @@ function route({ keep = false } = {}) {
     clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
     setTab(tab);
     showMarket(path === "market");
-    if (path === "market") { scrollTo(0, move.y); return; }
+    if (path === "market") { outline(view); scrollTo(0, move.y); return; }
     document.body.classList.toggle("narrow", !!width); // 목록 화면은 넓은 모니터에서도 읽기 좋은 폭으로
     if (from === path || !takeOut(path)) {
       settled.delete(path);
-      try { Promise.resolve(render()).then(() => settled.add(path)).catch(fail); } catch (e) { fail(e); }
+      try { Promise.resolve(render()).then(() => { settled.add(path); if (lastPath === path) outline(view); }).catch(fail); } catch (e) { fail(e); }
     }
+    outline(view);
     scrollTo(0, move.y);
     restoreSource(move.source);
+    // WebKit은 시장 스타일을 걷어낸 프레임에 아직 잘못된 행 높이로 스크롤을 보정한다.
+    // 같은 방문·같은 행일 때에만 첫 레이아웃 직후 원래 위치에 한 번 더 맞춘다.
+    if (from === "market" && move.source && move.y) {
+      const row = document.activeElement;
+      const readyBy = performance.now() + 600;
+      const align = () => {
+        if (!row?.isConnected || document.activeElement !== row || lastPath !== path) return;
+        if (getComputedStyle(view).display !== "grid" && performance.now() < readyBy) {
+          requestAnimationFrame(align);
+          return;
+        }
+        requestAnimationFrame(() => {
+          if (row.isConnected && document.activeElement === row && lastPath === path && Math.abs(scrollY - move.y) > 2)
+            scrollTo(0, move.y);
+        });
+      };
+      requestAnimationFrame(align);
+    }
   };
   const row = p => view.querySelector(`a[href="#/${p.replace(/["\\]/g, "")}"] b`);
   play(move.kind, draw, {

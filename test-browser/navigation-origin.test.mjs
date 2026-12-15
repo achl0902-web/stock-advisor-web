@@ -53,7 +53,10 @@ for (const width of [390, 1280]) {
   }));
 
   test(`시트에서 판단으로 갔다가 복귀하면 보던 보유 행부터 키보드 탐색이 이어진다 (${width})`, { timeout: 60000 }, () => stage(width, async (p, row) => {
+    // 넓은 원장에서는 첫 보유 행이 처음부터 보인다. 일부러 머리글을 넘겨 복귀 위치를 시험한다.
+    await row.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - 145));
     const y = await p.evaluate(() => scrollY);
+    assert.ok(y > 0, "맨 위가 아닌 위치에서 시작한다");
     await openRun(p, row);
     await p.locator(".back").click();
     await row.waitFor();

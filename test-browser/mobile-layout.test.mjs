@@ -1022,9 +1022,15 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
           // F안(2026-12-07 사용자 승인): 숫자 → 기간 → 차트 → 시세 상태 → 계좌 비교 → 보유 → 상세.
           // 계좌·기간 조작부는 콘텐츠가 아니라 하단 기간 도크에 있어 별도로 확인한다.
           const selectors=[".asset-scope",".asset-basis","[data-total]",".perf",".asset-period-label","[data-trend-chart]",".price-status","[data-asset-compare]",".asset-holdings",".asset-detail"];
-          return selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {s,top:r.top,bottom:r.bottom};});
+          return selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {s,top:r.top,bottom:r.bottom,left:r.left,right:r.right};});
         });
-        assert.ok(geometry.every((r,i)=>!i||r.top>=geometry[i-1].top),"document order matches visual hierarchy");
+        const order = width >= 1130 ? geometry.filter(r => r.s !== ".asset-holdings") : geometry;
+        assert.ok(order.every((r,i)=>!i||r.top>=order[i-1].top),"document order matches visual hierarchy in each column");
+        if (width >= 1130) {
+          const holdings = geometry.find(r=>r.s === ".asset-holdings");
+          assert.ok(holdings.top < 844 && order.every(r => r.right <= holdings.left),
+            "holdings are in a distinct visible column alongside performance");
+        }
         assert.ok(geometry.slice(0,5).every(r=>r.bottom<=844),"scope, basis, amount, performance and period above fold");
         assert.ok(geometry[5].top<=844,"value chart starts in the first viewport");
         const dockGeometry=await page.evaluate(()=>{

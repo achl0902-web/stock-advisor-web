@@ -892,7 +892,8 @@ function periodDock({ accounts = true } = {}) {
   // 비게 된 상단 껍데기는 남기지 않는다. CSS로 숨기는 임시 조치가 아니다.
   view.querySelectorAll(".range").forEach(sec => { if (!sec.querySelector("*")) sec.remove(); });
   view.querySelectorAll(".asset-controls").forEach(box => { if (!box.querySelector("*")) box.remove(); });
-  view.append(dock);
+  if (accounts && !window.saFamily) view.prepend(dock);
+  else view.append(dock);
   watchDock(dock);
   dock.addEventListener("focusin", () => dock.classList.remove("is-tucked"));
   dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {

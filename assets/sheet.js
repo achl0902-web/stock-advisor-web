@@ -140,7 +140,15 @@ export function refillSheet({ title, html }, selection) {
 function room(el, on) {
   const at = el?.getBoundingClientRect().top;
   document.documentElement.classList.toggle("has-side", on);
-  if (at != null && el.isConnected) scrollBy(0, el.getBoundingClientRect().top - at);
+  const root = document.documentElement;
+  if (!on) root.style.removeProperty("--side-floor");
+  if (at != null && el.isConnected) {
+    const wanted = scrollY + el.getBoundingClientRect().top - at;
+    // 두 면을 한 열로 접을 때 짧은 보유 목록 아래에도 원행을 고정할 여백을 허용한다.
+    if (on && wanted + innerHeight > root.scrollHeight)
+      root.style.setProperty("--side-floor", Math.ceil(wanted + innerHeight) + "px");
+    scrollTo(0, wanted);
+  }
 }
 function finish() {
   const s = sheet; sheet = null; anim = null;

@@ -129,7 +129,7 @@ function qldBrief() {
   const state1 = pending ? (s.next === "in" ? "다음 거래일 복귀" : "다음 거래일 이탈") : out ? "이탈 중 · SGOV 대기" : "QLD 보유 중";
   const back = out ? (pending ? "다음 거래일" : md(rg?.date) || "전망 없음") : "보유 중";
   return `<section class="panel today-qld ${out || pending ? "is-out" : ""}">${head("QLD 전략", link)}
-    <dl class="today-qld-rows"><div><dt>상태</dt><dd>${esc(state1)}</dd></div><div><dt>복귀일</dt><dd class="fig">${esc(back)}</dd></div></dl>
+    <dl class="today-qld-rows"><div><dt>상태</dt><dd>${esc(state1)}</dd></div><div><dt>${out && !pending && md(rg?.date) ? "예상 복귀일" : "복귀일"}</dt><dd class="fig">${esc(back)}</dd></div></dl>
     <p class="hint">가상 전략 · 실계좌 지시와 별도${s.stale ? " · 최신 종가 미확인" : ""}</p></section>`;
 }
 
