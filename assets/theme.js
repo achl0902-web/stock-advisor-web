@@ -1,5 +1,5 @@
-// 판단 일지·시세판·QLD 백테스터 공용 화면 모양(Look). 기본은 그래파이트.
-// 선택은 이 기기(localStorage "sa:theme")에만 저장하고, <html data-palette>로 적용한다. 색 값은 tokens.css(백테스터는 ui.css)에 있다.
+// 판단 일지·시세판 공용 화면 모양(Look). 기본은 그래파이트.
+// 선택은 이 기기(localStorage "sa:theme")에만 저장하고, <html data-palette>로 적용한다. 색 값은 tokens.css에 있다.
 // 화면이 깜빡이지 않게 <head>에서 동기로 읽는다. [data-theme-switch] 자리에 지금 모양 단추를 그리고, 누르면 고르는 목록이 열린다.
 // 이전 팔레트 id(black·cobalt·espresso·storm)는 가장 가까운 새 모양으로 옮긴다.
 (function () {
@@ -10,6 +10,8 @@
     { id: "stone", label: "스톤", base: "#141311", panel: "#1d1b18", accent: "#a9c7a1" },
     { id: "porcelain", label: "포슬린", base: "#f6f6f3", panel: "#ffffff", accent: "#17181a" },
     { id: "editorial", label: "에디토리얼", base: "#f5f2ec", panel: "#fbf9f5", accent: "#1a1a18" },
+    { id: "obsidian", label: "옵시디언", base: "#101011", panel: "#1B1B1D", accent: "#DAC7A2" },
+    { id: "silver", label: "실버", base: "#F1F4F8", panel: "#FFFFFF", accent: "#334A60" },
   ];
   var LEGACY = { black: "graphite", cobalt: "midnight", espresso: "stone", storm: "graphite" };
   var byId = function (id) { return THEMES.filter(function (t) { return t.id === id; })[0]; };
@@ -68,7 +70,14 @@
       b.addEventListener("click", function () { set(t.id); close(); btn.focus(); });
       menu.appendChild(b);
     });
-    function open() { menu.hidden = false; btn.setAttribute("aria-expanded", "true"); (menu.querySelector("[aria-checked=true]") || menu.firstChild).focus(); }
+    // 가로 화면에서도 마지막 항목으로 이동할 때 문서가 아니라 목록 안에서만 스크롤한다.
+    function focusItem(item) {
+      item.focus({ preventScroll: true });
+      var top = item.offsetTop, bottom = top + item.offsetHeight;
+      if (top < menu.scrollTop) menu.scrollTop = top;
+      else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+    }
+    function open() { menu.hidden = false; btn.setAttribute("aria-expanded", "true"); focusItem(menu.querySelector("[aria-checked=true]") || menu.firstChild); }
     function close() { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); }
     btn.addEventListener("click", function () { menu.hidden ? open() : close(); });
     document.addEventListener("click", function (e) { if (!menu.hidden && !el.contains(e.target)) close(); });
@@ -76,7 +85,7 @@
       if (e.key === "Escape" && !menu.hidden) { close(); btn.focus(); }
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !menu.hidden) {
         var items = [].slice.call(menu.children), i = items.indexOf(document.activeElement);
-        items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+        focusItem(items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]);
         e.preventDefault();
       }
     });

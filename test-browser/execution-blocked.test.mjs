@@ -1,5 +1,6 @@
 // 실행 차단 표시(R1·R2) 실제 브라우저 회귀 + 기간 프리셋 선택 문법(R3) 팔레트 검증.
 // 합성 데이터만 쓴다. 실제 주문·알림은 만들지 않는다.
+import { palettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -98,15 +99,13 @@ test("R1·R2: brief·plan 차단 불일치 시 차단 쪽이 우선되고 구버
   });
 });
 
-const PALETTES = ["graphite", "midnight", "stone", "porcelain", "editorial"];
-
-test("R3: 기간 프리셋 선택은 다섯 팔레트에서 색 외에도 구분된다", { timeout: 180000 }, async () => {
+test("R3: 기간 프리셋 선택은 모든 팔레트에서 색 외에도 구분된다", { timeout: 180000 }, async () => {
   const server = await serveDemo();
   let browser;
   try {
     browser = await launchBrowser();
     const origin = new URL(server.url).origin;
-    for (const palette of PALETTES) {
+    for (const palette of palettes) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
         await context.addInitScript((id) => localStorage.setItem("sa:theme", id), palette);

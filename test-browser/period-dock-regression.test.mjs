@@ -1,6 +1,7 @@
 // 기간 도크 회귀: 손잡이·선택 구간·날짜가 같은 좌표계를 쓰는지
 // getBoundingClientRect 수치로 확인한다. DOM 존재나 path 데이터만으로는 부족하다.
 // (실제 iPhone Safari는 이 파일로 검증하지 않는다 — WebKit headless와 구분해 기록한다.)
+import { demoPalettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -107,9 +108,9 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
     await page.keyboard.press("ArrowRight");
     assert.notEqual(await fromThumb.getAttribute("aria-valuetext"), spoken, "정밀 조정에서 손잡이 키보드 조작이 안 됨");
 
-    // 6. 다섯 팔레트에서 프리셋 선택 구분과 44px 터치 영역이 유지된다.
+    // 6. 모든 팔레트에서 프리셋 선택 구분과 44px 터치 영역이 유지된다.
     await page.locator('[data-dock-period="all"]').click();
-    for (const palette of ["default", "midnight", "stone", "porcelain", "editorial"]) {
+    for (const palette of demoPalettes) {
       if (palette === "default") await page.evaluate(() => document.documentElement.removeAttribute("data-palette"));
       else await page.evaluate((p) => { document.documentElement.dataset.palette = p; }, palette);
       const pressed = page.locator('.period-dock-presets button[aria-pressed="true"]').first();
