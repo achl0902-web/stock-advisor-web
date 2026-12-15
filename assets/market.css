@@ -14,7 +14,7 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); fo
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
-.is-up { color: var(--up); } .is-down { color: var(--down); } .is-flat { color: var(--sub); }
+.is-up { color: var(--up-ink); } .is-down { color: var(--down-ink); } .is-flat { color: var(--sub); }
 .sub { color: var(--sub); font-size: 12.5px; }
 
 body { max-width: 1480px; margin: 0 auto; padding-block: calc(10px + env(safe-area-inset-top, 0px)) calc(var(--tab-h) + 36px + env(safe-area-inset-bottom, 0px)); padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 10px; }
@@ -103,7 +103,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .w-head span { font-variant-numeric: tabular-nums; }
 .w-row { width: 100%; min-height: 48px; display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; gap: 8px; align-items: center; padding: 8px 4px; border-radius: 8px; }
 .w-row:hover { background: var(--raised); }
-.w-row.is-active { background: var(--accent-wash); box-shadow: inset 3px 0 var(--accent); }
+.w-row.is-active { background: var(--read-surface); box-shadow: inset 3px 0 var(--accent); }
 .w-name { display: grid; min-width: 0; }
 .w-name b { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-name small { color: var(--sub); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -117,9 +117,10 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .ladder-price .extended-note { max-width: 180px; margin-left: auto; }
 .w-quote b { font-family: var(--font-fig); font-weight: 600; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .chip { font-style: normal; font-family: var(--font-fig); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 5px; min-width: 58px; text-align: right; }
-.chip.is-up { background: color-mix(in srgb, var(--up) 14%, transparent); }
-.chip.is-down { background: color-mix(in srgb, var(--down) 14%, transparent); }
+.chip.is-up { background: color-mix(in srgb, var(--up) 6%, transparent); }
+.chip.is-down { background: color-mix(in srgb, var(--down) 7%, transparent); }
 .chip.is-flat { background: var(--raised); }
+.w-row.is-active .chip { background: none; }
 
 /* ladder — the one bold piece */
 .ladder { display: grid; gap: 10px; }
@@ -252,9 +253,11 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .tick-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .tick-row { flex-wrap: wrap; }
 .tick-last { white-space: normal; overflow-wrap: anywhere; }
-.selected-quote { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:start; gap:8px 16px; padding:12px 14px; border-bottom:1px solid var(--line); }
+.selected-quote { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:baseline; gap:8px 16px; padding:12px 14px; border-bottom:1px solid var(--line); }
 .selected-identity, .selected-price { min-width:0; overflow-wrap:anywhere; }
 .selected-identity h2 { font-size:clamp(18px,3vw,24px); line-height:1.25; }
+.selected-identity .sub, .fresh-times { font-variant-numeric: tabular-nums; }
+.selected-identity .sub { letter-spacing: .025em; }
 .selected-price { display:grid; gap:2px; justify-items:end; text-align:right; }
 .selected-price b { font-family:var(--font-fig); font-size:clamp(22px,5vw,30px); font-variant-numeric:tabular-nums; line-height:1.15; }
 .selected-stale { color:var(--warn); font-size:12px; }
@@ -281,3 +284,11 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .chart-open, .chart-close { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-top: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 600; text-align: center; }
 .chart-close { color: var(--sub); font-weight: 500; }
 .chart-open:focus-visible, .chart-close:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+
+/* 지표 값은 읽기용 잉크, 가는 밑줄은 기존 차트 선과 같은 색. 렌더러·지표 색 자체는 바꾸지 않는다. */
+@supports (-webkit-text-fill-color: currentColor) {
+  @media (forced-colors: none) {
+    #root .fnc-ind > b[data-tip] { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 -1px currentColor; font-variant-numeric: tabular-nums; }
+    #root .fnc-avatar-initial { -webkit-text-fill-color: var(--ink); }
+  }
+}
