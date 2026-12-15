@@ -6,7 +6,10 @@
 
 :root {
   --period-dock-h: 0px;
+  --glass-opacity: 93%;
+  --modal-scrim: .5;
   --accent-wash: color-mix(in srgb, var(--accent) 16%, transparent);
+  --read-surface: color-mix(in srgb, var(--accent) 7%, transparent);
   --up-wash: color-mix(in srgb, var(--up) 16%, transparent);
   --down-wash: color-mix(in srgb, var(--down) 18%, transparent);
   --warn-wash: color-mix(in srgb, var(--warn) 14%, transparent);
@@ -55,6 +58,7 @@
 }
 /* 미드나이트 — 깊은 남청, 차가운 흰 글자, 하늘색 강조 */
 :root[data-palette="midnight"] {
+  --glass-opacity: 90%;
   color-scheme: dark;
   --bg: #0A0F1C;
   --panel: #121A2B;
@@ -78,6 +82,7 @@
 }
 /* 스톤 — 따뜻한 먹색, 미색 글자, 세이지 강조 */
 :root[data-palette="stone"] {
+  --glass-opacity: 91%;
   color-scheme: dark;
   --bg: #141311;
   --panel: #1D1B18;
@@ -101,6 +106,8 @@
 }
 /* 포슬린 — 밝은 유백 바탕, 잉크 글자 */
 :root[data-palette="porcelain"] {
+  --glass-opacity: 94%;
+  --modal-scrim: .31;
   color-scheme: light;
   --bg: #F6F6F3;
   --panel: #FFFFFF;
@@ -124,6 +131,7 @@
 }
 /* 에디토리얼 — 종이 바탕, 명조 숫자, 괘선 중심(C 컨셉) */
 :root[data-palette="editorial"] {
+  --modal-scrim: .29;
   color-scheme: light;
   --bg: #F5F2EC;
   --panel: #FBF9F5;
@@ -199,7 +207,7 @@
 /* ---------- F안 P2: 조작 레이어 ----------
    유리 재질은 하단 도크(와 이후 기간 칩 줄)에만 쓴다. 콘텐츠 위에 유리를 겹치지 않는다(DESIGN_SEED §7).
    에디토리얼은 유리 대신 종이 띠와 위 괘선. 투명도 줄이기 설정에서는 불투명 패널. */
-:root { --glass: color-mix(in srgb, var(--panel) 66%, transparent); --glass-edge: color-mix(in srgb, var(--ink) 14%, transparent); --glass-blur: blur(24px) saturate(1.6); }
+:root { --glass: color-mix(in srgb, var(--panel) var(--glass-opacity), transparent); --glass-edge: color-mix(in srgb, var(--ink) 14%, transparent); --glass-blur: blur(20px) saturate(1.25); }
 html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); --glass-blur: none; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--panel); --glass-blur: none; } }
 @media (max-width: 1023px) {
@@ -218,7 +226,11 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
   }
   .tabbar a { border-radius: 27px; flex-direction: column; flex-wrap: nowrap; gap: 3px; font-size: 11px; font-weight: 500; min-height: 0; }
   .tabbar svg { width: 22px; height: 22px; }
-  .tabbar a[aria-current="page"] { color: var(--accent); background: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+  .tabbar a { position: relative; }
+  .tabbar a[aria-current="page"] { color: var(--accent); background: transparent; box-shadow: none; }
+  /* 한 아이콘 아래 한 줄. 세로 획처럼 보이는 둥근 그림자 대신 선택이 끝난 지점에 짧은 선을 둔다. */
+  .tabbar a[aria-current="page"]::after { content: ""; position: absolute; inset: auto 0 3px; width: 22px; height: 2px; margin-inline: auto; background: currentColor; border-radius: 1px; pointer-events: none; }
+  :root[data-palette="editorial"] .tabbar a[aria-current="page"]::after { display: none; }
   :root[data-palette="editorial"] .tabbar { left: 0; right: 0; bottom: 0; max-width: none; border-radius: 0; height: calc(58px + env(safe-area-inset-bottom, 0px)); padding: 0 0 env(safe-area-inset-bottom, 0px); box-shadow: inset 0 1px 0 var(--ink); }
   :root[data-palette="editorial"] .tabbar a { border-radius: 0; font-size: 14px; }
   :root[data-palette="editorial"] .tabbar svg { display: none; }
