@@ -8,6 +8,7 @@
   --period-dock-h: 0px;
   --glass-opacity: 93%;
   --modal-scrim: .5;
+  --elevation-ink: rgba(0, 0, 0, .28);
   --accent-wash: color-mix(in srgb, var(--accent) 16%, transparent);
   --read-surface: color-mix(in srgb, var(--accent) 7%, transparent);
   --up-wash: color-mix(in srgb, var(--up) 16%, transparent);
@@ -39,11 +40,11 @@
   --bg: #000000;
   --panel: #161618;
   --raised: #242426;
-  --line: #333336;
+  --line: #2C2D31;
   --grid: #18181a;
   --ink: #F5F5F7;
   --sub: #ACACB3;
-  --dim: #8E8E94;
+  --dim: #98989F;
   --up: #FF5A4E;
   --down: #3D8BFF;
   --up-ink: #FF6B5E;
@@ -62,12 +63,12 @@
   color-scheme: dark;
   --bg: #0A0F1C;
   --panel: #121A2B;
-  --raised: #1D2740;
-  --line: #2A3653;
+  --raised: #1B263A;
+  --line: #263249;
   --grid: #101727;
   --ink: #E9EEF8;
-  --sub: #AFBBD3;
-  --dim: #8D9AB4;
+  --sub: #B4C0D5;
+  --dim: #97A4BC;
   --up: #FF6E64;
   --down: #4F9BFF;
   --up-ink: #FF7A70;
@@ -87,11 +88,11 @@
   --bg: #141311;
   --panel: #1D1B18;
   --raised: #2B2824;
-  --line: #3A3631;
+  --line: #36332D;
   --grid: #191815;
   --ink: #EEE9E0;
   --sub: #B8B1A5;
-  --dim: #999286;
+  --dim: #A0998C;
   --up: #EC7A5E;
   --down: #6A9EE0;
   --up-ink: #F08468;
@@ -108,6 +109,7 @@
 :root[data-palette="porcelain"] {
   --glass-opacity: 94%;
   --modal-scrim: .31;
+  --elevation-ink: rgba(28, 32, 38, .12);
   color-scheme: light;
   --bg: #F6F6F3;
   --panel: #FFFFFF;
@@ -119,13 +121,13 @@
   --dim: #636569;
   --up: #D7362A;
   --down: #2E6FD8;
-  --up-ink: #BF2E22;
-  --down-ink: #2563C9;
+  --up-ink: #B92E27;
+  --down-ink: #205DC0;
   --flat: #65676B;
   --warn: #865900;
   --accent: #17181A;
   --accent-ink: #FFFFFF;
-  --virtual: #7C4DDB;
+  --virtual: #7245CF;
   --focus: #2563C9;
   --line-strong: #7E8084;
 }
@@ -140,16 +142,16 @@
   --grid: #ECE7DE;
   --ink: #1A1A18;
   --sub: #5C5A55;
-  --dim: #6A665E;
+  --dim: #686259;
   --up: #B4382A;
   --down: #2F5E9E;
-  --up-ink: #B4382A;
-  --down-ink: #2F5E9E;
+  --up-ink: #AD3327;
+  --down-ink: #2D5C96;
   --flat: #6A665E;
   --warn: #7E560A;
   --accent: #1A1A18;
   --accent-ink: #F5F2EC;
-  --virtual: #7A5B9A;
+  --virtual: #73538E;
   --focus: #2F5E9E;
   --line-strong: #7F7A70;
   --font-fig: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "AppleMyungjo", serif;
@@ -222,7 +224,7 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
     height: var(--tab-h); min-height: 0; padding: 4px; gap: 0;
     border: 0; border-radius: 31px;
     background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px rgba(0, 0, 0, .28);
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px var(--elevation-ink);
   }
   .tabbar a { border-radius: 27px; flex-direction: column; flex-wrap: nowrap; gap: 3px; font-size: 11px; font-weight: 500; min-height: 0; }
   .tabbar svg { width: 22px; height: 22px; }

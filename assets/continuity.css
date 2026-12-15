@@ -80,7 +80,7 @@ html[data-nav="back"] { --way: -1; }
 .sheet::backdrop { background: none; }
 .sheet-shade { position: absolute; inset: 0; background: rgba(0, 0, 0, var(--modal-scrim)); }
 .sheet-panel:focus { outline: none; }
-.sheet-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: min(88dvh, 820px); margin-inline: auto; display: flex; flex-direction: column; background: var(--panel); border-radius: 22px 22px 0 0; box-shadow: inset 0 .5px 0 var(--glass-edge), 0 -12px 40px rgba(0, 0, 0, .35); will-change: transform; }
+.sheet-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: min(88dvh, 820px); margin-inline: auto; display: flex; flex-direction: column; background: var(--panel); border-radius: 22px 22px 0 0; box-shadow: inset 0 .5px 0 var(--glass-edge), 0 -12px 40px var(--elevation-ink); will-change: transform; }
 /* 위로 당겼을 때 아래가 비어 보이지 않게 종이를 조금 더 길게 둔다 */
 .sheet-panel::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 80px; background: var(--panel); }
 .sheet-bar { position: relative; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; padding: 22px 10px 12px 20px; touch-action: none; }
@@ -123,7 +123,7 @@ html.has-side { --side: min(440px, 40vw); }
 html.has-side .wrap { margin-right: calc(var(--side) + 28px); max-width: calc(100vw - var(--rail) - var(--side) - 56px); }
 html.has-side .period-dock { right: calc(var(--side) + 28px); width: min(420px, calc(100vw - var(--rail) - var(--side) - 84px)); }
 .is-side .sheet-shade, .is-side .sheet-grab, .is-side .sheet-panel::after { display: none; }
-.is-side .sheet-panel { top: 0; max-width: none; max-height: none; border-radius: 0; box-shadow: inset 1px 0 0 var(--line), -18px 0 40px rgba(0, 0, 0, .22); }
+.is-side .sheet-panel { top: 0; max-width: none; max-height: none; border-radius: 0; box-shadow: inset 1px 0 0 var(--line), -18px 0 40px var(--elevation-ink); }
 .is-side .sheet-bar { touch-action: auto; padding-top: 24px; }
 @media (prefers-reduced-motion: reduce) { .sheet *, .tabbar::before, .period-dock * { transition: none !important; animation: none !important; } }
 

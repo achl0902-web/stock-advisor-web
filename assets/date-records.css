@@ -19,23 +19,24 @@
 }
 .day-grid > span { color: var(--sub); font-size: 12px; padding: 4px 0; }
 .day-grid button { display: grid; place-items: center; position: relative; font-variant-numeric: tabular-nums; }
+.day-grid button:focus-visible { outline-offset: -4px; }
 .day-grid button[aria-current] { text-decoration: underline; text-underline-offset: 3px; }
 .day-grid button[aria-pressed="true"] { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
 .day-month b, .day-row small { font-variant-numeric: tabular-nums; }
-:root[data-palette="editorial"] .day-grid button[aria-pressed="true"] { border-radius: 0; background: var(--raised); }
+:root[data-palette="editorial"] :is(.day-month b, .day-panel h3) { font-family: var(--font-fig); }
 :root[data-palette="editorial"] .day-kind { border: 0; border-radius: 0; padding-inline: 0; }
 .day-grid button i { position: absolute; width: 4px; height: 4px; border-radius: 50%; bottom: 4px; background: var(--sub); }
 .day-rows { padding: 0; margin: 0; list-style: none; }
 .day-rows li + li { border-top: 1px solid var(--line); }
 .day-rows .rr { border-top: 0; }
-.day-row { display: grid; grid-template-columns: minmax(0, 5.2em) minmax(0, 1fr) auto; gap: 7px; align-items: baseline; min-height: 44px; padding: 7px 0; }
+.day-row { display: grid; grid-template-columns: minmax(0, 4.9em) minmax(0, 1fr) auto; gap: 7px; align-items: baseline; min-height: 44px; padding: 7px 0; }
 .day-kind { color: var(--sub); font-size: 12px; font-weight: 600; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-item); justify-self: start; max-width: 100%; }
 .day-row div > small { display: block; color: var(--sub); }
 .day-row div { min-width: 0; overflow-wrap: anywhere; }
 .day-rows .more { white-space: nowrap; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
 @media (max-width: 360px) {
   .day-grid { margin-inline: -10px; }
-  .day-row { grid-template-columns: minmax(0, 5.2em) minmax(0, 1fr); gap: 1px 6px; }
+  .day-row { grid-template-columns: minmax(0, 4.9em) minmax(0, 1fr); gap: 1px 6px; }
   .day-rows .more { grid-column: 2; justify-self: start; }
 }
 @media (forced-colors: active) {

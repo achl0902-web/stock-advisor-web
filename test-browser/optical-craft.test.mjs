@@ -4,11 +4,11 @@ import { serveDemo, launchBrowser } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 const palettes=["graphite","midnight","stone","porcelain","editorial"];
-async function stage(w,h,work) {
+async function stage(w,h,work,fixture={}) {
   const server=await serveDemo(), origin=new URL(server.url).origin,browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:w,height:h},isMobile:w<800,hasTouch:w<800,reducedMotion:"reduce"});
-    await mockProduction(context,origin,{expanded:true,long:true,fullRoutes:true,f3History:true,f3Orders:true,f3Records:true, fixedTime:"2026-12-02T08:00:00Z", extraRaw:{
+    await mockProduction(context,origin,{...fixture,expanded:true,long:true,fullRoutes:true,f3History:true,f3Orders:true,f3Records:true, fixedTime:"2026-12-02T08:00:00Z", extraRaw:{
       "reports/events.json":{items:[{date:"2026-12-02",title:"합성 장기 가격 변동 참고",status:"confirmed"},{date:"2026-12-02",title:"같은 날짜 잠정 지표",status:"tentative"}]},
     }});
     const p=await context.newPage(),errors=[];
@@ -68,6 +68,14 @@ test("다섯 모양의 숫자·관심가·판단 도장: 겹쳐진 배경에서�
     await p.evaluate(t=>window.saTheme.set(t),theme);
     assert.ok(await stamp.evaluate(contrast)>=4.5,theme+" 매수 판단 도장");
   }
+  await p.locator("#run-results .rr").filter({has: p.locator(".mark-up")}).first().click();
+  const seal=p.locator(".run .hero .seal-up i").first();
+  await seal.waitFor();
+  for(const theme of palettes){
+    await p.evaluate(t=>window.saTheme.set(t),theme);
+    const ratio=await seal.evaluate(contrast);
+    assert.ok(ratio>=4.5,theme+" 상세 판단 도장 "+ratio);
+  }
 }));
 
 test("좁은 폭과 낮은 화면에서 화면 모양 메뉴·달력 선택과 키보드 초점이 가려지지 않는다",{timeout:60000},()=>stage(320,568,async(p,o)=>{
@@ -119,3 +127,30 @@ test("본문 글자 200% 스트레스 검사에서도 기간 버튼 글자가 �
     return Array.from(range.getClientRects()).some(t=>t.left<r.left-.5||t.right>r.right+.5||t.top<r.top-.5||t.bottom>r.bottom+.5);
   }).map(e=>e.textContent)),[]);
 }));
+
+test("평가액과 투자원금은 실제·가상의 선과 범례가 일치한다", {timeout:60000}, () => stage(390,844,async(p,o)=>{
+  await p.goto(o+"/log.html#/assets");
+  await p.locator("[data-dock-more]").click();
+  await p.locator(".gift-settings summary").click();
+  for(const theme of palettes){
+    await p.evaluate(t=>window.saTheme.set(t),theme);
+    for(const mode of ["without","actual"]){
+      await p.locator(`[data-gift-mode="${mode}"]`).click();
+      const chart=p.locator("[data-trend-chart]");
+      const styles=await chart.evaluate(el=>{
+        const style=selector=>getComputedStyle(el.querySelector(selector));
+        return {
+          virtual:!!el.closest(".is-virtual"), line:style(".ln-path").stroke,
+          key:style(".k-v").borderTopColor, keyStyle:style(".k-v").borderTopStyle,
+          ref:style(".ln-ref").stroke, refKey:style(".k-p").borderTopColor,
+          refStyle:style(".k-p").borderTopStyle,
+        };
+      });
+      assert.equal(styles.virtual,mode==="without");
+      assert.equal(styles.line,styles.key,theme+" "+mode+" 평가액");
+      assert.equal(styles.ref,styles.refKey,theme+" "+mode+" 원금");
+      assert.equal(styles.keyStyle,"solid"); assert.equal(styles.refStyle,"dashed");
+      assert.equal(await p.locator(".gift-scenario-label").count(),mode==="without"?1:0);
+    }
+  }
+},{gift:true}));
