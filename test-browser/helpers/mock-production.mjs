@@ -21,6 +21,7 @@ export async function mockProduction(context, origin, options = {}) {
   let boardHead = "board-head", boardTree = tree(board, "board");
   const seen = [], unexpected = [];
   let fail = null;
+  if (options.share) await context.addInitScript(() => { localStorage.setItem("sa:share", JSON.stringify({token:"SHARE_CANARY_TOKEN"})); });
   await context.addInitScript(({ origin, connected }) => {
     if (location.origin === origin && connected && localStorage.getItem("sa:view") !== "family" && !sessionStorage.getItem("synthetic-initialized")) {
       localStorage.setItem("sa:settings", JSON.stringify({owner:"synthetic",repo:"synthetic",token:"PRIVATE_CANARY_TOKEN"}));
@@ -34,7 +35,8 @@ export async function mockProduction(context, origin, options = {}) {
       return route.fulfill({status:200,json:{date:dates[1],regime:"out",next:"out",axes:[true,false,true,true],votes:3,fresh:{valid_until:"2099-01-01",data_last:dates[1]},forecast:{v:2,date:dates[1],H:60,ck:[5,10,20,40,60],items:[{k:"regime",now:0,date:"2026-12-10",q1:"2026-12-08",q3:"2026-12-24",p:5,cdf:[.51,.59,.82,.93,.96]}]}},headers:{"access-control-allow-origin":"*"}});
     }
     if (u.origin !== "https://api.github.com") return route.abort();
-    const path = u.pathname.replace(/^\/repos\/synthetic\/synthetic\//,"");
+    // share: 가족용 토큰은 고정된 저장소 이름으로 읽는다. 응답은 역시 합성 데이터다.
+    const path = u.pathname.replace(options.share ? /^\/repos\/achl0902-web\/stock-advisor\// : /^\/repos\/synthetic\/synthetic\//,"");
     seen.push({path, method:route.request().method()});
     const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});

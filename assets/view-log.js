@@ -7,7 +7,7 @@ const PREMORTEM = { skip: "생략", pass: "통과", revise: "계획 수정", blo
 
 /* ---------- 판단 목록 ---------- */
 let acct = "all";
-let query = "";
+let query = "", linked = false; // linked: 다른 화면의 링크로 들어온 검색어(기록 탭으로 다시 오면 남기지 않는다)
 
 let scoped = false; // 자산에서 고른 계좌·기간으로 거르기(기본은 모든 판단)
 function matchedRuns() {
@@ -66,7 +66,8 @@ function scopeToggle() {
 }
 
 export function renderRuns(initialQuery = null) {
-  if (initialQuery != null) query = String(initialQuery);
+  if (initialQuery != null) { query = String(initialQuery); linked = true; }
+  else if (linked) { query = ""; linked = false; }
   const m = state.model;
   const done = shownRuns();
   const keys = ACCOUNT_ORDER.filter(k => done.some(r => r.accountKey === k));
@@ -92,7 +93,7 @@ export function renderRuns(initialQuery = null) {
     ].filter(Boolean).join("과 ")}은 뺐습니다.</p>` : ""}`;
   const search = view.querySelector("#run-search");
   search.value = query;
-  search.addEventListener("input", () => { query = search.value; renderRunResults(); });
+  search.addEventListener("input", () => { query = search.value; linked = false; renderRunResults(); });
   renderRunResults();
   view.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
     scoped = b.dataset.scope === "asset";
@@ -181,10 +182,10 @@ function gradePanel(r) {
   </a>`;
 }
 
-export async function renderRun(id) {
+export async function renderRun(id, { to = "log", label = "기록" } = {}) {
   let r = state.model.byId.get(id);
   if (!r) {
-    view.innerHTML = `<a class="back" href="#/log">${icon("back")}기록</a><p class="none">판단을 불러오는 중…</p>`;
+    view.innerHTML = `<a class="back" href="#/${to}">${icon("back")}${label}</a><p class="none">판단을 불러오는 중…</p>`;
     const want = location.hash;
     r = await ensureRun(id);
     if (location.hash !== want) return; // 불러오는 사이 다른 화면으로 넘어감
@@ -202,7 +203,7 @@ export async function renderRun(id) {
     pm && ["사전 부검", PREMORTEM[pm.verdict] || pm.verdict],
   ].filter(Boolean);
   view.innerHTML = `
-    <a class="back" href="#/log">${icon("back")}기록</a>
+    <a class="back" href="#/${to}">${icon("back")}${label}</a>
     <div class="run">
       <div class="col">
         <section class="hero hero-${d?.tone || "flat"}">

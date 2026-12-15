@@ -16,6 +16,7 @@ import { shouldAutoCollect } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 import { activePlanLines } from "../assets/plan-lines.js";
 
+const JOURNAL = window.saShell ? "" : "log.html"; // 같은 문서 안에서는 주소의 해시만 바꾼다
 var UP_COLOR = "var(--up)",
   DOWN_COLOR = "var(--down)",
   formatNumber = (t, e) =>
@@ -95,7 +96,7 @@ function useBoardData() {
     h = React.useRef(null),
     u = React.useRef(null),
     p = React.useRef(!1),
-    y = async (S) => {
+    y = async (S, known) => {
       let g = boardWithoutCrypto(await S.json("market", "snapshot"));
       if (!g) {
         i("empty");
@@ -103,7 +104,7 @@ function useBoardData() {
       }
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
-      const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? await S.planConfig() : null;
+      const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
@@ -134,14 +135,24 @@ function useBoardData() {
         i("setup");
         return;
       }
-      ((d.current = new GithubBoard(S)), x(!1));
+      d.current = new GithubBoard(S);
+      // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 수집은 그 위에서 확인한다.
+      const seed = window.saShell?.seed();
+      if (seed) d.current.seed(seed.board);
+      (seed ? y(d.current, seed.alerts).catch(() => {}) : Promise.resolve()).then(() => x(!1));
       let g = () =>
         document.visibilityState === "visible" &&
+        !window.saShell?.hidden && // 다른 탭을 보는 동안에는 수집을 시작하지 않는다
         shouldAutoCollect(u.current) &&
         x(!1);
+      const shown = () => u.current && x(!1); // 탭으로 돌아오면 보던 화면을 둔 채 새 수집만 확인
       return (
         document.addEventListener("visibilitychange", g),
-        () => document.removeEventListener("visibilitychange", g)
+        window.addEventListener("sa:market-shown", shown),
+        () => {
+          document.removeEventListener("visibilitychange", g);
+          window.removeEventListener("sa:market-shown", shown);
+        }
       );
     }, []),
     { snap: t, status: n, feed: s, error: a, busy: r, pull: () => x(!0) }
@@ -822,6 +833,21 @@ function StockBoardApp() {
           .querySelector(".quick-symbols, .stage")
           ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     };
+  // 종목 시트의 '차트에서 보기': 시장 탭이 그 종목의 차트를 편 상태로 열린다.
+  const pickRef = React.useRef(null);
+  pickRef.current = h.size ? y : null;
+  React.useEffect(() => {
+    const take = () => {
+      const code = window.saShell?.symbol;
+      if (!code || !pickRef.current) return;
+      window.saShell.symbol = null;
+      const found = [...h.values()].find(x => x.watch?.code === code || x.sym === code);
+      if (found) pickRef.current(found.sym);
+    };
+    take();
+    window.addEventListener("sa:market-shown", take);
+    return () => window.removeEventListener("sa:market-shown", take);
+  }, [h]);
   if (e !== "ready" || !t || !n || !p)
     return jsx("main", {
       className: "empty",
@@ -847,7 +873,7 @@ function StockBoardApp() {
               children: [
                 "판단 일지와 같은 GitHub 토큰으로 시세를 읽어요. ",
                 jsx("a", {
-                  href: "log.html#/settings",
+                  href: JOURNAL + "#/settings",
                   children: "판단 일지 설정",
                 }),
                 "에서 토큰을 먼저 넣어 주세요.",
@@ -870,8 +896,8 @@ function StockBoardApp() {
                 className: "market-links",
                 "aria-label": "시장 추가 분석",
                 children: [
-                  jsx("a", { href: "log.html#/market/levels", children: "관심가 전체" }),
-                  jsx("a", { href: "log.html#/market/etf", children: "ETF 구성 감시" }),
+                  jsx("a", { href: JOURNAL + "#/market/levels", children: "관심가 전체" }),
+                  jsx("a", { href: JOURNAL + "#/market/etf", children: "ETF 구성 감시" }),
                 ],
               }),
             ],

@@ -87,6 +87,8 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
     await page.mouse.down();
     await page.mouse.move(toX, dragY, { steps: 10 });
     await page.mouse.up();
+    // 본문은 다음 화면 프레임에 한 번만 다시 그린다. 그 프레임을 지난 뒤 읽는다.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const after = await geometry(page);
     assert.ok(after.fromValue > before.fromValue, "시작 손잡이를 실제로 드래그해도 날짜가 움직이지 않음");
     assert.equal(after.toValue, before.toValue, "시작 손잡이 드래그가 종료일을 변경함");
