@@ -2,7 +2,6 @@
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
 import { snapshotLine, moveLine } from "./chart-motion.js";
-import { chartRecords, connectChartRecords } from "./view-date-records.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
@@ -469,7 +468,6 @@ function paintTrends(m, t) {
     const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
       ${line(points, { seriesId: el.dataset.trend, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
-      ${!window.saFamily && points.filter(p => p.v != null).length > 1 ? chartRecords() : ""}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
@@ -490,10 +488,7 @@ function paintTrends(m, t) {
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   moving = null;
-  bindLines(view, readDay, (el, p, hover) => {
-    const key = trends[+el.closest("[data-trend]")?.dataset.trend]?.key;
-    if (key) return connectChartRecords(el.closest("[data-trend-chart]"), p, Array.isArray(key) ? key : [key], hover);
-  });
+  bindLines(view, readDay);
   paintComparison();
   syncPeriodDock();
   view.dispatchEvent(new window.CustomEvent("sa:assets-drawn")); // 옆에 열린 종목 시트도 같은 날짜로 맞춘다

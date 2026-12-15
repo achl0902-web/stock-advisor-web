@@ -29,7 +29,7 @@ export function indexedDay(id) {
   const d = m && m.slice(1).join("-");
   return isDay(d) ? d : null; // 프로듀서 run id는 KST이며, 추정 종목명·시간은 쓰지 않는다.
 }
-export const runsForDay = (runs, d, keys) => runs.filter(r => kstDay(r.at) === d && (!keys || keys.includes(r.account?.id)));
+export const runsForDay = (runs, d) => runs.filter(r => kstDay(r.at) === d);
 export const ledgerDay = (doc, d) => (Array.isArray(doc?.trades) ? doc.trades : []).filter(x =>
   x?.d === d && typeof x.sym === "string" && x.sym && ["buy", "sell", "in", "out", "split"].includes(x.side));
 export const eventsForDay = (doc, d) => (Array.isArray(doc?.items) ? doc.items : []).filter(x =>

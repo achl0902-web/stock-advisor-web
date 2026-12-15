@@ -25,10 +25,9 @@ test("같은 날짜의 다수 발표, 여러 날 일정과 갱신 실패를 표�
   assert.equal(regimeForecast({...strategy, next:"in"},"2026-12-02"), null);
   assert.equal(regimeForecast({...strategy, stale:true},"2026-12-02"), null);
 });
-test("명시적 계좌만 선택 차트에 넣고, 거래내역 날짜를 다시 환산하거나 주문을 체결로 바꾸지 않는다", () => {
+test("계좌 미확인 판단도 날짜에 표시하고, 거래내역 날짜를 다시 환산하거나 주문을 체결로 바꾸지 않는다", () => {
   const at = new Date("2026-12-01T16:20:00Z");
   const rows = [{id:"main",at,account:{id:"main"}},{id:"dc",at,account:{id:"pension"}},{id:"?",at}];
-  assert.deepEqual(runsForDay(rows,"2026-12-02",["main"]).map(x=>x.id),["main"]);
   assert.deepEqual(runsForDay(rows,"2026-12-02").map(x=>x.id),["main","dc","?"]);
   const a = {d:"2026-12-02",sym:"ALPHA",side:"buy",qty:2,amt:0}, b={...a,side:"pending"}, c={...a,d:"2026-12-01"}, d={...a,side:"in"};
   assert.deepEqual(ledgerDay({trades:[a,b,c,d]},"2026-12-02"),[a,d]);

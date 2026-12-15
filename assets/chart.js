@@ -93,7 +93,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
 // 그린 뒤 한 번 부른다: 포인터·키보드로 가장 가까운 날을 짚어 값을 보여 준다
 export const lineData = el => charts.get(el?.dataset.line);
 // onRead(점|null): 손가락이나 마우스로 선을 읽는 동안 그 날의 점을 알리고, 떼면 null을 알린다.
-export function bindLines(root, onRead, onSelect) {
+export function bindLines(root, onRead) {
   const live = new Set([...root.querySelectorAll("[data-line]")].map(el => el.dataset.line));
   for (const k of charts.keys()) if (!live.has(k)) charts.delete(k); // 사라진 화면의 차트
   root.querySelectorAll("[data-line]").forEach(el => {
@@ -109,19 +109,15 @@ export function bindLines(root, onRead, onSelect) {
     const valid = c.points.map((p, i) => p.v == null ? -1 : i).filter(i => i >= 0);
     if (!valid.length) return;
     let idx = valid.at(-1);
-    onSelect?.(el, c.points[idx]);
     const step = direction => {
       const nextIdx = direction < 0 ? valid.findLast(i => i < idx) : valid.find(i => i > idx);
       if (nextIdx != null) show(nextIdx);
     };
-    const show = (i, hover = false) => {
+    const show = i => {
       // 비어 있는 날짜는 가까운 유효 거래일로 정렬한다. 이전/다음은 값이 있는 날만 이동한다.
       if (c.points[i]?.v == null) i = valid.reduce((best, j) => Math.abs(j - i) < Math.abs(best - i) ? j : best);
-      const p = c.points[i], X = c.xs[i];
-      // 자산의 날짜 기록을 펼친 동안에는 복귀 직후의 가상 마우스 이동이나
-      // 우연히 스친 마우스가 다른 날짜의 기록을 열지 않는다.
-      if (onSelect?.(el, p, hover) === false) return false;
       idx = i;
+      const p = c.points[i], X = c.xs[i];
       cross.setAttribute("x1", X); cross.setAttribute("x2", X);
       dot.hidden = false;
       dot.style.left = `${X / c.W * 100}%`; dot.style.top = `${c.ys[i] / c.H * 100}%`;
@@ -151,16 +147,16 @@ export function bindLines(root, onRead, onSelect) {
       if (next) next.disabled = idx === valid.at(-1);
     };
     const hide = () => { tip.hidden = true; }; // 읽어 둔 날짜와 선택 점은 유지한다.
-    const pick = (e, hover = false) => {
+    const pick = e => {
       const r = svg.getBoundingClientRect();
       if (!r.width) return;
       // SVG 안쪽 여백을 제외한 실제 기록 구간에 포인터를 맞춘다.
       const X = (e.clientX - r.left) * c.W / r.width;
       const fraction = (X - c.xs[0]) / (c.xs.at(-1) - c.xs[0]);
-      if (show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))), hover) === false) return;
+      show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))));
       onRead?.(c.points[idx]);
     };
-    el.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons === 1) pick(e, !e.buttons); });
+    el.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons === 1) pick(e); });
     el.addEventListener("pointerdown", pick);
     el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); onRead?.(null); });
     el.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") onRead?.(null); });

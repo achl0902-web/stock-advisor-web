@@ -78,48 +78,6 @@ for(const width of [320,1280])test(`달력: KST 날짜 · 모든 발표 · 잠�
   assert.equal(await panel.locator('[data-date-day="2026-11-09"]').evaluate(el=>document.activeElement===el),true);
 }));
 
-for(const width of [390,1280])test(`자산: 선택 계좌·기간·달러·증여·읽은 날짜·스크롤·행 초점이 원문 왕복에서 유지 (${width}px)`,{timeout:60000},()=>stage(width,async({p,origin,context,mock})=>{
-  await context.addInitScript(()=>{document.addEventListener("visibilitychange",()=>{});window.requestIdleCallback=()=>1;});
-  await p.goto(origin+"/log.html#/assets");
-  const panel=p.locator("[data-chart-records]"), body=panel.locator("[data-day-body]");
-  await panel.waitFor();
-  assert.equal(mock.seen.some(x => x.path==="git/trees/main-head"),false,"기본 자산 화면에 날짜 기능 비용을 얹지 않는다");
-  await p.locator("[data-dock-more]").click();await p.locator("[data-compare-key=bio]").click();
-  await p.locator("[data-unit=USD]").click();
-  await p.locator(".gift-settings > summary").click();
-  await p.locator("[data-gift-mode=without]").click();
-  await p.locator("[data-dock-more]").click();
-  await p.locator(".asset-workspace .line").press("End");
-  await panel.locator("summary").click();
-  await row(p,crossDay,"[data-chart-records]").waitFor();
-  assert.match(await body.innerText(),/Synthetic A[\s\S]*수량 3\.25[\s\S]*매도 기록/);
-  assert.doesNotMatch(await body.innerText(),/연금 판단|17주|SYN-UNFILLED/);
-  const status=()=>p.evaluate(()=>({date:document.querySelector("[data-chart-date]").textContent,
-    period:document.querySelector(".asset-period-label").textContent.trim(),
-    key:[...document.querySelectorAll('[data-compare-key][aria-pressed="true"]')].map(x=>x.dataset.compareKey),
-    usd:document.querySelector("[data-unit=USD]").getAttribute("aria-pressed"),
-    gift:document.querySelector("[data-gift-mode=without]").getAttribute("aria-pressed"),
-    dateFrom:document.querySelector("[data-date=from]").value,dateTo:document.querySelector("[data-date=to]").value,
-    y:scrollY}));
-  const item=row(p,crossDay,"[data-chart-records]");
-  await item.evaluate(el=>{el.scrollIntoView({block:"center"});el.focus({preventScroll:true})});await p.waitForTimeout(80);
-  const a=await status();assert.equal(a.date,date);
-  await item.press("Enter"); await p.locator(".run .hero h1").waitFor();
-  assert.equal((await p.locator(".back").innerText()).trim(),"자산");
-  await p.locator(".back").click();await item.waitFor();await p.waitForTimeout(80);
-  assert.deepEqual(await status(),a);
-  assert.ok(await item.evaluate(el=>document.activeElement===el));
-  // WebKit reattaches the chart beneath the last pointer location. Passive movement is not a selection.
-  const chart = p.locator(".asset-workspace .line");
-  await chart.evaluate(el=>{const r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent("pointermove",{pointerType:"mouse",buttons:0,clientX:r.left+10}));});
-  assert.deepEqual(await status(),a);
-  await chart.press("ArrowLeft");
-  await panel.locator("[data-chart-date]",{hasText:before}).waitFor();
-  await body.getByText("2026년 12월 1일",{exact:true}).waitFor();
-  assert.equal(await item.count(),0);
-  assert.equal(await p.locator("[data-chart-records]").count(),1);
-}));
-
 test("가족 모드에는 달력·차트 기록·거래내역 요청이 없다",{timeout:60000},()=>stage(390,async({p,origin,mock})=>{
   await p.goto(origin+"/log.html?view=family#/assets");
   await p.locator(".asset-header .total").waitFor();
@@ -164,4 +122,27 @@ test("작고 짧은 화면에서 방향키로 이동한 날짜를 하단 탭 뒤
     const r=el.getBoundingClientRect();return r.bottom < document.querySelector("#tabbar").getBoundingClientRect().top &&
       el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
   }),true);
+}));
+
+test("달력의 코드·스타일·거래내역은 오늘에서 펼치기 전까지 요청하지 않는다", {timeout:60000}, ()=>stage(390,async({p,origin,context,mock})=>{
+  await context.addInitScript(()=>{window.requestIdleCallback=()=>1;});
+  const calendarFiles = [];
+  p.on("request", r => { if (/\/assets\/(?:view-)?date-records\.(?:js|css)$/.test(new URL(r.url()).pathname)) calendarFiles.push(r.url()); });
+  const books = fixtureFiles({expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true}).raw;
+  const privateBlob = "git/blobs/main-"+Object.keys({...books,...extraRaw}).indexOf("config/trade_history/main.json");
+  const hasBooks=()=>mock.seen.some(x=>x.path===privateBlob);
+  await p.goto(origin+"/log.html#/assets");
+  await p.locator(".asset-header .total").waitFor();
+  assert.equal(await p.locator("[data-chart-records],[data-date-calendar]").count(),0);
+  assert.deepEqual(calendarFiles,[]);
+  assert.equal(mock.seen.some(x=>/^git\/trees\/main-head|trade_history|reports\/events/.test(x.path)),false);
+  await clickTab(p,"today");
+  const panel=p.locator("[data-date-calendar]");
+  await panel.waitFor();
+  assert.deepEqual(calendarFiles,[]);
+  assert.equal(hasBooks(),false);
+  await panel.locator("summary").click();
+  await row(p,crossDay,"[data-date-calendar]").waitFor();
+  assert.equal(hasBooks(),true);
+  assert.equal(new Set(calendarFiles.map(url=>new URL(url).pathname)).size,3);
 }));

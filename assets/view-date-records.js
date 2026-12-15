@@ -4,8 +4,6 @@ import { esc, icon, mark } from "./ui.js";
 import { isDay, kstDay, shiftDay, shiftMonth, monthDays, indexedDay, runsForDay, ledgerDay, eventsForDay, scheduleStatus, regimeForecast } from "./date-records.js";
 
 const shelf = new WeakMap();
-let complete = async () => {};
-export const bindDateRecords = load => { complete = load; };
 
 const cachesFor = repo => {
   if (!shelf.has(repo)) shelf.set(repo, {runs: new Map(), books: new Map()});
@@ -29,24 +27,34 @@ const link = (url, label) => url ? `<a class="more" href="${esc(url)}" target="_
 const source = (repo, path) => repo?.head?.sha ? `https://github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/blob/${encodeURIComponent(repo.head.sha)}/${path.split("/").map(encodeURIComponent).join("/")}` : null;
 const list = (label, rows) => rows.length ? `<h4>${esc(label)}</h4><ul class="day-rows">${rows.join("")}</ul>` : "";
 
+// Today can finish its existing idle preload while the records are loading. The
+// replacement Repo is equivalent only when the connection and source commit match.
+function isCurrent(repo) {
+  const current = state.repo;
+  return !window.saFamily && !!state.model && current && !current.blocked &&
+    current.owner === repo.owner && current.repo === repo.repo && current.token === repo.token &&
+    current.head?.sha === repo.head?.sha;
+}
+async function readPrivate(repo, path, pick) {
+  const sha = repo.files.get(path)?.sha;
+  return sha && isCurrent(repo) ? pick(JSON.parse(await repo.blob(sha))) : null;
+}
 async function inputs(keys) {
-  if (window.saFamily || !state.model || !state.repo) return null;
-  if (state.model.light || state.model.summaryOnly) await complete();
   if (window.saFamily || !state.model || !state.repo || state.model.light) return null;
   const { repo, model } = state, cache = cachesFor(repo);
   const books = await Promise.all(keys.map(async key => {
     const path = bookPath(key);
     try {
-      const doc = repo.has(path) ? await cached(cache.books, key, () => repo.ephemeralJson(path, pickBook)) : null;
+      const doc = repo.has(path) ? await cached(cache.books, key, () => readPrivate(repo, path, pickBook)) : null;
       return { key, doc: Array.isArray(doc?.trades) ? doc : null, bad: repo.has(path) && !Array.isArray(doc?.trades), path };
     } catch { return { key, bad: true, path }; }
   }));
-  if (state.repo !== repo || state.model !== model) return null;
+  if (!isCurrent(repo)) return null;
   return {repo, model, cache, books};
 }
 
 async function loadDayRun(repo, id) {
-  const pre = `runs/${id}/`, get = (file, pick) => repo.ephemeralJson(pre + file + ".json", pick);
+  const pre = `runs/${id}/`, get = (file, pick) => readPrivate(repo, pre + file + ".json", pick);
   const [meta, dec, account] = await Promise.all([
     get("brief", x => x.meta), get("final_decision", x => ({ decision: x.decision })), get("account", x => ({ id: x.id })),
   ]);
@@ -82,7 +90,7 @@ function runLine(r, model) {
 const ledgerQty = new Intl.NumberFormat("ko-KR", {maximumFractionDigits: 16});
 const ledgerLabels = {buy:"매수 기록", sell:"매도 기록", in:"입고 기록", out:"출고 기록", split:"분할 기록"};
 
-async function investRows(data, date, keys, chart) {
+async function investRows(data, date, keys) {
   const { repo, model, books } = data, { runs, incomplete } = await datedRuns(data, date);
   const includeCrypto = !cryptoHidden();
   const syms = includeCrypto ? null : cryptoSymbols(model.accounts);
@@ -93,15 +101,13 @@ async function investRows(data, date, keys, chart) {
       ${link(source(repo, path), "출처")}</li>`));
   const annotated = keys.flatMap(key => (model.worth?.events?.[key] || []).filter(e => e?.d === date && e.label)
     .map(e => `<li class="day-row"><span class="day-kind">계좌 기록</span><div><b>${esc(e.label)}</b><small>${esc(accountLabel(key))} · 평가 이력 표식</small></div></li>`));
-  const matching = runsForDay(runs, date, chart ? keys : null).sort((a,b) => b.at - a.at);
-  const unknown = chart && runsForDay(runs, date).some(r => !r.account?.id);
+  const matching = runsForDay(runs, date).sort((a,b) => b.at - a.at);
   const missing = books.filter(b => !b.doc).map(b => accountLabel(b.key));
   const coverage = books.filter(b => isDay(b.doc?.through) && b.doc.through < date).map(b => accountLabel(b.key));
   return list("판단 · 체결 아님", matching.map(r => runLine(r, model))) +
     list("증권사 거래내역 · 기록일(일부 결제일)", sides) + list("계좌 이력", annotated) +
     (!matching.length && !sides.length && !annotated.length ? h("표시할 투자 기록이 없습니다.") : "") +
     (incomplete ? h("일부 판단 기록을 읽지 못했습니다.") : "") +
-    (unknown ? h("계좌가 명시되지 않은 판단은 선택 계좌에 포함하지 않았습니다. 오늘의 날짜별 보기에서 확인할 수 있습니다.") : "") +
     (missing.length ? h(`거래내역 확인 불가: ${missing.join(" · ")}`) : "") +
     (coverage.length ? h(`거래내역 제공일 이후: ${coverage.join(" · ")}`) : "");
 }
@@ -128,19 +134,19 @@ function forecastRows(date) {
 }
 
 // 펼쳐 보기 전에는 장부·과거 판단을 요청하지 않는다. 탭 이동 후 원본 DOM이 돌아오므로 조작 상태도 남는다.
-export function mountCalendar(where, docPromise) {
-  if (!where || window.saFamily) return;
+export function mountCalendar(disclosure, docPromise) {
+  if (!disclosure || window.saFamily) return;
+  const where = disclosure.querySelector("[data-today-calendar]");
   const today = todayKST();
   let date = today, token = 0, resolved, loaded, doc, eventDays = new Set();
-  where.innerHTML = `<details class="day-feature" data-date-calendar>
-    <summary>날짜별 보기 <small>시장 일정 · 투자 기록</small></summary>
-    <div class="day-panel"><div class="day-month"><button type="button" data-date-month="-1" aria-label="이전 달">${icon("back")}</button>
+  where.className = "day-panel";
+  where.innerHTML = `<div class="day-month"><button type="button" data-date-month="-1" aria-label="이전 달">${icon("back")}</button>
       <b data-month-label aria-live="polite"></b><button type="button" data-date-month="1" aria-label="다음 달">${icon("next")}</button></div>
     <div class="day-grid" role="group" aria-label="달력 날짜" data-month-grid></div>
     <div class="day-caption"><span>점은 불러온 일정·기록이 있는 날</span><button type="button" data-date-today>오늘</button></div>
     <h3 data-day-label></h3><p class="hint">시각은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
-    <div data-day-body></div></div></details>`;
-  const disclosure = where.querySelector("details"), label = where.querySelector("[data-month-label]"), grid = where.querySelector("[data-month-grid]"),
+    <div data-day-body></div>`;
+  const label = where.querySelector("[data-month-label]"), grid = where.querySelector("[data-month-grid]"),
     heading = where.querySelector("[data-day-label]"), out = where.querySelector("[data-day-body]");
   const accounts = () => allAccounts();
   function marks(day) {
@@ -181,8 +187,13 @@ export function mountCalendar(where, docPromise) {
     await resolved;
     if (current !== token || !disclosure.open) return;
     drawGrid(grid.contains(document.activeElement));
-    const rows = loaded ? await investRows(loaded, d, accounts(), false) : h("투자 기록을 읽지 못했습니다. 위쪽 다시 읽기를 이용하세요.");
-    if (current !== token || !disclosure.open || (loaded && state.repo !== loaded.repo)) return;
+    const rows = loaded ? await investRows(loaded, d, accounts()) : h("투자 기록을 읽지 못했습니다. 위쪽 다시 읽기를 이용하세요.");
+    if (current !== token || !disclosure.open) return;
+    if (loaded && !isCurrent(loaded.repo)) {
+      loaded = resolved = null;
+      if (disclosure.isConnected) pick(date);
+      return;
+    }
     out.innerHTML = marketRows(doc,d) + forecastRows(d) + alertRows(d) + rows;
     out.dataset.dateRendered = d;
   }
@@ -199,42 +210,5 @@ export function mountCalendar(where, docPromise) {
     const d = days[e.key] ? shiftDay(date, days[e.key]) : e.key === "PageUp" ? shiftMonth(date,-1) : e.key === "PageDown" ? shiftMonth(date,1) : null;
     if (d) { e.preventDefault(); pick(d, true); }
   });
-}
-
-export const chartRecords = () => `<details class="day-feature chart-records" data-chart-records>
-  <summary>선택 날짜 기록 <small data-chart-date></small></summary><div class="day-panel" data-day-body></div></details>`;
-const chartState = new WeakMap();
-export function connectChartRecords(chart, point, keys, hover) {
-  const details = chart?.querySelector("[data-chart-records]");
-  if (!details || window.saFamily) return;
-  if (hover && details.open) return false;
-  const date = point?.t === "지금" ? todayKST() : point?.t;
-  if (!isDay(date)) return;
-  const out = details.querySelector("[data-day-body]");
-  let data = chartState.get(details);
-  if (!data) {
-    data = { date: null, pending: null, rendered: null, keys, seq: 0 };
-    chartState.set(details, data);
-    const read = async () => {
-      if (!details.open || data.rendered === data.date) return;
-      const d = data.date, seq = ++data.seq;
-      out.innerHTML = `<p class="hint" role="status">이 날짜의 기록을 읽는 중…</p>`;
-      try {
-        const input = await (data.pending ??= inputs(data.keys).catch(e => { data.pending = null; throw e; }));
-        const rows = input ? await investRows(input, d, data.keys, true) : h("기록을 읽지 못했습니다. 위쪽 다시 읽기를 이용하세요.");
-        if (seq !== data.seq || d !== data.date || input && state.repo !== input.repo) return;
-        data.rendered = d;
-        out.innerHTML = `<h3>${dayName(d)}</h3><p class="day-scope">${esc(data.keys.map(accountLabel).join(" · "))}</p>
-          ${h("같은 날짜에 기록된 항목입니다. 평가액 변화의 원인을 뜻하지 않습니다.")}${rows}`;
-      } catch {
-        if (seq === data.seq && d === data.date && details.isConnected) out.innerHTML = h("기록을 읽지 못했습니다. 닫았다 다시 열어 주세요.");
-      }
-    };
-    data.update = () => { clearTimeout(data.timer); data.timer = setTimeout(read, 160); };
-    details.addEventListener("toggle", () => { if (details.open) read(); });
-  }
-  if (data.date === date) return;
-  data.date = date;
-  details.querySelector("[data-chart-date]").textContent = date;
-  if (details.open) { out.innerHTML = `<p class="hint" role="status">이 날짜의 기록을 읽는 중…</p>`; data.rendered = null; data.update(); }
+  if (disclosure.open) pick(date);
 }
