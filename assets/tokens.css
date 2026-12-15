@@ -1,5 +1,5 @@
 /* 판단 일지·시세판 공용 바탕: 색·글꼴 토큰과 화면 이동 탭.
-   화면 모양(Look) 5종: 그래파이트(기본)·미드나이트·스톤·포슬린·에디토리얼. <html data-palette>로 적용(assets/theme.js).
+   화면 모양(Look) 6종: 그래파이트(기본)·미드나이트·스톤·포슬린·에디토리얼·해도. <html data-palette>로 적용(assets/theme.js).
    의미 색은 모양마다 밝기만 다르고 뜻은 고정: 상승·매수 빨강, 하락·매도 파랑, 가상 보라(--virtual), 주의 노랑(--warn).
    모든 글자색(--ink·--sub·--dim·--up-ink·--down-ink·--flat·--warn·--virtual)은 --bg·--panel·--raised 위에서 4.5:1 이상.
    기준: docs/design/DESIGN_SEED.md · 참조: prototypes/f-final/ */
@@ -145,6 +145,67 @@
   --focus: #2F5E9E;
   --line-strong: #7F7A70;
   --font-fig: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "AppleMyungjo", serif;
+}
+
+/* 해도 — 무광 제도판의 청록 눈금과 회청색 종이. 선명한 조작색은 손익·주의·가상과 별개다. */
+:root[data-palette="chartroom"] {
+  color-scheme: light;
+  --bg: #EEF5F5;
+  --panel: #FBFEFE;
+  --raised: #E0EDED;
+  --line: #C5D7D9;
+  --grid: #E1EBEC;
+  --ink: #0B2534;
+  --sub: #344F5E;
+  --dim: #4C626F;
+  --flat: #4C626F;
+  --up: #9F1E2E;
+  --down: #124FA6;
+  --up-ink: #971931;
+  --down-ink: #124D9F;
+  --warn: #774A00;
+  --virtual: #673A99;
+  --accent: #00655F;
+  --accent-ink: #FFFFFF;
+  --focus: #004E54;
+  --line-strong: #6B8186;
+  --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
+  --font-fig: var(--font-ui);
+  --type-figure-spacing: -.012em;
+  --type-hero-spacing: -.024em;
+  --r-panel: 8px;
+  --r-item: 5px;
+  --glass: var(--panel);
+  --glass-blur: none;
+  --plate-shadow: inset 0 0 0 1px var(--line), 0 4px 12px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+/* 원 단위·퍼센트가 섞이는 요약에는 Plex의 표 숫자를, 눈금과 대조할 시세 열에만 고정폭을 쓴다. */
+:root[data-palette="chartroom"] :is(.day-grid button, .ln-x, .ln-y, .w-quote b, .today-result b, .selected-price b, .sheet-title .fig) {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", var(--font-ui);
+  letter-spacing: -.02em;
+}
+:root[data-palette="chartroom"] .asset-header .fig.total { font-weight: 500; letter-spacing: -.04em; }
+:root[data-palette="chartroom"] :is(.today-actions h3, .day-panel h4, .pk h3) { color: var(--accent); letter-spacing: .025em; }
+/* 좁은 상세에서 %p를 마지막 한 글자만 따로 다음 줄로 밀지 않는다. */
+:root[data-palette="chartroom"] .grade .tiles { display: flex; flex-wrap: wrap; }
+:root[data-palette="chartroom"] .grade .tiles > div { flex: 1 0 max-content; max-width: 100%; padding-inline: 6px; }
+:root[data-palette="chartroom"] .grade dd { white-space: normal; overflow-wrap: anywhere; }
+:root[data-palette="chartroom"] .slider-track i { background: var(--ink); }
+:root[data-palette="chartroom"] .ln-area { opacity: .5; }
+:root[data-palette="chartroom"] .ln-end { border-radius: 2px; }
+:root[data-palette="chartroom"] .ln-grid { stroke-dasharray: 1 3; }
+:root[data-palette="chartroom"] :is(.log-scope button, .seg:not(.seg-wide), .seg:not(.seg-wide) button) { border-radius: var(--r-item); }
+:root[data-palette="chartroom"] :is(.period-dock, .theme-menu) {
+  background: var(--panel); border-radius: 12px; box-shadow: var(--plate-shadow);
+}
+@media (max-width: 1023px) {
+  :root[data-palette="chartroom"] .sheet-panel { border-radius: 14px 14px 0 0; }
+  :root[data-palette="chartroom"] .tabbar {
+    border-radius: 12px; box-shadow: var(--plate-shadow);
+  }
+  :root[data-palette="chartroom"] .period-dock { width: min(calc(100vw - 24px), 440px); }
+  :root[data-palette="chartroom"] .tabbar a, :root[data-palette="chartroom"] .tabbar::before { border-radius: var(--r-item); }
+  :root[data-palette="chartroom"] .tabbar a[aria-current="page"] { background: var(--accent-wash); font-weight: 700; }
 }
 
 /* ---------- 화면 이동 탭: 휴대폰은 화면 하단 도크, 넓은 화면은 왼쪽 레일 ---------- */

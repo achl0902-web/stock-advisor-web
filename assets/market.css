@@ -281,3 +281,11 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .chart-open, .chart-close { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-top: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 600; text-align: center; }
 .chart-close { color: var(--sub); font-weight: 500; }
 .chart-open:focus-visible, .chart-close:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+
+/* 지표 값은 읽기용 잉크, 가는 밑줄은 기존 차트 선과 같은 색. 렌더러·지표 색 자체는 바꾸지 않는다. */
+@supports (-webkit-text-fill-color: currentColor) {
+  @media (forced-colors: none) {
+    #root .fnc-ind > b[data-tip] { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 -1px currentColor; font-variant-numeric: tabular-nums; }
+    #root .fnc-avatar-initial { -webkit-text-fill-color: var(--ink); }
+  }
+}
