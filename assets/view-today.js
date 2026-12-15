@@ -140,11 +140,36 @@ export function renderToday() {
     <div class="today-overview">${actionPanel()}</div>
     <div class="today-primary">${qldBrief()}${wealthSummary()}${drawdownSection()}</div>
     <div class="today-secondary">${referencePanel()}
-    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
+    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div><details class="day-feature" data-date-calendar><summary>날짜별 보기 <small>시장 일정 · 투자 기록</small></summary>
+      <div data-today-calendar><p class="hint" role="status">달력을 불러오는 중…</p></div></details></section></div>
   </div>`;
   const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
-  const events = state.repo.raw("reports/events.json").then(doc => {
+  const doc = state.repo.raw("reports/events.json");
+  const calendar = view.querySelector("[data-date-calendar]");
+  let opening = false;
+  const openCalendar = async () => {
+    if (!calendar.open || opening || window.saFamily) return;
+    opening = true;
+    try {
+      // 자산·오늘의 기본 진입을 건드리지 않도록 펼친 경우에만 코드·스타일을 읽는다.
+      if (!document.getElementById("date-records-style")) {
+        const css = document.createElement("link");
+        css.id = "date-records-style";
+        css.rel = "stylesheet";
+        css.href = new URL("./date-records.css", import.meta.url);
+        document.head.append(css);
+      }
+      const { mountCalendar } = await import("./view-date-records.js");
+      mountCalendar(calendar, doc.catch(() => null));
+      calendar.removeEventListener("toggle", openCalendar);
+    } catch {
+      opening = false;
+      calendar.querySelector("[data-today-calendar]").textContent = "달력을 읽지 못했습니다. 닫았다 다시 열어 주세요.";
+    }
+  };
+  calendar.addEventListener("toggle", openCalendar);
+  const events = doc.then(doc => {
     if (target?.isConnected) target.innerHTML = eventsPanel(doc);
   }).catch(() => {
     if (target?.isConnected) target.innerHTML = `<p class="hint">일정을 가져오지 못했습니다.</p>`;
