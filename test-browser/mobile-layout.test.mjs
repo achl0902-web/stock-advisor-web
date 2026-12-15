@@ -1,3 +1,4 @@
+import { demoPalettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -389,7 +390,7 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
     assert.notEqual(await thumb.getAttribute("aria-valuetext"), before, "키보드 방향키가 시작일을 변경하지 못함");
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "키보드 조작 후에도 도크 슬라이더가 보임");
 
-    const scores = await page.evaluate(() => {
+    const scores = await page.evaluate((themes) => {
       const luminance = (hex) => {
         const rgb = hex.match(/[0-9a-f]{2}/gi).map((x) => parseInt(x, 16) / 255);
         const linear = rgb.map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -399,7 +400,7 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
         const x = luminance(a), y = luminance(b);
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
       };
-      return ["default", "midnight", "stone", "porcelain", "editorial"].flatMap((palette) => {
+      return themes.flatMap((palette) => {
         if (palette === "default") document.documentElement.removeAttribute("data-palette");
         else document.documentElement.dataset.palette = palette;
         const tokens = getComputedStyle(document.documentElement);
@@ -408,7 +409,7 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
           palette, fg, bg, contrast: contrast(color(fg), color(bg)),
         })));
       });
-    });
+    }, demoPalettes);
     const insufficient = scores.filter((x) => x.contrast < 4.5);
     assert.deepEqual(insufficient, [], `일반 텍스트 WCAG AA 대비 미달: ${JSON.stringify(insufficient)}`);
   } finally {
@@ -1082,7 +1083,7 @@ test("F4 design alternatives: three real renders on identical synthetic producti
       await page.screenshot({path:resolve(dir,name+".png"),fullPage:true});
       evidence.push({name,...metrics});await sheet.evaluate(el=>el.remove());
     }
-    for(const theme of ["midnight","stone","porcelain","editorial"]){
+    for(const theme of demoPalettes.slice(1)){
       await page.evaluate(t=>document.documentElement.dataset.palette=t,theme);
       await page.screenshot({path:resolve(dir,"A-"+theme+".png"),fullPage:true});
     }

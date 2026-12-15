@@ -1,9 +1,9 @@
+import { palettes } from "../test/fixtures/palettes.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { serveDemo, launchBrowser } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
-const palettes=["graphite","midnight","stone","porcelain","editorial"];
 async function stage(w,h,work,fixture={}) {
   const server=await serveDemo(), origin=new URL(server.url).origin,browser=await launchBrowser();
   try {
@@ -35,7 +35,7 @@ const contrast = (el, { fill=false, canvasBackdrop=false }={}) => {
   return (Math.max(l,fg)+.05)/(Math.min(l,fg)+.05);
 };
 
-test("다섯 모양의 숫자·관심가·판단 도장: 겹쳐진 배경에서도 읽히고 지표와 색 연결은 남는다",{timeout:60000},()=>stage(390,844,async(p,o)=>{
+test("모든 모양의 숫자·관심가·판단 도장: 겹쳐진 배경에서도 읽히고 지표와 색 연결은 남는다",{timeout:60000},()=>stage(390,844,async(p,o)=>{
   await p.goto(o+"/log.html#/market");
   await p.locator(".w-row").first().click();
   const values=p.locator("#root .fnc-ind > b[data-tip]");
@@ -88,10 +88,13 @@ test("좁은 폭과 낮은 화면에서 화면 모양 메뉴·달력 선택과 �
     await opener.click();await menu.waitFor();
     const box=await menu.boundingBox();
     assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,JSON.stringify(box));
-    assert.equal(await items.count(),5);
+    assert.deepEqual(await items.evaluateAll(els=>els.map(el=>el.dataset.palette)),palettes);
     assert.ok((await items.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height))).every(h=>h>=44));
+    const y=await p.evaluate(()=>window.scrollY);
     await p.keyboard.press("ArrowUp");
     const focused=menu.locator(":focus");
+    assert.equal(await focused.getAttribute("data-palette"),"silver");
+    assert.equal(await p.evaluate(()=>window.scrollY),y,"마지막 모양을 보려고 문서가 스크롤되지 않는다");
     assert.ok(await focused.evaluate(hit));
     assert.equal(await focused.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
     await p.keyboard.press("Escape");
@@ -154,3 +157,27 @@ test("평가액과 투자원금은 실제·가상의 선과 범례가 일치한�
     }
   }
 },{gift:true}));
+
+test("실버·옵시디언: 실제 메뉴 선택과 새로고침 후에도 모양·기기 색·계좌 값이 일치한다",{timeout:60000},()=>stage(390,844,async(p,o)=>{
+  await p.goto(o+"/log.html#/assets");
+  const opener=p.locator("header.top .theme-btn");
+  const menu=p.getByRole("menu",{name:"화면 모양"});
+  const total=p.locator(".asset-header .fig.total").first();
+  await total.waitFor();
+  const amount=await total.textContent();
+  for(const [id,label,scheme,base] of [["silver","실버","light","#F1F4F8"],["obsidian","옵시디언","dark","#101011"]]){
+    await opener.click();
+    await menu.getByRole("menuitemradio",{name:label}).click();
+    for(const refresh of [false,true]){
+      if(refresh)await p.reload();
+      await total.waitFor();
+      assert.equal(await total.textContent(),amount);
+      assert.equal(await opener.getAttribute("aria-label"),"화면 모양: "+label);
+      assert.equal(await p.locator("header.top .theme-menu [aria-checked=true]").getAttribute("data-palette"),id);
+      assert.deepEqual(await p.evaluate(()=>[
+        document.documentElement.dataset.palette,localStorage.getItem("sa:theme"),
+        getComputedStyle(document.documentElement).colorScheme,document.querySelector('meta[name="theme-color"]').content,
+      ]),[id,id,scheme,base]);
+    }
+  }
+}));

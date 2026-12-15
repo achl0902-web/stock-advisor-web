@@ -1,3 +1,4 @@
+import { palettes as expectedPalettes } from "./fixtures/palettes.mjs";
 import { JSDOM } from "jsdom";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -38,7 +39,7 @@ function contrast(a, b) {
 
 test("모든 화면 모양의 입력 경계 3:1 및 글자 4.5:1 대비를 유지한다", () => {
   const palettes = paletteTokens();
-  for (const id of ["graphite", "midnight", "stone", "porcelain", "editorial"]) {
+  for (const id of expectedPalettes) {
     assert.ok(palettes.has(id), "기존 사용자 선택 보존: " + id);
   }
   for (const [name, palette] of palettes) {
@@ -66,8 +67,20 @@ test("브랜드 포인트는 테마 선택기와 실제 토큰이 일치한다",
     const options = dom.window.saTheme.themes;
     const tokens = paletteTokens();
     assert.deepEqual(Array.from(options, t => t.id).sort(), [...tokens.keys()].sort());
-    for (const { id, accent } of options) {
-      assert.equal(accent.toLowerCase(), tokens.get(id)["--accent"].toLowerCase(), id);
+    assert.deepEqual(Array.from(options, t => t.id), expectedPalettes);
+    for (const { id, base, panel, accent } of options) {
+      const values = tokens.get(id);
+      assert.equal(base.toLowerCase(), values["--bg"].toLowerCase(), id);
+      assert.equal(panel.toLowerCase(), values["--panel"].toLowerCase(), id);
+      // 옵시디언의 선택 강조는 밝은 본문 잉크가 아닌 샴페인색이다.
+      const mark = id === "obsidian" ? values["--gilt"] : values["--accent"];
+      assert.equal(accent.toLowerCase(), mark.toLowerCase(), id);
+      if (id === "obsidian" || id === "silver") {
+        for (const color of ["--up", "--down"]) {
+          assert.ok(contrast(values[color], "#FFFFFF") >= 4.5, id + ": 캔들 현재가 흰 글자");
+          assert.ok(contrast(values[color], values["--panel"]) >= 3, id + ": 캔들과 시세판 배경");
+        }
+      }
     }
   } finally { dom.window.close(); }
   assert.match(theme, /\.theme-btn\{width:44px;height:44px/);
