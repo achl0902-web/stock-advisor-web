@@ -236,7 +236,7 @@ async function boot() {
         : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
       kept.clear();
       if (first || lastPath !== "settings") route({ keep: !first });
-      if (model.light || model.summaryOnly) setTimeout(() => { if (state.model === model) completeModel().catch(() => {}); }, 400);
+      if (model.light || model.summaryOnly) whenIdle(() => { if (state.model === model) completeModel().catch(() => {}); });
     } catch (e) {
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return;
       // Failed refresh must not leave a prior model available as current data via hash navigation.
@@ -257,6 +257,16 @@ async function boot() {
 // 첫 화면은 가볍게 열고, 그린 뒤에 최근 판단까지 뒤에서 이어 읽는다. 그래서 다른 탭이 로딩 화면 없이 열린다.
 // 읽는 동안 화면은 건드리지 않고, 그사이 새 수집이 있었을 때만 지금 화면을 다시 그린다.
 let completing = null;
+// 화면이 켜져 있고 브라우저가 한가할 때만 시작한다. 꺼져 있으면 다시 켤 때까지 미루고, 데이터 절약 모드면 누를 때 읽는다.
+function whenIdle(start) {
+  if (navigator.connection?.saveData) return;
+  const ready = () => {
+    if (document.visibilityState === "visible") { start(); return; }
+    document.addEventListener("visibilitychange", () => whenIdle(start), { once: true });
+  };
+  if (window.requestIdleCallback) requestIdleCallback(ready, { timeout: 4000 });
+  else setTimeout(ready, 1200); // 유휴 신호가 없는 브라우저
+}
 function completeModel() {
   if (FAMILY) return Promise.resolve();
   if (!state.model?.light && !state.model?.summaryOnly) return booting || Promise.resolve();
@@ -273,7 +283,8 @@ function completeModel() {
     if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
   }).catch(e => {
     if (state.model !== old) return;
-    if (view.querySelector(".loading")) { // 기다리던 화면이 있으면 실패를 알린다
+    if (view.querySelector(".loading")) { // 기다리던 화면이 있으면 실패를 알린다(권한 문제는 처음 불러올 때와 같이 연결 화면으로)
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) { Object.assign(state, { model: null, strategy: null }); setSync("연결 실패", "off"); renderSetup(e.message); throw e; }
       view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;
       document.getElementById("retry").addEventListener("click", () => route());
     }

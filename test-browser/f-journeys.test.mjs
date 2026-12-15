@@ -205,10 +205,15 @@ const cases=[
     assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
   }},
   {id:"J17",title:"연결 실패 후 재시도",run:async({p,o,m})=>{
+    // 화면을 그린 뒤의 배경 읽기가 주입한 실패를 대신 받지 않도록, 그 요청이 지나간 뒤 다음 실패를 넣는다.
+    const trees=()=>m.seen.filter(x=>x.method==="GET"&&x.path==="git/trees/main-head").length;
+    const quiet=async n=>{for(let i=0;i<200&&trees()<=n;i++)await p.waitForTimeout(40);assert.ok(trees()>n);};
+    let n=trees();
     m.failNext({path:"commits",abort:true});
     await p.goto(o+"/log.html#/assets");await p.locator("#retry").waitFor();
     await p.locator("#retry").click();await p.locator(".period-dock .slider").waitFor();assert.equal(await amount(p),180);
     for(const status of [500,401,403,404]){
+      await quiet(n);n=trees();
       m.failNext({path:"commits",status});await p.locator("#refresh").click();
       if(status===500){await p.locator("#retry").waitFor();await p.locator("#retry").click();}
       else {await p.locator("#setup-form").waitFor();assert.equal(await p.locator(".account").count(),0);await p.reload();}

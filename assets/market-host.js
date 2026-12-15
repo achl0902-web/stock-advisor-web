@@ -10,7 +10,7 @@ let started = false;
 export const dropMarket = () => started && (location.reload(), true);
 export function showMarket(on) {
   const shell = window.saShell;
-  if (shell.hidden === !on) return;
+  if (!shell || shell.hidden === !on) return; // 가족 보기는 시장을 별도 문서로 열어 여기서 바꿀 것이 없다
   shell.hidden = !on;
   document.querySelectorAll("link[data-mode]").forEach(l => { l.media = (l.dataset.mode === "market") === on ? "all" : "not all"; });
   document.documentElement.classList.toggle("in-market", on);

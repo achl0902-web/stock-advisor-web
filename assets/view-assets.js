@@ -369,6 +369,11 @@ const viewAt = k => {
   if (i == null) return accountView(k);
   return viewOn(k, i) || {key:k,a:{...state.model.accounts[k],holdings:[]},rows:[],cash:null,total:null,live:false,on:state.model.worth.t[i],historyMissing:true};
 };
+// 종목 시트의 보유 칸이 자산 화면과 같은 날짜·통화를 쓰게 한다. on이 있으면 그날, 없으면 지금.
+export function holdingsShown() {
+  const i = asOfIdx();
+  return { on: i == null ? null : state.model.worth.t[i], views: compareKeys().map(viewAt), show: short };
+}
 let holds = null, holdsAt; // 지금 화면의 구성·종목을 끝날에 맞춰 다시 그리는 함수, 그린 끝날
 
 function drawTrends() {
@@ -486,6 +491,7 @@ function paintTrends(m, t) {
   bindLines(view, readDay);
   paintComparison();
   syncPeriodDock();
+  view.dispatchEvent(new window.CustomEvent("sa:assets-drawn")); // 옆에 열린 종목 시트도 같은 날짜로 맞춘다
 }
 
 function limitBlock(a, v) {

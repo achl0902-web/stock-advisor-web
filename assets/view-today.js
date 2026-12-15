@@ -75,7 +75,7 @@ function actionPanel() {
     </div>
     <div class="today-action-details">
     ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
-    ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" data-peek="${esc(o.code)}" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
+    ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}

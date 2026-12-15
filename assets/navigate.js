@@ -29,7 +29,7 @@ export function arrive(from, to) {
   if (trail.length > 60) trail.shift();
   const sameTab = tabOf(from ?? to) === tabOf(to) || to === "settings" || from === "settings";
   if (!back && asked !== "tab" && deep(to) && from != null && !deep(from)) origin.set(to, from);
-  if (homeOf(to)) resting[homeOf(to)] = to;
+  if (homeOf(to)) resting[homeOf(to)] = to.startsWith("log/search/") ? "log" : to; // 링크로 걸린 검색은 탭의 마지막 자리로 남기지 않는다
   const kind = from == null || ua ? "none"
     : back && deep(from) && !deep(to) ? "back"
     : asked === "tab" ? "none"

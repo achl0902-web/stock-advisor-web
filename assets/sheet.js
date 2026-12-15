@@ -59,6 +59,19 @@ function fill({ title, html }) {
   sheet.dialog.querySelector(".sheet-title").innerHTML = title;
   sheet.body.innerHTML = html;
 }
+// 열린 채로 내용만 새로 채운다. 읽던 자리와 종이 윗변은 움직이지 않게 한다.
+export function refillSheet({ title, html }) {
+  const s = sheet;
+  if (!s || s.closing) return;
+  const y = s.scroller.scrollTop, was = s.panel.offsetHeight, shown = was - s.rest, held = s.panel.contains(document.activeElement) && document.activeElement !== s.panel ? document.activeElement.className : null;
+  fill({ title, html });
+  s.scroller.scrollTop = y;
+  if (held && !s.panel.contains(document.activeElement)) s.panel.focus({ preventScroll: true });
+  const h = s.panel.offsetHeight;
+  if (!s.modal || h === was) return;
+  s.rest = s.rest || h - shown > 60 && shown < innerHeight * .6 ? Math.max(0, Math.round(h - Math.max(shown, Math.min(h, innerHeight * .6)))) : 0;
+  slide(`translate3d(0,${s.rest}px,0)`, { ms: 200 });
+}
 
 // 옆에 붙을 자리를 내주면서도 누른 줄은 화면의 같은 높이에 둔다
 function room(el, on) {

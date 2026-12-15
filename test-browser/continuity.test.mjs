@@ -74,11 +74,11 @@ test("탭마다 보던 자리를 기억하고, 같은 탭을 다시 누르면 �
 
 test("종목 시트는 화면을 떠나지 않고 열리고, 닫기·뒤로·Esc 모두 같은 자리와 초점으로 돌아온다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
   await p.goto(origin + "/log.html#/today");
-  const order = p.locator(".today-order-action").first();
+  const order = p.locator('.today-actions a[data-peek="SYN-A"]').first();
   await order.waitFor();
   for (const close of [() => p.locator(".sheet-x").click(), () => p.goBack(), () => p.keyboard.press("Escape")]) {
     const at = await y(p), len = await p.evaluate(() => history.length);
-    await order.click();
+    await order.evaluate(el => el.click()); // 자동 스크롤 없이 누른다
     const sheet = p.locator(".sheet"); await sheet.waitFor();
     assert.match(await sheet.innerText(), /SYN-A/);
     assert.match(await sheet.locator('[data-part="체결 대기 주문"]').innerText(), /매수[\s\S]*110원/);
@@ -103,6 +103,81 @@ test("종목 시트는 화면을 떠나지 않고 열리고, 닫기·뒤로·Esc
   await p.goBack(); await p.locator(".today-page").waitFor();
 }));
 
+test("체결 대기 주문은 관련 판단 검색으로 바로 가고, 오늘 탭으로 돌아오면 보던 자리다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/today");
+  await p.locator(".today-order-action").first().waitFor(); await p.locator("[data-today-events] .hint").waitFor(); await p.waitForTimeout(300);
+  await p.evaluate(() => scrollTo(0, 120)); await p.waitForTimeout(80);
+  await p.locator(".today-order-action").first().evaluate(el => el.click());
+  await p.waitForURL(/#\/log\/search\/SYN-A$/); await p.locator(".rr").first().waitFor();
+  assert.equal(await p.locator(".sheet").count(), 0);
+  await tab(p, "today"); await p.locator(".today-page").waitFor(); await p.waitForTimeout(80);
+  assert.equal(await y(p), 120);
+  await tab(p, "log"); await p.waitForURL(/#\/log$/); await p.waitForTimeout(80);
+  assert.equal(await p.locator("#run-search").inputValue(), "");
+}));
+
+test("가족 보기: 공유 토큰이 있으면 자산이 열리고, 시트·배경 읽기·같은 문서 시장은 켜지지 않는다", { timeout: 60000 }, () => stage({ share: true }, async ({ page: p, origin, mock }) => {
+  await p.goto(origin + "/log.html?view=family#/assets");
+  await p.locator(".asset-header .total").waitFor(); await p.locator(".hold").first().waitFor(); await p.waitForTimeout(2000);
+  assert.match(await p.locator(".asset-header .total").innerText(), /120원/);
+  assert.equal(await p.locator("[data-peek], .hold-open").count(), 0);
+  assert.equal(mock.seen.some(x => /git\/trees\/main-head|runs\/|open_orders/.test(x.path)), false, "판단·주문을 읽으면 안 된다");
+  assert.match(await p.locator("#tabbar a[data-tab=sise]").getAttribute("href"), /index\.html\?view=family#market/);
+  assert.equal(await p.locator("#root *").count(), 0);
+  await p.evaluate(() => { location.hash = "#/market"; }); await p.waitForURL(/#\/assets$/);
+  assert.ok(await p.locator(".asset-header .total").isVisible());
+}));
+
+test("과거 날짜에서 연 시트는 그날 보유를 날짜와 함께 보여 주고, 시세·주문·관심가는 현재라고 밝힌다", { timeout: 60000 }, () => stage({ gift: true, long: false }, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets");
+  const open = p.locator(".hold-open", { hasText: "Synthetic A" }); await open.waitFor();
+  const owned = () => p.locator('[data-part="보유"]').innerText();
+  await open.evaluate(el => el.click()); await p.locator(".sheet .rr").first().waitFor();
+  assert.match(await owned(), /^보유[\s\S]*1주/); await p.locator(".sheet-x").click(); await p.locator(".sheet").waitFor({ state: "detached" });
+  // 합성 이력: 전날은 2주, 증여 뒤 1주
+  await p.evaluate(() => { const i = document.querySelector('[data-date="to"]'); i.value = "2026-12-01"; i.dispatchEvent(new Event("change", { bubbles: true })); });
+  await p.locator(".hold", { hasText: "Synthetic A" }).filter({ hasText: "2주" }).waitFor();
+  await open.evaluate(el => el.click()); await p.locator(".sheet").waitFor();
+  assert.match(await owned(), /^2026-12-01 보유[\s\S]*2주/);
+  const body = await p.locator(".sheet").innerText();
+  assert.match(body, /현재 체결 대기 주문/); assert.match(body, /현재 관심가/);
+  assert.match(await p.locator(".sheet-title").innerText(), /현재/);
+}));
+
+test("주문을 아직 읽지 않은 시트는 확인 중이라고 밝히고, 읽으면 채우고, 실패하면 실패를 알린다", { timeout: 60000 }, async () => {
+  for (const broken of [false, true]) await stage({}, async ({ page: p, origin, ctx }) => {
+    let release; const gate = new Promise(ok => { release = ok; });
+    await ctx.route("**/git/trees/main-head*", async r => { await gate; return broken ? r.abort() : r.fallback(); });
+    await p.goto(origin + "/log.html#/assets");
+    await p.locator(".hold-open", { hasText: "Synthetic A" }).evaluate(el => el.click());
+    const orders = p.locator('[data-part="체결 대기 주문"]');
+    assert.match(await orders.innerText(), /확인하는 중/);
+    release();
+    if (broken) { await p.getByText("대기 주문을 확인하지 못했습니다.", { exact: false }).waitFor(); return; }
+    await orders.locator("li").waitFor(); assert.match(await orders.innerText(), /매수[\s\S]*110원/);
+    await p.locator(".sheet .rr").first().waitFor();
+  });
+});
+
+test("판단 미리 읽기는 화면이 꺼져 있으면 시작하지 않고, 켜지면 한 번만 읽는다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin, mock }) => {
+  await p.addInitScript(() => { window.shown = "hidden"; Object.defineProperty(document, "visibilityState", { get: () => window.shown }); });
+  await p.goto(origin + "/log.html#/assets"); await p.locator(".hold").first().waitFor(); await p.waitForTimeout(2500);
+  const trees = () => mock.seen.filter(x => x.path === "git/trees/main-head" && x.method === "GET").length;
+  assert.equal(trees(), 0);
+  await p.evaluate(() => { window.shown = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
+  await p.waitForTimeout(2500);
+  assert.equal(trees(), 1);
+  await tab(p, "log"); await p.locator(".rr").first().waitFor();
+  assert.equal(trees(), 1, "이미 읽은 기록을 다시 읽지 않는다");
+}));
+
+test("기록을 기다리는 중 토큰이 거부되면 연결 화면으로 안내한다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin, ctx }) => {
+  await ctx.route("**/git/trees/main-head*", async r => { if (r.request().method() === "OPTIONS") return r.fallback(); await new Promise(ok => setTimeout(ok, 600)); return r.fulfill({ status: 401, json: {}, headers: { "access-control-allow-origin": "*" } }); });
+  await p.goto(origin + "/log.html#/assets"); await p.locator(".hold").first().waitFor();
+  await tab(p, "log"); await p.locator("#setup-form").waitFor();
+  assert.equal(await p.locator(".total").count(), 0);
+}));
+
 test("보유 종목은 키보드로도 열리고, 넓은 화면에서는 뒤 화면을 쓰면서 종목을 바꿔 본다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
   await p.goto(origin + "/log.html#/assets");
   const open = p.locator(".hold-open"); await open.first().waitFor();
@@ -112,6 +187,9 @@ test("보유 종목은 키보드로도 열리고, 넓은 화면에서는 뒤 화
   await open.nth(1).click();
   assert.notEqual(await p.locator(".sheet-title h2").innerText(), first);
   assert.equal(await p.locator(".sheet").count(), 1);
+  // 옆에 연 채 날짜를 바꾸면 보유 칸도 같은 날짜로 따라온다
+  const day = await p.evaluate(() => { const i = document.querySelector('.slider input[data-end="to"]'); i.value = 5; i.dispatchEvent(new Event("input", { bubbles: true })); return document.querySelector('[data-date="to"]').value; });
+  await p.locator('[data-part="보유"] h3', { hasText: `${day} 보유` }).waitFor();
   await p.keyboard.press("Escape"); await p.locator(".sheet").waitFor({ state: "detached" });
 }, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }));
 
@@ -162,6 +240,23 @@ test("차트를 읽는 동안 맨 위 숫자가 그날 값이 되고, 떼면 지
   assert.equal(on.top, rest.top, "숫자가 바뀌어도 차트가 움직이지 않는다");
   await chart.dispatchEvent("pointerup", { pointerType: "touch", bubbles: true });
   assert.deepEqual(await read(), rest);
+}));
+
+test("증여 가정과 달러에서도 읽는 값은 그날을 종료일로 고른 값과 같다", { timeout: 60000 }, () => stage({ gift: true }, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets"); await p.locator(".line").waitFor(); await p.waitForTimeout(300);
+  const press = sel => p.locator(sel).first().evaluate(el => el.click());
+  const read = () => p.evaluate(() => { const v = document.querySelector(".asset-workspace").classList.contains("is-virtual"); return { v, total: document.querySelector(v ? "[data-virtual-total]" : "[data-actual-total]").textContent, perf: [...document.querySelectorAll(".asset-workspace .perf b")].map(x => x.textContent), to: document.querySelector(".asset-period-label .fig").textContent.split(" – ")[1] }; });
+  for (const unit of ["KRW", "USD"]) for (const mode of ["actual", "without"]) {
+    await press(`[data-unit=${unit}]`); await press(`[data-gift-mode=${mode}]`);
+    for (const f of [.35, .7]) {
+      await press('[data-dock-period="all"]');
+      const line = p.locator(".line"), r = await line.boundingBox();
+      await line.dispatchEvent("pointerdown", { pointerType: "touch", clientX: r.x + r.width * f, clientY: r.y + 60, buttons: 1 });
+      const on = await read(); await line.dispatchEvent("pointerup", { pointerType: "touch" });
+      await p.evaluate(d => { const i = document.querySelector('[data-date="to"]'); i.value = d; i.dispatchEvent(new Event("change", { bubbles: true })); }, on.to);
+      assert.equal(on.v, mode === "without"); assert.deepEqual(await read(), on, `${unit} ${mode} ${on.to}`);
+    }
+  }
 }));
 
 test("움직임을 켠 채 기간을 빠르게 바꿔도 마지막 그림은 움직임 없이 그린 것과 같다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
