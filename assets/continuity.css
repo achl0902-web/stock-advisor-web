@@ -124,3 +124,14 @@ html.has-side .period-dock { right: calc(var(--side) + 28px); width: min(420px, 
 .is-side .sheet-panel { top: 0; max-width: none; max-height: none; border-radius: 0; box-shadow: inset 1px 0 0 var(--line), -18px 0 40px rgba(0, 0, 0, .22); }
 .is-side .sheet-bar { touch-action: auto; padding-top: 24px; }
 @media (prefers-reduced-motion: reduce) { .sheet *, .tabbar::before, .period-dock * { transition: none !important; animation: none !important; } }
+
+/* 한 목록 안에서 연속으로 들여다보기. 제목과 나란히 두고 가격 줄은 그대로 전체 너비를 쓴다. */
+.sheet-bar:has(.sheet-steps:not([hidden])) { display: flow-root; }
+.sheet-bar:has(.sheet-steps:not([hidden])) .sheet-x { position: absolute; right: 10px; top: 22px; }
+.sheet-bar:has(.sheet-steps:not([hidden])) .sheet-title p { clear: both; }
+.sheet-steps:not([hidden]) { float: right; display: flex; align-items: center; margin: -8px 50px -8px 4px; color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sheet-steps button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--ink); background: none; border: none; cursor: pointer; }
+.sheet-steps .ic { width: 20px; height: 20px; }
+.sheet-steps button[aria-disabled="true"] { opacity: .32; cursor: default; }
+.sheet-steps button:not([aria-disabled="true"]):active .ic { transform: scale(.88); }
+:is([data-peek].is-inspected, [data-peek].is-returned, .rr.is-returned, .bars a.is-returned) { background: var(--accent-wash); box-shadow: -3px 0 0 var(--accent); }

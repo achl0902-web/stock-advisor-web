@@ -6,7 +6,7 @@ import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
-import { homeOf, arrive, play, remember, goBackTo, bindNavigation } from "./navigate.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation, restoreSource } from "./navigate.js";
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
@@ -76,11 +76,11 @@ function route({ keep = false } = {}) {
   // 자산만 보고 들어온 경우 판단 기록은 읽지 않았다. 뒤에서 읽고 있으면 그것을 기다리고, 아니면 지금 읽는다.
   if (state.model?.light && needsRuns(path) || state.model?.summaryOnly && isLog(path)) {
     const want = path;
-    setTab(homeOf(path)); // 누른 탭은 바로 켜진다
     if (lastPath !== path) {
-      remember(lastPath); waiting = { path, y: arrive(lastPath, path).y };
+      remember(lastPath); waiting = { path, ...arrive(lastPath, path) };
       putAway(lastPath); lastPath = path;
     }
+    setTab(homeOf(path)); // 누른 탭은 바로 켜진다
     clearPeriodDock(); showMarket(false);
     view.innerHTML = loadingView("판단 기록을 읽는 중…");
     scrollTo(0, 0);
@@ -89,7 +89,7 @@ function route({ keep = false } = {}) {
   }
   const from = lastPath;
   if (from !== path) remember(from);
-  const move = waiting?.path === path ? { kind: "none", y: waiting.y } : keep || from === path ? { kind: "none", y: scrollY } : arrive(from, path);
+  const move = waiting?.path === path ? { ...waiting, kind: "none" } : keep || from === path ? { kind: "none", y: scrollY } : arrive(from, path);
   waiting = null;
   if (path !== "market" && path !== "settings" && !state.model) return;
   const [tab, render, width] = path === "settings" ? [null, () => renderSetup(), "narrow"]
@@ -111,6 +111,7 @@ function route({ keep = false } = {}) {
       try { Promise.resolve(render()).then(() => settled.add(path)).catch(fail); } catch (e) { fail(e); }
     }
     scrollTo(0, move.y);
+    restoreSource(move.source);
   };
   const row = p => view.querySelector(`a[href="#/${p.replace(/["\\]/g, "")}"] b`);
   play(move.kind, draw, {
