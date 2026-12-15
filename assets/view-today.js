@@ -52,7 +52,7 @@ function actionPanel() {
     const message = levelLabel(level.msg);
     return esc([message, op && `${money(level.price, item.currency)} ${op}`].filter(Boolean).join(" · "));
   };
-  const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${condition(x)}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${condition(x)}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
   const quoteBasis = q => {
     if (q.barDate) return `${q.barDate} 가격 관측일`;
     const source = q.source === "alert" ? "알림 수집" : q.source ? "시세 수집" : "판단 시세 수집";
@@ -61,7 +61,7 @@ function actionPanel() {
       : "가격일 미확인";
   };
   const reachedRows = `<ul class="today-list">${reached.map(x => `<li>
-    <a href="${marketLevels}/${encodeURIComponent(x.item.code)}">
+    <a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}">
       <span><b>${esc(x.item.name)}</b><small>${condition(x)}</small>
         <small>${esc(quoteBasis(x.quote))}</small></span>
       <span class="today-result today-quote"><b class="fig">${money(x.quote.price, x.quote.currency || x.item.currency)}</b>
@@ -75,7 +75,7 @@ function actionPanel() {
     </div>
     <div class="today-action-details">
     ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
-    ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
+    ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" data-peek="${esc(o.code)}" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(o.account || "")} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
@@ -88,7 +88,7 @@ function referencePanel() {
   const m = state.model, today = todayKST();
   const items = levelItems();
   const approaching = nearest(items, m.quotes, Infinity).filter(x => !x.reached);
-  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b></span><span class="today-result">${distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
+  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b></span><span class="today-result">${distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
   const dates = upcoming(items, 2);
   if (!approaching.length && !dates.length) return "";
   return `<section class="panel today-actions today-ref">
@@ -142,11 +142,12 @@ export function renderToday() {
     <div class="today-secondary">${referencePanel()}
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
   </div>`;
-  fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
+  const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
-  state.repo.raw("reports/events.json").then(doc => {
+  const events = state.repo.raw("reports/events.json").then(doc => {
     if (target?.isConnected) target.innerHTML = eventsPanel(doc);
   }).catch(() => {
     if (target?.isConnected) target.innerHTML = `<p class="hint">일정을 가져오지 못했습니다.</p>`;
   });
+  return Promise.all([dd, events]); // 늦게 채우는 칸까지 끝난 화면만 탭을 떠날 때 보관한다
 }

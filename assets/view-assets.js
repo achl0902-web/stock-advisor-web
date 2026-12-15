@@ -1,6 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
-import { SERIES, CASH, donut, line, bindLines, dayText } from "./chart.js";
+import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
+import { snapshotLine, moveLine } from "./chart-motion.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
@@ -263,6 +264,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     if (btn.dataset.stepEnd === "from") a = Math.min(shiftDateIndexByDays(t, a, delta), b);
     else b = Math.max(shiftDateIndexByDays(t, b, delta), a);
     selectEnd(btn.dataset.stepEnd);
+    if (selection === win) moving = "window";
     customWindow(a, b);
     redraw();
   }));
@@ -271,6 +273,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     const a = view.querySelector('[data-date="from"]').value || current.from;
     const b = view.querySelector('[data-date="to"]').value || current.to;
     const w = normalizeDateRange(t, a, b, input.dataset.date);
+    if (selection === win) moving = "window";
     customWindow(w.start, w.end);
     cancelAnimationFrame(raf);
     redraw();
@@ -286,6 +289,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
   // 같은 함수를 부르므로, 도크 버튼이 원본 버튼을 대신 눌러 줄 필요가 없다.
   // 원본 버튼은 syncPeriodDock()이 읽는 눌림 상태 원본으로만 남는다.
   const applyPreset = value => {
+    if (selection === win) moving = "window";
     selection.preset = value;
     const w = presetWindow(t, selection);
     show(t.indexOf(w.from), t.indexOf(w.to));
@@ -377,7 +381,42 @@ function drawTrends() {
     paintTrends(m, t);
   });
 }
+// 선을 읽는 동안 맨 위 숫자가 손가락이 가리키는 날의 값이 된다. 떼면 지금 값으로 돌아온다.
+// 손익·수익률은 그날을 종료일로 골랐을 때와 같은 식(평가액 − 투자원금, 손익 ÷ 투자원금)이다.
+let resting = null; // 읽기 전 글자 [[요소, 원래 노드들]]
+function readDay(p) {
+  const box = view.querySelector(".asset-workspace");
+  if (!box) return;
+  if (!p) {
+    resting?.forEach(([el, nodes]) => el.replaceChildren(...nodes));
+    resting = null; box.classList.remove("is-reading");
+    return;
+  }
+  if (p.v == null) return;
+  const virtual = box.classList.contains("is-virtual"), cur = usd() ? "USD" : "KRW";
+  const pnl = p.p != null ? p.v - p.p : null, rate = p.p > 0 ? pnl / p.p * 100 : null;
+  const put = (sel, text, cls) => {
+    const el = box.querySelector(sel);
+    if (!el) return;
+    if (!resting.some(([x]) => x === el)) resting.push([el, [...el.childNodes]]);
+    const s = document.createElement("i"); s.textContent = text; if (cls) s.className = cls;
+    el.replaceChildren(s);
+  };
+  resting ||= [];
+  box.classList.add("is-reading");
+  const day = p.t === "지금" ? "지금" : p.t;
+  put(virtual ? "[data-virtual-total]" : "[data-actual-total]", cur === "USD" ? usdShort(p.v) : p.v >= 1e8 ? `${(p.v / 1e8).toFixed(2)}억원` : krwShort(p.v)); // 끄는 동안 자릿수가 들쭉날쭉하지 않게 둘째 자리까지
+  put(virtual ? "[data-virtual-basis]" : "[data-actual-basis]", `${day} 평가${virtual ? " · 가상 평가액" : " · 실제 평가액"}`);
+  const [a, b] = box.querySelectorAll(".perf b");
+  if (a) { a.dataset.read = "pnl"; put('.perf [data-read="pnl"]', pnl == null ? "–" : won(pnl), virtual ? "" : `tone-${tone(pnl)}`); }
+  if (b) { b.dataset.read = "rate"; put('.perf [data-read="rate"]', rate == null ? "–" : pct(rate, 2), virtual ? "" : `tone-${tone(pnl)}`); }
+  const span = box.querySelector(".asset-period-label .fig");
+  if (span) { const from = span.dataset.from ||= span.textContent.split(" – ")[0]; put(".asset-period-label .fig", `${from} – ${day}`); }
+}
+let moving = null; // 다음 그리기에서 선을 잇는 방법: "window"(기간) | "values"(계좌·통화)
+
 function paintTrends(m, t) {
+  readDay(null);
   const w = presetWindow(t);
   view.querySelectorAll("[data-trend]").forEach(el => {
     const { key, now, label } = trends[+el.dataset.trend] || {};
@@ -421,6 +460,7 @@ function paintTrends(m, t) {
       ${coverage?.length ? `<p class="hint">기록 시작: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(rangeDate(x.from))}`).join(" · ")}</p>` : ""}
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
+    const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
       ${line(points, { seriesId: el.dataset.trend, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
@@ -428,6 +468,7 @@ function paintTrends(m, t) {
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
       `;
+    if (before) moveLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")), before, moving);
     if (detail) detail.innerHTML = `<p class="perf-baseline hint">${sum.from < w.from
         ? `기초: 전일 종가(${esc(rangeDate(sum.from))})`
         : `기초: 기록 시작일(${esc(rangeDate(sum.from))})`}</p>
@@ -441,7 +482,8 @@ function paintTrends(m, t) {
       ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
-  bindLines(view);
+  moving = null;
+  bindLines(view, readDay);
   paintComparison();
   syncPeriodDock();
 }
@@ -482,8 +524,8 @@ function holdBlock(v) {
   const rows = v.rows.map(({ h, q, value, pl, weight }, i) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
-    return `<li class="hold">
-      <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${esc(m.names[h.symbol] || h.symbol)}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
+    return `<li class="hold"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
+      <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${pct(pl)}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
     </li>`;
   }).join("");
@@ -616,7 +658,7 @@ function storeMarketHandoff() {
   try { sessionStorage.setItem(HANDOFF, JSON.stringify({keys:[...compared],win:{...win},unit,giftMode,historical:historicalIncluded})); } catch {}
 }
 document.addEventListener("click", e => {
-  if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]')) storeMarketHandoff();
+  if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest?.('a[data-tab="sise"]:not([href^="#"])')) storeMarketHandoff();
 });
 function restoreMarketHandoff(options) {
   if (comparedReady || window.saFamily) return;
@@ -707,6 +749,7 @@ function renderGroup() {
   comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
   const redrawSelection = button => {
+    moving = "values";
     keys = selectedKeys();
     live = keys.map(accountView);
     nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
@@ -760,6 +803,7 @@ function syncDockHeight() {
   const dock = view.querySelector(".period-dock");
   const root = document.documentElement;
   if (!dock) { clearPeriodDock(); return; }
+  if (dock.classList.contains("is-tucked")) return; // 접힌 동안에도 본문 여백은 그대로 둬 스크롤이 튀지 않게 한다
   root.style.setProperty("--period-dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
 }
 export function clearPeriodDock() {
@@ -768,6 +812,37 @@ export function clearPeriodDock() {
   root.classList.remove("has-period-dock");
   root.style.removeProperty("--period-dock-h");
 }
+// 보관해 둔 자산 화면을 다시 붙였을 때 도크 여백만 되살린다(조작 상태는 노드에 그대로 있다)
+export function resumePeriodDock() {
+  const dock = view.querySelector(".period-dock");
+  if (!dock) return;
+  if (!dock.querySelector("[data-dock-settings]").hidden) dock.querySelector("[data-dock-more]").click(); // 설정은 닫힌 채로 돌아온다
+  dock.classList.remove("is-tucked");
+  watchDock(dock);
+}
+function watchDock(dock) {
+  document.documentElement.classList.add("has-period-dock");
+  syncDockHeight();
+  dockHeightObserver?.disconnect();
+  if (typeof ResizeObserver === "function") {
+    dockHeightObserver = new ResizeObserver(() => syncDockHeight());
+    dockHeightObserver.observe(dock);
+  }
+}
+// 차트가 화면 밖으로 나가면 슬라이더는 물러나고 프리셋 줄만 남는다. 조금이라도 되올리면 바로 돌아온다.
+// 접는 것은 슬라이더뿐이라 어느 위치에서든 기간 프리셋은 한 번에 누를 수 있다.
+let seenY = 0;
+addEventListener("scroll", () => {
+  const dock = view.querySelector(".period-dock");
+  const y = scrollY, d = y - seenY;
+  if (!dock || innerWidth >= 1024) { seenY = y; return; }
+  const chart = view.querySelector("[data-trend-chart], [data-etf-result]");
+  const away = chart && chart.getBoundingClientRect().bottom < 72;
+  const busy = dock.contains(document.activeElement) && document.activeElement.matches("input") || !dock.querySelector("[data-dock-settings]").hidden;
+  if (!away || busy || d < -6) dock.classList.remove("is-tucked");
+  else if (d > 6) dock.classList.add("is-tucked");
+  if (Math.abs(d) > 6) seenY = y;
+}, { passive: true });
 
 // 하단 기간 컨트롤(F안): 기간 조작을 한 곳으로 모은다. 스크롤 위치와
 // 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
@@ -812,13 +887,8 @@ function periodDock({ accounts = true } = {}) {
   view.querySelectorAll(".range").forEach(sec => { if (!sec.querySelector("*")) sec.remove(); });
   view.querySelectorAll(".asset-controls").forEach(box => { if (!box.querySelector("*")) box.remove(); });
   view.append(dock);
-  document.documentElement.classList.add("has-period-dock");
-  syncDockHeight();
-  dockHeightObserver?.disconnect();
-  if (typeof ResizeObserver === "function") {
-    dockHeightObserver = new ResizeObserver(() => syncDockHeight());
-    dockHeightObserver.observe(dock);
-  }
+  watchDock(dock);
+  dock.addEventListener("focusin", () => dock.classList.remove("is-tucked"));
   dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
     if (applyPeriodPreset) applyPeriodPreset(b.dataset.dockPeriod);
     else view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
@@ -908,20 +978,22 @@ function ladder(it, q) {
   return `<ol class="ladder">${rungs.sort((a, b) => b.price - a.price).map(r => r.html).join("")}</ol>`;
 }
 
-function levelCard(it, today) {
+const levelCard = (it, today) => `<section class="panel level">
+    ${head(it.name, `<span class="hint">${esc(it.code)}</span>`)}
+    ${levelBody(it, today)}
+  </section>`;
+// 관심가 카드의 본문. 종목 시트도 같은 조각을 쓴다.
+export function levelBody(it, today) {
   const q = state.model.quotes[it.code];
   const current = q?.invalid ? null : q;
   const sell = it.plan && it.hold != null && it.keep != null && it.keep < it.hold;
-  return `<section class="panel level">
-    ${head(it.name, `<span class="hint">${esc(it.code)}</span>`)}
-    ${sell ? `<p class="lede">${nf(0).format(it.hold)}주에서 ${it.keep ? `${nf(0).format(it.keep)}주까지` : "전부"} 줄이는 계획</p>` : ""}
+  return `${sell ? `<p class="lede">${nf(0).format(it.hold)}주에서 ${it.keep ? `${nf(0).format(it.keep)}주까지` : "전부"} 줄이는 계획</p>` : ""}
     ${it.prices.length ? ladder(it, current) : ""}
     ${it.dates.length ? `<ul class="dates">${it.dates.map(d => `<li class="${d.fired ? "done" : d.date <= today ? "due" : ""}">
       <span class="dday fig">${d.fired ? "알림" : dday(d.date, today)}</span>
       <span class="dates-main"><b>${esc(d.date.slice(5).replace("-", "/"))} ${esc(levelLabel(d.msg))}</b><p>${esc(levelNote(d.msg))}</p></span>
     </li>`).join("")}</ul>` : ""}
-    ${!current?.price && it.prices.length ? `<p class="hint">${q?.invalid ? `시세 날짜가 지연되어 종가 ${esc(q.barDate || "미확인")} 기준의 관심가 거리는 숨겼습니다.` : "현재가가 없어 거리를 계산하지 못했습니다."} 새로 불러오기로 다시 확인해 주세요.</p>` : ""}
-  </section>`;
+    ${!current?.price && it.prices.length ? `<p class="hint">${q?.invalid ? `시세 날짜가 지연되어 종가 ${esc(q.barDate || "미확인")} 기준의 관심가 거리는 숨겼습니다.` : "현재가가 없어 거리를 계산하지 못했습니다."} 새로 불러오기로 다시 확인해 주세요.</p>` : ""}`;
 }
 
 export function renderLevels(focusCode = "") {

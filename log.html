@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#000000">
@@ -19,7 +19,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Nanum+Myeongjo:wght@800&family=Noto+Serif+KR:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="assets/tokens.css">
 <link rel="stylesheet" href="assets/shared.css">
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css" data-mode="journal">
+<link rel="stylesheet" href="assets/strategy.css" data-mode="market" media="not all">
+<link rel="stylesheet" href="assets/market.css" data-mode="market" media="not all">
+<link rel="stylesheet" href="assets/continuity.css">
 </head>
 <body>
 <header class="top">
@@ -34,6 +37,7 @@
   </div>
 </header>
 <main id="view" class="wrap"></main>
+<div id="root" hidden></div>
 <nav id="tabbar" class="tabbar" aria-label="화면" data-current="log"></nav>
 <script src="assets/nav.js"></script>
 <script type="module" src="assets/app.js"></script>

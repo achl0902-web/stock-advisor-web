@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/chart-app.jsx", import.meta.url), "utf8");
 const feedSource = readFileSync(new URL("../src/board-datafeed.js", import.meta.url), "utf8");
-const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
 
 test("미국 장전·장후·주간거래 시세는 신선도가 확인된 경우에만 정규장 가격과 별도로 전달한다", () => {
   assert.match(feedSource, /Math\.abs\(Date\.now\(\) - Date\.parse\(n\.extended\.asof\)\) < 12e5/);

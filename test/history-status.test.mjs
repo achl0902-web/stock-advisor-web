@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const bundle = readFileSync(new URL("../src/chart-app.jsx", import.meta.url), "utf8");
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
 
 test("시세 완료시각과 자산 이력 완료시각을 독립적으로 보여준다", () => {
   assert.match(bundle, /시세 \$\{formatUpdateTime\(t\.asof\)\} 완료/);

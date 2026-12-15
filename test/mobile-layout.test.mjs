@@ -17,7 +17,7 @@ test("자산 날짜 선택기는 고정 폭 카드와 투명한 native 입력을
 });
 
 test("모바일 차트 전체 화면 단추와 가로 모드 크기 보정 스타일이 존재한다", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
   assert.match(html, /#root \.fnc-btn-fullscreen\s*\{[^}]*44px/);
   assert.match(html, /orientation:\s*landscape/);
 });
@@ -33,7 +33,8 @@ test("모바일 하단 도크가 기간 조작의 유일한 영역이고 range �
   assert.doesNotMatch(assets, /\bonresize\s*=/);
   assert.doesNotMatch(assets, /range-float/);
   assert.doesNotMatch(appCss, /range-float/);
-  assert.doesNotMatch(assets, /addEventListener\("scroll"/);
+  // 스크롤에 따라 물러나는 것은 슬라이더 칸의 높이뿐이다. 노드를 옮기거나 새로 만들지 않는다(동작은 test-browser/continuity.test.mjs).
+  assert.match(assets, /dock\.classList\.add\("is-tucked"\)/);
   assert.match(assets, /movePreservingFocus\(portable, dock\.querySelector\("\[data-dock-slider\]"\)\)/);
   assert.match(assets, /active\.focus\(\{ preventScroll: true \}\)/);
   assert.equal((assets.match(/\$\{sliderBox\(t, w\)\}/g) || []).length, 1);
@@ -81,7 +82,7 @@ test("P2 모바일의 차트 정보와 조작은 분리하고, 320px에서 수�
 });
 
 test("P3 시장 차트는 모바일에서 44px 가로축 조작과 종목 빠른 선택을 제공한다", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
   const chart = readFileSync(new URL("../src/chart-app.jsx", import.meta.url), "utf8");
   assert.match(html, /\.quick-pick\s*\{[^}]*min-height:\s*44px/);
   assert.match(html, /\.chart-mobile-nav button\s*\{[^}]*min-height:\s*44px/);

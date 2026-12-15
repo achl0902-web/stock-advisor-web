@@ -191,10 +191,12 @@ export class Repo {
     if (this.blocked) return null;
     try {
       const base = `/repos/${this.owner}/${this.repo}`;
-      this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => this.req(`${base}/git/trees/${br.commit.sha}`));
+      this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => { this.boardHead = br.commit.sha; return this.req(`${base}/git/trees/${br.commit.sha}`); });
       const f = (await this.boardTree).tree.find(e => e.path === file);
       if (!f) return null;
       const doc = JSON.parse(await this.blob(f.sha));
+      // 시장 탭이 같은 문서 안에서 열릴 때 방금 읽은 수집분으로 먼저 그린다(다시 받지 않는다).
+      if (file === "market--snapshot.json") this.boardSeed = { head: this.boardHead, files: (await this.boardTree).tree, snapshot: doc };
       return pick(file === "market--snapshot.json" ? applyQuoteExpiry(doc) : doc);
     } catch { return null; }
   }

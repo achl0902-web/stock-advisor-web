@@ -5,7 +5,11 @@ import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
-import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock } from "./view-assets.js";
+import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation } from "./navigate.js";
+import { showMarket, dropMarket } from "./market-host.js";
+import { closeSheet } from "./sheet.js";
+import { bindPeek } from "./peek.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -29,8 +33,7 @@ function setTab(tab) {
 const fail = e => { view.innerHTML = note(e?.message || String(e)); };
 
 /* ---------- 화면 이동 ---------- */
-const scrolls = new Map(); // 목록에서 상세로 갔다 돌아오면 보던 자리로
-let lastPath = null;
+let lastPath = null, waiting = null; // waiting: 판단 기록을 읽는 동안 기억해 둔 도착 위치
 // 가족 보기(nav.js가 정한다): 자산 화면만. 기록·설정으로 이동할 수 없게 한다.
 const FAMILY = !!window.saFamily;
 if (FAMILY) {
@@ -41,51 +44,79 @@ if (FAMILY) {
   document.getElementById("settings-link").remove();
 }
 
+// 자산·오늘은 그려 둔 화면을 떼어 보관했다가 그대로 다시 붙인다. 펼친 항목·읽던 날짜·불러온 일정이 남는다.
+const KEEP = new Set(["assets", "today"]);
+const kept = new Map(); // 주소 → {nodes, model}
+const settled = new Set(); // 늦게 채우는 칸까지 다 그린 화면만 보관한다
+function putAway(path) {
+  if (!KEEP.has(path) || !settled.has(path) || !state.model) return;
+  const nodes = document.createDocumentFragment();
+  nodes.append(...view.childNodes);
+  kept.set(path, { nodes, model: state.model });
+}
+function takeOut(path) {
+  const k = kept.get(path);
+  kept.delete(path);
+  if (!k || k.model !== state.model) return false;
+  view.replaceChildren(k.nodes);
+  if (path === "assets") resumePeriodDock();
+  return true;
+}
+const needsRuns = path => path !== "settings" && path !== "market" && !ASSET_ROUTES.has(path);
+const isLog = path => /^(log(?:\/|$)|runs$|score$|run\/)/.test(path);
+
 function route({ keep = false } = {}) {
   let path = currentPath();
-  clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
   if (path === "") { location.replace("#/assets"); return; }
   // 없어진 DC·코인 상세 주소는 단일 통합 자산 화면으로 보낸다.
   if (["assets/pension", "assets/crypto", "assets/long"].includes(path)) { history.replaceState(null, "", "#/assets"); path = "assets"; }
   if (FAMILY && path !== "assets") { history.replaceState(null, "", "#/assets"); path = "assets"; }
-  // 자산만 보고 들어온 경우 판단 기록은 읽지 않았다. 기록을 열 때 처음 한 번만 전체 모델로 바꾼다.
-  if (state.model?.light && path !== "settings" && !ASSET_ROUTES.has(path)) {
-    state.model = null;
-    // 다른 갱신이 진행 중이면 완료 후 전환한다. 그렇지 않으면 경량 모델을 다시 불러올 수 있다.
-    if (booting) booting.finally(() => {
-      if (currentPath() !== "settings" && !ASSET_ROUTES.has(currentPath()) && (!state.model || state.model.light)) {
-        state.model = null;
-        boot();
-      }
-    });
-    else boot();
+  if (path === "market" && !settings.load()?.token) { history.replaceState(null, "", "#/settings"); path = "settings"; }
+  closeSheet({ silent: true });
+  // 자산만 보고 들어온 경우 판단 기록은 읽지 않았다. 뒤에서 읽고 있으면 그것을 기다리고, 아니면 지금 읽는다.
+  if (state.model?.light && needsRuns(path) || state.model?.summaryOnly && isLog(path)) {
+    const want = path;
+    setTab(homeOf(path)); // 누른 탭은 바로 켜진다
+    if (lastPath !== path) {
+      remember(lastPath); waiting = { path, y: arrive(lastPath, path).y };
+      putAway(lastPath); lastPath = path;
+    }
+    clearPeriodDock(); showMarket(false);
+    view.innerHTML = loadingView("판단 기록을 읽는 중…");
+    scrollTo(0, 0);
+    completeModel().then(() => { if (currentPath() === want) route({ keep }); }, () => {});
     return;
   }
-  // 오늘 첫 진입은 최신 판단 한 건만 읽는다. 기록을 열 때만 최근 20건으로 확장한다.
-  if (state.model?.summaryOnly && /^(log(?:\/|$)|runs$|score$|run\/)/.test(path)) {
-    state.model = null;
-    if (booting) booting.finally(() => boot());
-    else boot();
-    return;
-  }
-  if (lastPath != null) scrolls.set(lastPath, scrollY);
-  const y = keep ? scrollY : (lastPath?.startsWith("run/") && scrolls.get(path)) || 0;
-  lastPath = path;
-  if (path === "settings") { setTab(null); document.body.classList.add("narrow"); renderSetup(); scrollTo(0, 0); return; }
-  if (!state.model) return;
-  const [tab, render, width] = path.startsWith("run/") ? ["log", () => renderRun(decodeURIComponent(path.slice(4)))]
+  const from = lastPath;
+  if (from !== path) remember(from);
+  const move = waiting?.path === path ? { kind: "none", y: waiting.y } : keep || from === path ? { kind: "none", y: scrollY } : arrive(from, path);
+  waiting = null;
+  if (path !== "market" && path !== "settings" && !state.model) return;
+  const [tab, render, width] = path === "settings" ? [null, () => renderSetup(), "narrow"]
+    : path === "market" ? ["sise", () => {}]
+    : path.startsWith("run/") ? [homeOf(path), () => renderRun(decodeURIComponent(path.slice(4)), goBackTo(path))]
     : path.startsWith("log/search/") ? ["log", () => renderRuns(decodeURIComponent(path.slice("log/search/".length))), "narrow"]
     : path.startsWith("market/levels/") ? ["sise", () => renderLevels(decodeURIComponent(path.slice("market/levels/".length)))]
     : ROUTES[path] || ROUTES.log;
   const draw = () => {
+    lastPath = path;
+    if (from !== path) putAway(from);
+    clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
     setTab(tab);
+    showMarket(path === "market");
+    if (path === "market") { scrollTo(0, move.y); return; }
     document.body.classList.toggle("narrow", !!width); // 목록 화면은 넓은 모니터에서도 읽기 좋은 폭으로
-    try { Promise.resolve(render()).catch(fail); } catch (e) { fail(e); }
-    scrollTo(0, y);
+    if (from === path || !takeOut(path)) {
+      settled.delete(path);
+      try { Promise.resolve(render()).then(() => settled.add(path)).catch(fail); } catch (e) { fail(e); }
+    }
+    scrollTo(0, move.y);
   };
-  // 화면이 바뀔 때 짧게 겹쳐 넘긴다(지원하는 브라우저, 움직임 줄이기를 켜지 않았을 때만)
-  if (!keep && document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(draw);
-  else draw();
+  const row = p => view.querySelector(`a[href="#/${p.replace(/["\\]/g, "")}"] b`);
+  play(move.kind, draw, {
+    before: () => move.kind === "push" ? row(path) : view.querySelector(".hero h1"),
+    after: () => move.kind === "push" ? view.querySelector(".hero h1") : row(from),
+  });
 }
 
 /* ---------- 연결 설정 ---------- */
@@ -124,13 +155,15 @@ function renderSetup(message) {
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
     Object.assign(state,{repo:null,model:null,strategy:null});
-    lastPath = null;
+    lastPath = null; kept.clear();
     const start = "#/assets";
     if (location.hash !== start) location.hash = start;
+    if (dropMarket()) return;
     if (booting) booting.finally(() => boot()); else boot();
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
+    if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });
     setSync("연결 안 됨", "off");
     renderSetup("토큰을 지웠습니다.");
@@ -144,6 +177,8 @@ function setSync(text, dot = "") {
 }
 
 let booting = null;
+// 금방 끝나는 읽기에서는 로딩 표시가 번쩍이지 않게 CSS가 잠시 뒤에 드러낸다.
+const loadingView = text => `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">${esc(text)}</p></div>`;
 function shareUnavailable(message = "") {
   // 개인 저장소 토큰 대신 가족 기기용 읽기 전용 토큰을 받는다. 가족 보기는 주 계좌·비트코인 자산과 시장만 보여 준다.
   setSync("공유 데이터 없음", "off");
@@ -174,15 +209,16 @@ async function boot() {
   const repo = new Repo(cfg);
   state.repo = repo;
   const first = !state.model;
-  if (first) view.innerHTML = `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">저장소를 읽는 중…</p></div>`;
+  if (first) view.innerHTML = loadingView("저장소를 읽는 중…");
+  if (first && currentPath() === "market") { setTab("sise"); showMarket(true); lastPath = "market"; arrive(null, "market"); } // 시장은 자기 시세를 직접 읽는다
   setSync("불러오는 중", "busy");
   booting = (async () => {
     try {
       const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
       // 새로 불러올 때는 이미 펼쳐 둔 만큼 다시 읽는다(바뀐 파일만 받고 나머지는 캐시)
-      const todayOnly = !FAMILY && currentPath() === "today";
+      const todayOnly = !FAMILY && first && currentPath() === "today";
       const count = Math.max(todayOnly ? 1 : FIRST_PAGE, state.model?.shown || 0);
-      const assetOnly = FAMILY || ASSET_ROUTES.has(currentPath());
+      const assetOnly = FAMILY || first && (ASSET_ROUTES.has(currentPath()) || currentPath() === "market");
       const [model, strategy] = await Promise.all([
         assetOnly ? loadAssetModel(repo, { sharedAssets: FAMILY }) : loadModel(repo, onProgress, count),
         assetOnly ? Promise.resolve(null) : fetchStrategyStatus(),
@@ -198,7 +234,9 @@ async function boot() {
         ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
           : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
         : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+      kept.clear();
       if (first || lastPath !== "settings") route({ keep: !first });
+      if (model.light || model.summaryOnly) setTimeout(() => { if (state.model === model) completeModel().catch(() => {}); }, 400);
     } catch (e) {
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return;
       // Failed refresh must not leave a prior model available as current data via hash navigation.
@@ -216,9 +254,39 @@ async function boot() {
   return booting;
 }
 
+// 첫 화면은 가볍게 열고, 그린 뒤에 최근 판단까지 뒤에서 이어 읽는다. 그래서 다른 탭이 로딩 화면 없이 열린다.
+// 읽는 동안 화면은 건드리지 않고, 그사이 새 수집이 있었을 때만 지금 화면을 다시 그린다.
+let completing = null;
+function completeModel() {
+  if (FAMILY) return Promise.resolve();
+  if (!state.model?.light && !state.model?.summaryOnly) return booting || Promise.resolve();
+  if (completing) return completing;
+  const old = state.model, cfg = settings.load();
+  if (!cfg?.token) return Promise.resolve();
+  const repo = new Repo(cfg);
+  const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
+  completing = Promise.all([loadModel(repo, onProgress, FIRST_PAGE), state.strategy ?? fetchStrategyStatus()]).then(([model, strategy]) => {
+    if (state.model !== old || window.saFamily) return; // 그사이 새로 불러왔거나 연결이 바뀌었다
+    const same = model.head.sha === old.head.sha && +model.boardAt === +old.boardAt && model.worth?.t?.at(-1) === old.worth?.t?.at(-1);
+    Object.assign(state, { repo, model, strategy });
+    if (same) kept.forEach(k => { k.model = model; }); else kept.clear();
+    if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
+  }).catch(e => {
+    if (state.model !== old) return;
+    if (view.querySelector(".loading")) { // 기다리던 화면이 있으면 실패를 알린다
+      view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;
+      document.getElementById("retry").addEventListener("click", () => route());
+    }
+    throw e;
+  }).finally(() => { completing = null; });
+  return completing;
+}
+
 /* ---------- 새 버전 확인 ---------- */
 
-window.addEventListener("hashchange", () => state.model || (!FAMILY && currentPath() === "settings") ? route() : boot());
+bindNavigation(currentPath);
+if (!FAMILY) bindPeek(completeModel);
+window.addEventListener("hashchange", () => state.model || currentPath() === "market" || (!FAMILY && currentPath() === "settings") ? route() : boot());
 document.getElementById("refresh").innerHTML = icon("refresh");
 document.getElementById("refresh").addEventListener("click", () => { resetAssetScenario(); boot(); });
 if (!FAMILY) document.getElementById("settings-link").innerHTML = icon("gear");

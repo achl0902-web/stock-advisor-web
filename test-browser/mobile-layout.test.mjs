@@ -182,6 +182,7 @@ test("계좌 선택 시 도크 미니차트 없이 본문 평가액 차트가 �
     assert.notEqual(await chart.innerHTML(), before, "계좌 선택에 따라 본문 평가액 차트가 바뀐다");
     assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator('[data-compare-key="pension"]').click();
+    await page.locator(".line.is-moving").waitFor({ state: "detached" }); // 선이 옮겨 가는 짧은 움직임이 끝난 뒤의 최종 그림
     assert.equal(await chart.innerHTML(), before, "계좌 선택 복원 시 본문 차트도 복원");
   } finally {
     await browser?.close();
@@ -861,7 +862,8 @@ test("F3 J14/R23: actual market roundtrip preserves accounts, custom period, cur
     await from.focus(); await page.keyboard.press("ArrowRight");
     const date=await from.getAttribute("aria-valuetext");
     await page.locator('#tabbar a[data-tab=sise]').click();
-    await page.waitForURL("**/index.html#market");
+    await page.waitForURL("**/log.html#/market"); // 같은 문서 안의 시장
+    await page.locator("#root .stage").waitFor();
     await page.locator('#tabbar a[data-tab=assets]').click();
     await page.waitForURL("**/log.html#/assets");
     await page.locator(".period-dock .slider").waitFor();

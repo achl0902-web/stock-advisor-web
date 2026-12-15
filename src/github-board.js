@@ -80,6 +80,12 @@ export class GithubBoard {
     try { return JSON.parse(await this.req(t, "application/vnd.github.raw+json")); }
     catch { return null; } // no old plan line is trusted without the current source
   }
+  // 같은 문서에서 이미 읽은 수집분을 물려받는다. 이후 refresh()가 새 수집이 있는지 다시 확인한다.
+  seed({ head, files, snapshot }) {
+    this.head = head;
+    this.files = new Map(files.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
+    this.blobs.set(this.files.get("market--snapshot.json"), Promise.resolve(snapshot));
+  }
   async refresh() {
     let t = `/repos/${this.cfg.owner}/${this.cfg.repo}`,
       e = await this.req(`${t}/branches/board-data`);

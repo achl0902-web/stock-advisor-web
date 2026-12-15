@@ -86,7 +86,10 @@ const cases=[
     const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');
     await a.waitFor();const t=await a.innerText();assert.match(t,/Synthetic A/);assert.match(t,/8\.3% 위/);assert.doesNotMatch(t,/합성 관심가/);
     await p.locator(".today-order-action").waitFor();
-    await a.click();await p.waitForURL(/#\/market\/levels\/SYN-A$/);
+    // 보던 화면 위에서 같은 종목의 관심가가 열리고, 원래 주소는 링크에 남아 직접 열 수 있다.
+    await a.click();const peek=p.locator(".sheet");await peek.waitFor();
+    assert.match(await peek.innerText(),/Synthetic A[\s\S]*SYN-A[\s\S]*합성 관심가/);assert.match(p.url(),/#\/today$/);
+    await p.goto(o+"/log.html#/market/levels/SYN-A");
     await p.getByText("전체 관심가 보기",{exact:false}).waitFor();
   }},
   {id:"J06",title:"QLD 복귀 전망 기준일",run:async({p,o})=>{

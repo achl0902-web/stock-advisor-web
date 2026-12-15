@@ -61,7 +61,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const last = points.length - 1 - [...points].reverse().findIndex(p => p.v != null);
   // 점은 SVG가 가로로 늘어나도 동그랗게 남도록 HTML로 얹는다
   const pos = i => `left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(points[i].v) / H * 100).toFixed(2)}%`;
-  charts.set(id, { points, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)) });
+  charts.set(id, { points, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)), lo, hi, plot: { l: pad.l, r: W - pad.r, t: pad.t, b: H - pad.b } });
   const latest = points[last];
   return `<div class="line" data-line="${id}" role="group" aria-label="${esc(label)}. 날짜를 터치하거나 좌우 방향키로 탐색할 수 있습니다.">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
@@ -91,7 +91,9 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
 }
 
 // 그린 뒤 한 번 부른다: 포인터·키보드로 가장 가까운 날을 짚어 값을 보여 준다
-export function bindLines(root) {
+export const lineData = el => charts.get(el?.dataset.line);
+// onRead(점|null): 손가락이나 마우스로 선을 읽는 동안 그 날의 점을 알리고, 떼면 null을 알린다.
+export function bindLines(root, onRead) {
   const live = new Set([...root.querySelectorAll("[data-line]")].map(el => el.dataset.line));
   for (const k of charts.keys()) if (!live.has(k)) charts.delete(k); // 사라진 화면의 차트
   root.querySelectorAll("[data-line]").forEach(el => {
@@ -152,10 +154,13 @@ export function bindLines(root) {
       const X = (e.clientX - r.left) * c.W / r.width;
       const fraction = (X - c.xs[0]) / (c.xs.at(-1) - c.xs[0]);
       show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))));
+      onRead?.(c.points[idx]);
     };
     el.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons === 1) pick(e); });
     el.addEventListener("pointerdown", pick);
-    el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+    el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); onRead?.(null); });
+    el.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") onRead?.(null); });
+    el.addEventListener("pointercancel", () => onRead?.(null));
     el.tabIndex = 0;
     el.addEventListener("keydown", e => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;

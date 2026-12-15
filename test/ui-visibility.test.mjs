@@ -9,7 +9,7 @@ const css = read("assets/app.css");
 const theme = read("assets/theme.js");
 const assets = read("assets/view-assets.js");
 const quotes = read("src/chart-app.jsx");
-const page = read("index.html");
+const page = read("index.html") + read("assets/market.css");
 
 function paletteTokens() {
   const palettes = new Map();
