@@ -270,3 +270,71 @@ test("움직임을 켠 채 기간을 빠르게 바꿔도 마지막 그림은 움
   assert.deepEqual(await svg(), still);
   assert.equal(await p.locator(".ln-ghost").count(), 0);
 }));
+
+test("같은 목록의 다음 종목을 읽을 때 시트 위치·이력을 지키고, 마지막으로 읽은 종목으로 복귀한다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets");
+  const first = p.locator('.hold[data-peek="SYN-A"] .hold-open');
+  const last = p.locator('.hold[data-peek="SYN-C"] .hold-open');
+  await first.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await first.click();
+  const next = p.getByRole("button", { name: "다음 종목" });
+  const previous = p.getByRole("button", { name: "이전 종목" });
+  await p.locator(".sheet .rr").first().waitFor();
+  const top = () => p.locator(".sheet-panel").evaluate(el => el.getBoundingClientRect().top);
+  const at = await top(), len = await p.evaluate(() => history.length);
+  assert.equal(await previous.isDisabled(), true);
+  await next.click();
+  assert.equal(await p.locator(".sheet-title h2").innerText(), "Synthetic C");
+  assert.equal(await next.isDisabled(), true);
+  assert.equal(await p.locator(".sheet .rr").count(), 0, "다른 종목의 판단을 남기지 않는다");
+  assert.ok(Math.abs(await top() - at) < 2);
+  await p.keyboard.press("ArrowLeft");
+  assert.equal(await p.locator(".sheet-title h2").innerText(), "Synthetic A");
+  assert.ok(Math.abs(await top() - at) < 2);
+  await p.keyboard.press("ArrowRight");
+  assert.equal(await p.evaluate(() => history.length), len);
+  assert.equal(await p.locator(".sheet").count(), 1);
+  assert.equal(await p.locator(".sheet [data-go=log]").getAttribute("href"), "#/log/search/SYN-C");
+  await p.goBack();
+  await p.locator(".sheet").waitFor({ state: "detached" });
+  assert.ok(await last.evaluate(el => el === document.activeElement));
+  assert.equal(await p.locator(".is-inspected").count(), 0);
+  await tab(p, "today");
+  await p.locator('.today-actions [data-peek="SYN-B"]').first().click();
+  assert.equal(await next.isVisible(), false, "다른 종류의 조건으로 건너가지 않는다");
+}));
+
+test("넓은 화면에서 선택 표시와 차트 대상은 마지막으로 넘긴 종목과 같다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets");
+  await p.locator(".hold-open").first().click();
+  await p.getByRole("button", { name: "다음 종목" }).click();
+  assert.equal(await p.locator(".is-inspected").getAttribute("data-peek"), "SYN-C");
+  await p.locator(".sheet [data-go=chart]").click();
+  await p.locator("#root .chart-host canvas").first().waitFor();
+  await p.locator("#root .selected-identity h2", { hasText: "Synthetic C" }).waitFor();
+  assert.equal(await p.locator("#root .selected-identity h2").innerText(), "Synthetic C");
+  assert.equal(await p.locator(".is-inspected").count(), 0);
+}, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }));
+
+test("세로에서 가로로 돌린 뒤에도 시트의 내용과 다음 종목이 보인다", { timeout: 60000 }, () => stage({ dense: true }, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets");
+  await p.locator(".hold-open").first().click();
+  await p.locator(".sheet .rr").first().waitFor();
+  await p.setViewportSize({ width: 844, height: 390 });
+  const bodyVisible = () => p.waitForFunction(() => innerHeight - document.querySelector(".sheet-scroll").getBoundingClientRect().top >= 110);
+  await bodyVisible();
+  await p.getByRole("button", { name: "다음 종목" }).click();
+  await bodyVisible();
+  assert.equal(await p.locator(".sheet-title h2").innerText(), "Synthetic long holding 0");
+}, { viewport: { width: 390, height: 844 } }));
+
+test("화면이 좁아져 옆 칸이 사라지면 마지막으로 선택한 행으로 돌아간다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin }) => {
+  await p.goto(origin + "/log.html#/assets");
+  await p.locator(".hold-open").first().click();
+  await p.getByRole("button", { name: "다음 종목" }).click();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator(".sheet").waitFor({ state: "detached" });
+  assert.ok(await p.locator(".hold-open").last().evaluate(el => el === document.activeElement));
+  await p.locator(".hold-open").first().click();
+  assert.equal(await p.locator(".sheet.is-side").count(), 0);
+}, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }));

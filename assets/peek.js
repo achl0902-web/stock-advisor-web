@@ -51,9 +51,24 @@ function content(code, dated, failed = false) {
 
 export function bindPeek(complete) {
   let shown = null; // 지금 열린 시트 {code, dated, body}
-  const open = (code, from) => {
+  // 표에 실제로 보이는 종목만, 현재 묶음 안에서. 현금·다른 계좌·다른 종류의 조건은 섞지 않는다.
+  const steps = from => {
+    const list = from?.closest("ul");
+    if (!list?.isConnected) return;
+    const peers = new Map();
+    for (const el of list.querySelectorAll("[data-peek]")) {
+      if (el.getClientRects().length && !peers.has(el.dataset.peek)) peers.set(el.dataset.peek, el);
+    }
+    const items = [...peers.values()], index = [...peers.keys()].indexOf(from.dataset.peek);
+    if (index < 0 || items.length < 2) return;
+    return { index, count: items.length, move: dir => {
+      const next = items[index + dir];
+      if (next?.isConnected && state.model) open(next.dataset.peek, next, dir);
+    } };
+  };
+  const open = (code, from, dir = 0) => {
     const dated = !!from.closest(".asset-workspace");
-    const body = openSheet({ ...content(code, dated), from }), mine = shown = { code, dated, body };
+    const body = openSheet({ ...content(code, dated), from, steps: steps(from), dir }), mine = shown = { code, dated, body, from };
     body.onclick = e => {
       const a = e.target.closest('a[href^="#/"]');
       if (!a) return;
@@ -61,14 +76,17 @@ export function bindPeek(complete) {
       if (a.dataset.go === "chart") window.saShell.symbol = code;
       const modal = !document.querySelector(".sheet.is-side");
       closeSheet({ silent: true });
-      go(a.getAttribute("href").slice(2), "link", modal); // 시트가 쌓은 기록 칸을 새 화면으로 바꿔, 뒤로 가면 보던 화면이 나온다
+      go(a.getAttribute("href").slice(2), "link", modal, mine.from); // 시트가 쌓은 기록 칸을 새 화면으로 바꿔, 뒤로 가면 보던 화면이 나온다
     };
     // 다 읽으면 판단뿐 아니라 주문까지 시트 전체를 새로 채운다
     const again = failed => { if (shown === mine && body.isConnected && state.model) refillSheet(content(code, dated, failed)); };
     if (partial()) complete().then(() => again(partial()), () => again(true));
   };
   view.addEventListener("sa:assets-drawn", () => {
-    if (shown?.dated && shown.body.isConnected) refillSheet(content(shown.code, true));
+    if (!shown?.dated || !shown.body.isConnected) return;
+    // 날짜·계좌 변경 시 사라진 종목의 이웃으로 이동하지 않는다.
+    shown.from = [...view.querySelectorAll(".holds [data-peek]")].find(el => el.dataset.peek === shown.code);
+    refillSheet(content(shown.code, true), { from: shown.from, steps: steps(shown.from) });
   });
   view.addEventListener("click", e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // 새 탭으로 열면 원래 주소로 간다

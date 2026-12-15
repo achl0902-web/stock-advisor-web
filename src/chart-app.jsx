@@ -819,7 +819,9 @@ function StockBoardApp() {
     // F안: 휴대폰에서는 트레이딩 차트를 종목을 고를 때만 연다. 처음 화면은 시장 상태·관심종목이 주인공.
     [open, setOpen] = React.useState(false),
     h = React.useMemo(() => (t ? buildRegistry(t) : new Map()), [t]),
-    u = h.has(l) ? l : h.has("QLD") ? "QLD" : [...h.keys()][0],
+    // 데스크톱은 목록과 차트가 동시에 열린다. 첫 symbolChange가 요청 종목을 기본값으로 덮지 않도록 처음부터 맞춘다.
+    requested = code => code && [...h.values()].find(x => x.watch?.code === code || x.sym === code),
+    u = requested(window.saShell?.symbol)?.sym ?? (h.has(l) ? l : h.has("QLD") ? "QLD" : [...h.keys()][0]),
     p = u ? h.get(u) : void 0,
     y = (x) => {
       if (!h.has(x)) return;
@@ -841,7 +843,7 @@ function StockBoardApp() {
       const code = window.saShell?.symbol;
       if (!code || !pickRef.current) return;
       window.saShell.symbol = null;
-      const found = [...h.values()].find(x => x.watch?.code === code || x.sym === code);
+      const found = requested(code);
       if (found) pickRef.current(found.sym);
     };
     take();
