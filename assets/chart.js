@@ -93,7 +93,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
 // 그린 뒤 한 번 부른다: 포인터·키보드로 가장 가까운 날을 짚어 값을 보여 준다
 export const lineData = el => charts.get(el?.dataset.line);
 // onRead(점|null): 손가락이나 마우스로 선을 읽는 동안 그 날의 점을 알리고, 떼면 null을 알린다.
-export function bindLines(root, onRead) {
+export function bindLines(root, onRead, onSelect) {
   const live = new Set([...root.querySelectorAll("[data-line]")].map(el => el.dataset.line));
   for (const k of charts.keys()) if (!live.has(k)) charts.delete(k); // 사라진 화면의 차트
   root.querySelectorAll("[data-line]").forEach(el => {
@@ -109,6 +109,7 @@ export function bindLines(root, onRead) {
     const valid = c.points.map((p, i) => p.v == null ? -1 : i).filter(i => i >= 0);
     if (!valid.length) return;
     let idx = valid.at(-1);
+    onSelect?.(el, c.points[idx]);
     const step = direction => {
       const nextIdx = direction < 0 ? valid.findLast(i => i < idx) : valid.find(i => i > idx);
       if (nextIdx != null) show(nextIdx);
@@ -145,6 +146,7 @@ export function bindLines(root, onRead) {
       if (first) first.disabled = idx === valid[0];
       if (latest) latest.disabled = idx === valid.at(-1);
       if (next) next.disabled = idx === valid.at(-1);
+      onSelect?.(el, p);
     };
     const hide = () => { tip.hidden = true; }; // 읽어 둔 날짜와 선택 점은 유지한다.
     const pick = e => {

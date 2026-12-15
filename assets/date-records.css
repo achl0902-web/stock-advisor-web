@@ -1,0 +1,53 @@
+/* Existing panels retain primacy. Both date disclosures sit next to the dates they describe. */
+.day-feature { margin: 8px 0 12px; min-width: 0; }
+.day-feature > summary {
+  display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: 7px;
+  border-block: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--ink);
+}
+.day-feature > summary::-webkit-details-marker { display: none; }
+.day-feature > summary::before {
+  content: ""; width: 7px; height: 7px; flex: none; margin-inline: 3px 5px;
+  border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+.day-feature[open] > summary::before { transform: rotate(45deg); }
+.day-feature summary small { margin-left: auto; color: var(--sub); font-weight: 400; text-align: right; }
+.day-panel { padding: 12px 0 8px; min-width: 0; }
+.day-panel h3 { font-size: 18px; margin: 12px 0 0; }
+.day-panel h4 { color: var(--sub); font-size: 13px; font-weight: 600; margin: 18px 0 4px; }
+.day-scope { color: var(--ink); margin: 3px 0; font-size: 13px; }
+.day-month, .day-caption { display: flex; align-items: center; justify-content: space-between; }
+.day-month { margin: 0 auto; max-width: 460px; }
+.day-month .ic { vertical-align: middle; width: 20px; height: 20px; }
+.day-caption { color: var(--sub); font-size: 12px; margin: 0 auto; max-width: 460px; gap: 5px; }
+.day-feature button {
+  min-width: 44px; min-height: 44px; background: transparent; color: var(--ink); border: 0; border-radius: var(--r-item);
+  padding: 0 4px; font: inherit; cursor: pointer; touch-action: manipulation;
+}
+.day-feature button:focus-visible, .day-feature summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .day-feature button:hover { background: var(--raised); } }
+.day-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 460px; margin: 0 auto;
+  align-items: stretch; text-align: center; font-size: 14px;
+}
+.day-grid > span { color: var(--sub); font-size: 12px; padding: 4px 0; }
+.day-grid button { display: grid; place-items: center; position: relative; font-variant-numeric: tabular-nums; }
+.day-grid button[aria-current] { text-decoration: underline; text-underline-offset: 3px; }
+.day-grid button[aria-pressed="true"] { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
+.day-grid button i { position: absolute; width: 4px; height: 4px; border-radius: 50%; bottom: 4px; background: var(--sub); }
+.day-rows { padding: 0; margin: 0; list-style: none; }
+.day-rows li + li { border-top: 1px solid var(--line); }
+.day-rows .rr { border-top: 0; }
+.day-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; align-items: baseline; min-height: 44px; padding: 7px 0; }
+.day-kind { color: var(--sub); font-size: 12px; font-weight: 600; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-item); }
+.day-row div > small { display: block; color: var(--sub); }
+.day-row div { min-width: 0; overflow-wrap: anywhere; }
+.day-rows .more { white-space: nowrap; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+@media (max-width: 360px) {
+  .day-grid { margin-inline: -10px; }
+  .day-feature summary { align-items: baseline; padding-block: 8px; }
+  .day-row { grid-template-columns: auto minmax(0, 1fr); gap: 1px 6px; }
+  .day-rows .more { grid-column: 2; justify-self: start; }
+}
+@media (forced-colors: active) {
+  .day-grid button[aria-pressed="true"] { outline: 2px solid CanvasText; outline-offset: -2px; }
+}

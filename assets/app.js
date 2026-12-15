@@ -10,6 +10,7 @@ import { homeOf, arrive, play, remember, goBackTo, bindNavigation, restoreSource
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
+import { bindDateRecords } from "./view-date-records.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
 const syncEl = document.getElementById("sync");
@@ -297,7 +298,10 @@ function completeModel() {
 /* ---------- 새 버전 확인 ---------- */
 
 bindNavigation(currentPath);
-if (!FAMILY) bindPeek(completeModel);
+if (!FAMILY) {
+  bindPeek(completeModel);
+  bindDateRecords(completeModel);
+}
 window.addEventListener("hashchange", () => state.model || currentPath() === "market" || (!FAMILY && currentPath() === "settings") ? route() : boot());
 document.getElementById("refresh").innerHTML = icon("refresh");
 document.getElementById("refresh").addEventListener("click", () => { resetAssetScenario(); boot(); });

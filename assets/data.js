@@ -149,6 +149,13 @@ export class Repo {
     return p;
   }
 
+  // 날짜별 보기는 필요한 일부 필드만 메모리에 둔다. 거래내역 원본을 기기에 새로 저장하지 않는다.
+  async ephemeralJson(path, pick) {
+    const f = this.files.get(path);
+    if (this.blocked || !f) return null;
+    return pick(JSON.parse(await this.blob(f.sha)));
+  }
+
   async text(path) {
     if (this.blocked) return null;
     const f = this.files.get(path);

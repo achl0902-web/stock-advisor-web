@@ -5,6 +5,7 @@ import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
+import { mountCalendar } from "./view-date-records.js";
 
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
@@ -140,11 +141,13 @@ export function renderToday() {
     <div class="today-overview">${actionPanel()}</div>
     <div class="today-primary">${qldBrief()}${wealthSummary()}${drawdownSection()}</div>
     <div class="today-secondary">${referencePanel()}
-    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div></section></div>
+    <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div><div data-today-calendar></div></section></div>
   </div>`;
   const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
-  const events = state.repo.raw("reports/events.json").then(doc => {
+  const doc = state.repo.raw("reports/events.json");
+  mountCalendar(view.querySelector("[data-today-calendar]"), doc.catch(() => null));
+  const events = doc.then(doc => {
     if (target?.isConnected) target.innerHTML = eventsPanel(doc);
   }).catch(() => {
     if (target?.isConnected) target.innerHTML = `<p class="hint">일정을 가져오지 못했습니다.</p>`;
