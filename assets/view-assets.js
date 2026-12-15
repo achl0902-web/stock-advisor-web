@@ -490,9 +490,9 @@ function paintTrends(m, t) {
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
   });
   moving = null;
-  bindLines(view, readDay, (el, p) => {
+  bindLines(view, readDay, (el, p, hover) => {
     const key = trends[+el.closest("[data-trend]")?.dataset.trend]?.key;
-    if (key) connectChartRecords(el.closest("[data-trend-chart]"), p, Array.isArray(key) ? key : [key]);
+    if (key) return connectChartRecords(el.closest("[data-trend-chart]"), p, Array.isArray(key) ? key : [key], hover);
   });
   paintComparison();
   syncPeriodDock();

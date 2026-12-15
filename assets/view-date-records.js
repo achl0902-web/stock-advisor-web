@@ -204,9 +204,10 @@ export function mountCalendar(where, docPromise) {
 export const chartRecords = () => `<details class="day-feature chart-records" data-chart-records>
   <summary>선택 날짜 기록 <small data-chart-date></small></summary><div class="day-panel" data-day-body></div></details>`;
 const chartState = new WeakMap();
-export function connectChartRecords(chart, point, keys) {
+export function connectChartRecords(chart, point, keys, hover) {
   const details = chart?.querySelector("[data-chart-records]");
   if (!details || window.saFamily) return;
+  if (hover && details.open) return false;
   const date = point?.t === "지금" ? todayKST() : point?.t;
   if (!isDay(date)) return;
   const out = details.querySelector("[data-day-body]");

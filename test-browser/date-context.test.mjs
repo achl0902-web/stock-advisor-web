@@ -99,7 +99,7 @@ for(const width of [390,1280])test(`자산: 선택 계좌·기간·달러·증�
     key:[...document.querySelectorAll('[data-compare-key][aria-pressed="true"]')].map(x=>x.dataset.compareKey),
     usd:document.querySelector("[data-unit=USD]").getAttribute("aria-pressed"),
     gift:document.querySelector("[data-gift-mode=without]").getAttribute("aria-pressed"),
-    dateFrom:document.querySelector("[data-date=from]").value,
+    dateFrom:document.querySelector("[data-date=from]").value,dateTo:document.querySelector("[data-date=to]").value,
     y:scrollY}));
   const item=row(p,crossDay,"[data-chart-records]");
   await item.evaluate(el=>{el.scrollIntoView({block:"center"});el.focus({preventScroll:true})});await p.waitForTimeout(80);
@@ -109,7 +109,11 @@ for(const width of [390,1280])test(`자산: 선택 계좌·기간·달러·증�
   await p.locator(".back").click();await item.waitFor();await p.waitForTimeout(80);
   assert.deepEqual(await status(),a);
   assert.ok(await item.evaluate(el=>document.activeElement===el));
-  await p.locator(".asset-workspace .line").press("ArrowLeft");
+  // WebKit reattaches the chart beneath the last pointer location. Passive movement is not a selection.
+  const chart = p.locator(".asset-workspace .line");
+  await chart.evaluate(el=>{const r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent("pointermove",{pointerType:"mouse",buttons:0,clientX:r.left+10}));});
+  assert.deepEqual(await status(),a);
+  await chart.press("ArrowLeft");
   await panel.locator("[data-chart-date]",{hasText:before}).waitFor();
   await body.getByText("2026년 12월 1일",{exact:true}).waitFor();
   assert.equal(await item.count(),0);
