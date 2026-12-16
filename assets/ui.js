@@ -1,6 +1,6 @@
 // 화면 공통 조각: 숫자·날짜 표기, 도장, 판단 표시, 주문 티켓, 아이콘.
 import { esc } from "./md.js";
-import { DEC, state, accountLabel, verdict } from "./store.js";
+import { DEC, state, accountLabel, scoreObservation, verdict } from "./store.js";
 
 export { esc };
 export const view = document.getElementById("view");
@@ -144,11 +144,11 @@ export function ticket(plan) {
 export function runRow(r, { time = false, dated = false } = {}) { // dated: 종목이 이미 정해진 자리에서는 이름 대신 날짜와 판단을 앞세운다
   const d = DEC[r.dec?.decision];
   const sc = state.model.byRun[r.id];
-  const x = sc?.h?.now;
+  const x = scoreObservation(sc);
   const v = verdict(r.dec?.decision, x);
   const side = x && v
     ? `<span class="fig tone-${tone(x.excess)}">${pp(x.excess * 100)}</span><small>${esc(v.text)}</small>`
-    : `<span class="fig">${money(r.price, r.currency)}</span><small>${sc ? "채점 대기" : "판단 때 가격"}</small>`;
+    : `<span class="fig">${money(r.price, r.currency)}</span><small>${sc?.h?.now && !x ? "이전 비교 기준" : "판단 때 가격"}</small>`;
   return `<a class="rr" href="#/run/${encodeURIComponent(r.id)}">
     ${mark(r.dec?.decision)}
     <span class="rr-main"><b>${dated ? `${esc(dateLabel(r.at, false))} ${esc(d?.label || "")}` : esc(r.name)}</b><small><span>${esc(accountLabel(r.accountKey))}</span><span>${time || dated ? timeLabel(r.at) : shortDate(r.at)}</span>${dated ? "" : `<span class="sr">${esc(d?.label || "")}</span>`}${executionBlockedMark(r.executionBlocked)}</small></span>
