@@ -55,7 +55,26 @@ export function indexMember(row, id) {
   const chart = market === "KR" ? sym + (id === "kosdaq150" ? ".KQ" : ".KS") : sym;
   // The private board may link an exact listing to an existing chart. The
   // component must still check the current chart registry before loading it.
-  return { id: row.id, name, sym, listing, chart: row.chart_ref === chart ? chart : null };
+  // No link was sent by the fixed domestic market feed. An exact numeric
+  // code and venue can be matched against the already loaded chart registry;
+  // an explicit but malformed or null ref must not fall back.
+  const localChart = !Object.hasOwn(row, "chart_ref") && /^[0-9]{6}$/.test(sym)
+    && (id === "kospi200" && listing === "XKRX" || id === "kosdaq150" && listing === "XKOS") ? chart : null;
+  return { id: row.id, name, sym, listing, chart: row.chart_ref === chart ? chart : null, localChart };
+}
+
+export function indexChart(row, country, registry, files = null) {
+  const key = row?.chart ?? (country === "KR" && files ? row?.localChart : null);
+  const item = key && registry.get(key);
+  if (!item || item.country !== country || item.sym !== key) return null;
+  if (row.chart) return key; // existing explicit link behavior
+
+  // The board tree is already loaded for the ordinary chart. Match existing
+  // watch/heat archives only; don't derive a document or query a new source.
+  const col = item.kind === "watch" ? "bars" : item.kind === "heat" ? "heatbars" : null;
+  if (!col || item.col !== col || typeof item.doc !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(item.doc)
+      || item.doc.includes("..")) return null;
+  return files.has(`${col}--${item.doc}.json`) || (col === "bars" && files.has(`barsrecent--${item.doc}.json`)) ? key : null;
 }
 
 export const indexFormat = { zones, num, plain, day, href, dateAt, utc, zero, sign };

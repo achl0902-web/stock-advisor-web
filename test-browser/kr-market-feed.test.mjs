@@ -19,7 +19,21 @@ async function setup(options, run) {
       localStorage.setItem("sa:index-heatmap:v1",JSON.stringify({owner:"achl0902-web",repo:"stock-advisor",enabled:true,cohort:true}));
     });
     const io=await mockProduction(c,origin,{expanded:true,f3History:true,fixedTime:WHEN,connected:false,share:options.family,repoPath:REGION+"/",
-      configureBoard(board){addIndexPreview(board,review);indexBoardFiles(board);} });
+      configureBoard(board){
+        const snap=addIndexPreview(board,review); indexBoardFiles(board);
+        if (!options.linkFallback) return;
+        const initial=snap.heat_kr[0], bars=board["heatbars--"+initial.doc+".json"].items[initial.sym];
+        for (const [sym,doc,published] of [
+          ["700001.KS","existing-ks",true],
+          ["700001.KQ","existing-kq",true],
+          ["700002.KS","conflicting-ref",true],
+          ["700003.KS","missing-on-tree",false],
+          ["700004.KQ","other-venue",true],
+        ]) {
+          snap.heat_kr.push({...initial,sym,doc});
+          if(published) board["heatbars--"+doc+".json"]={items:{[sym]:structuredClone(bars)}};
+        }
+      } });
     const p=await c.newPage(), errors=[], calls=[];
     p.on("pageerror",error=>errors.push(error.message));
     p.setDefaultTimeout(8000);
@@ -42,6 +56,10 @@ async function setup(options, run) {
       if (options.failFirst && calls.filter(call=>call.startsWith(CONTENT)).length===1) return json({message:"Unavailable"},503);
       const w=options.unknownCap?markUndatedReferenceCapitalization(krMarketFixture()):krMarketFixture();
       if(options.afterClose) markAfterRegularClose(w);
+      if(options.linkFallback) {
+        for(const index of Object.values(w.indexes)) for(const row of index.rows) delete row.chart_ref;
+        w.indexes.kospi200.rows[2].chart_ref="700002.KQ";
+      }
       if(options.mixed) w.indexes.sp500={market:"US"};
       if(options.privateField) w.indexes.kospi200.rows[0].accounts={hedged:true};
       return json(w);
@@ -211,5 +229,31 @@ test("장 마감 후 조회를 소유자·가족에서 동일하게 표시하되
     assert.equal(await heat.locator(".nested-stock").count(),150);
     assert.match(await heat.locator(".heat-caption").innerText(),/장 마감 후 조회 시세/);
     assert.equal(calls.length,3);
+  });
+});
+
+
+test("운영 국내 원본에 참조가 없어도 기존 허용 차트 문서만 정확한 시장·종목으로 연결한다",{timeout:90_000},async()=>{
+  for(const family of [false,true]) await setup({family,linkFallback:true},async({p,heat,enter,calls})=>{
+    await enter(); await status(heat,"ready");
+    const search=heat.getByRole("searchbox");
+    const match=()=>heat.locator(".heat-index-list li button").first();
+    for(const code of ["700002","700003","700004"]) {
+      await search.fill(code);
+      assert.equal(await match().isDisabled(),true);
+      assert.match(await match().innerText(),/차트 미확인/);
+    }
+    for(const [label,sym] of [["코스피 200","700001.KS"],["코스닥 150","700001.KQ"]]){
+      await select(heat,label).click();
+      await heat.getByRole("searchbox").fill("700001");
+      const button=match();
+      assert.equal(await button.getAttribute("data-chart"),sym);
+      await button.focus(); await p.keyboard.press("Enter");
+      await p.locator(".chart-host canvas").first().waitFor();
+      assert.ok((await p.locator(".stage .selected-quote").innerText()).includes(sym));
+      await p.locator(".heat-return").click();
+      await p.waitForFunction(el=>el===document.activeElement,await button.elementHandle());
+    }
+    assert.equal(calls.length,3,"existing market-only brief, no repeat fixture read for chart navigation");
   });
 });

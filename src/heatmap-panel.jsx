@@ -1,6 +1,6 @@
 import * as React from "react";
 import { heatChange } from "./heatmap.js";
-import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
+import { indexChart, indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
 import { cohortObservation, cohortPoint } from "./index-cohort.js";
 import { indexArea, industriesOf, nestedLayout } from "./index-nested.js";
 import { useIndexBoard } from "./use-index-board.js";
@@ -148,12 +148,7 @@ function SectorList({ sectors, open, roster, grouping = false, investment = fals
   </div>;
 }
 
-function indexChart(row, country, registry) {
-  const item = row?.chart && registry.get(row.chart);
-  return item?.country === country && item.sym === row.chart ? item.sym : null;
-}
-
-function IndexMemberList({ rows, country, registry, pick, active, roster = false, children }) {
+function IndexMemberList({ rows, country, registry, chartFiles, pick, active, roster = false, children }) {
   const [query, changeQuery] = React.useState("");
   const [limit, extend] = React.useState(24);
   const key = query.trim().toLowerCase();
@@ -171,7 +166,7 @@ function IndexMemberList({ rows, country, registry, pick, active, roster = false
       <h3 className="heat-columns"><span>종목</span><span>등락률</span></h3>
       {matches.length ? <ol aria-label={roster ? "전체 구성증권" : "시세가 확인된 구성증권"}>
         {matches.slice(0, limit).map(row => {
-          const chart = indexChart(row, country, registry);
+          const chart = indexChart(row, country, registry, chartFiles);
           return <li key={row.id}>
             <button type="button" disabled={!chart} data-chart={chart} aria-current={active === chart ? "true" : undefined}
               onClick={event => pick(chart, event.currentTarget)}>
@@ -198,7 +193,7 @@ function IndexMemberList({ rows, country, registry, pick, active, roster = false
 // indexPoint/cohortPoint. Do not infer a zero from a missing observation.
 const rectStyle = rect => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function NestedMap({ label, groups, area, level, open, country, registry, pick, active }) {
+function NestedMap({ label, groups, area, level, open, country, registry, chartFiles, pick, active }) {
   const host = React.useRef(null), lastFocus = React.useRef(null);
   const [notice, setNotice] = React.useState(null);
   const [size, measure] = React.useState({ width: 0, height: 0 });
@@ -265,7 +260,7 @@ function NestedMap({ label, groups, area, level, open, country, registry, pick, 
         </button>}
         {box.tiles.map(tile => {
           const { row } = tile;
-          const chart = indexChart(row, country, registry);
+          const chart = indexChart(row, country, registry, chartFiles);
           const missing = row.change === null;
           const desc = row.name + " · " + row.sym + " · " + (missing ? "시세 없음" : heatChange(row.change));
           // Never let the chart target overlap the sector target. A tiny
@@ -440,6 +435,9 @@ export function HeatmapPanel({ indexBoard, snap, ...stock }) {
   const input = krMarket.supported && isKr ? krMarket.phase : staged.expired.includes(id) ? "expired" : staged.loading ? "loading" : null;
   const phase = pricePhase(point, input ?? (isKr ? "unavailable" : "pending_verification"));
   const showMap = (phase === "ready" || phase === "retained") && !!point;
+  // A staging wire cannot opt itself into these production chart links.
+  const chartFiles = krMarket.supported && krMarket.result?.points[id] === point && indexBoard?.files instanceof Map
+    ? indexBoard.files : null;
   const area = React.useMemo(() => point ? indexArea(point.sectors, point.basis) : "equal", [point]);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">
     <header className="heat-head">
@@ -448,6 +446,6 @@ export function HeatmapPanel({ indexBoard, snap, ...stock }) {
     <MarketSelector id={id} choose={select} />
     <Breadth label={indexNames[id][0]} counts={showMap ? point.counts : null} />
     <MarketBasis point={point} now={now} area={area} phase={phase} message={marketNote(point, now, phase)} />
-    <IndexViewport key={id} point={point} id={id} area={area} showMap={showMap} phase={phase} {...stock} />
+    <IndexViewport key={id} point={point} id={id} area={area} showMap={showMap} phase={phase} chartFiles={chartFiles} {...stock} />
   </section>;
 }
