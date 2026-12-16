@@ -1,5 +1,5 @@
 import { applyQuoteExpiry } from "../assets/freshness.js";
-import { INDEX_VIEW_BYTES, indexBlobSha, indexRegions, stagingRepository } from "./index-board-wire.js";
+import { INDEX_VIEW_BYTES, indexBlobSha, indexRegions, stagingCohort, stagingRepository } from "./index-board-wire.js";
 // 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
 const SHARE = { owner: "achl0902-web", repo: "stock-advisor" };
 const isShare = c => !!c?.share && c.owner === SHARE.owner && c.repo === SHARE.repo;
@@ -81,6 +81,7 @@ export class GithubBoard {
     return e.includes("raw") ? i.text() : i.json();
   }
   indexStagingRepository() { return stagingRepository(this.cfg); }
+  indexStagingCohort() { return stagingCohort(this.cfg); }
   indexFile(region) { return indexBlobSha(this.files, region); }
   async readIndexHeatmap(region, sha) {
     const repo = this.indexStagingRepository(), credential = this.cfg.token;
@@ -168,10 +169,18 @@ export class GithubBoard {
     return true;
   }
   async collecting() {
+    if (globalThis.window?.saFamily || this.cfg.share) throw new GithubBoardError(403, "공유용 수집 차단");
     const path = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/runs`;
     const states = await Promise.all(["queued", "in_progress"].map(status =>
       this.req(`${path}?status=${status}&per_page=1`)));
-    return states.some(s => s.total_count > 0);
+    if (states.some(s => !Number.isSafeInteger(s?.total_count) || s.total_count < 0 ||
+        (s.total_count === 0 && s.workflow_runs?.length)))
+      throw new GithubBoardError(0, "시세 수집 작업 상태를 확인하지 못했어요.");
+    const active = states.filter(s => s.total_count);
+    if (!active.length) return false;
+    // 실행 하나만 특정할 수 있을 때만 조기 종료를 확인한다. 불명확하면 기존 게시 확인만 유지한다.
+    const id = active.length === 1 && active[0].total_count === 1 && active[0].workflow_runs?.[0]?.id;
+    return { runId: Number.isSafeInteger(id) && id > 0 ? id : null };
   }
   collect(progress, timeout = 300000) {
     this.pending ??= this.collectOnce(progress, timeout).finally(() => { this.pending = null; });
@@ -184,7 +193,8 @@ export class GithubBoard {
     const previousAt = Date.parse(previous?.asof);
     const startAt = Number.isFinite(previousAt) ? previousAt : -Infinity;
     // 조회 실패·권한 오류를 '실행 없음'으로 간주해 POST하지 않는다.
-    if (!await this.collecting()) {
+    const active = await this.collecting();
+    if (!active) {
       await this.req(
         `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/dispatches`,
         "application/vnd.github+json",
@@ -192,16 +202,30 @@ export class GithubBoard {
       );
     }
     const start = this.now();
+    let finished = false, probes = 0, nextProbe = 1;
     while (this.now() - start < timeout) {
       await this.sleep(3000);
       progress(Math.round((this.now() - start) / 1000));
       const head = await this.boardHead();
-      if (head === seen) continue;
-      seen = head;
-      // branch를 다시 조회하지 않고, 관측한 커밋 하나에서만 읽는다.
-      if (!await this.refresh(head)) continue;
-      const next = await this.json("market", "snapshot");
-      if (Date.parse(next?.asof) > startAt) return true; // 이력만 바뀐 커밋은 완료가 아니다.
+      if (head !== seen) {
+        seen = head;
+        // branch를 다시 조회하지 않고, 관측한 커밋 하나에서만 읽는다.
+        if (await this.refresh(head)) {
+          const next = await this.json("market", "snapshot");
+          if (Date.parse(next?.asof) > startAt) return true; // 이력만 바뀐 커밋은 완료가 아니다.
+        }
+      }
+      // 이미 게시를 끝낸 작업의 정리 단계에 합류했을 수 있다. 작업 종료 후에도 게시를 한 번
+      // 더 확인한다. 종료 자체를 새 시세로 간주하거나 다시 실행하지 않는다.
+      if (finished) throw new GithubBoardError(0, "기존 수집은 끝났지만 표시된 시각 이후 새 시세는 확인되지 않았어요. 다시 수집하려면 새로 불러오기를 눌러 주세요.");
+      if (active?.runId && ++probes === nextProbe) {
+        nextProbe = nextProbe * 2 + 1; // 1, 3, 7, …번째 게시 확인 뒤에만 보조 조회한다.
+        try {
+          const path = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/runs/${active.runId}`;
+          const run = await this.req(path, undefined, { signal: AbortSignal.timeout(3000) });
+          finished = run.id === active.runId && run.status === "completed";
+        } catch { nextProbe = Infinity; } // 보조 조회가 안 되면 기존 게시 확인만 유지한다.
+      }
     }
     throw new GithubBoardError(
       0,

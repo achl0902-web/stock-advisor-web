@@ -1,6 +1,6 @@
 import * as React from "react";
 import { indexNames } from "./index-heat.js";
-import { INDEX_FEED_SETTING, indexRegions, verifiedIndexRows } from "./index-board-wire.js";
+import { INDEX_FEED_SETTING, indexRegions, rememberIndexObservation, verifiedIndexRows } from "./index-board-wire.js";
 
 const active = () => !window.saFamily && !window.saShell?.hidden && document.visibilityState === "visible";
 
@@ -14,25 +14,26 @@ export function useIndexBoard(board) {
   const history = React.useRef({ board: null, repo: null, latest: new Map() });
   const repo = board?.indexStagingRepository?.(), enabled = !!repo;
   const refs = Object.fromEntries(indexRegions.map(m => [m, enabled ? board.indexFile(m) : null]));
-  const now = Date.now(), values = {}, deadlines = [];
+  const allowCohort = !!board?.indexStagingCohort?.();
+  const now = Date.now(), values = {}, deadlines = [], expired = [];
   for (const region of indexRegions) {
     const slot = slots[region];
-    if (!refs[region] || slot?.board !== board || slot.repo !== repo || slot.sha !== refs[region]) continue;
+    if (!refs[region] || slot?.board !== board || slot.repo !== repo || slot.sha !== refs[region] || slot.allowCohort !== allowCohort) continue;
     for (const row of slot.rows) {
-      if (row.at <= now && now < row.until) {
-        values[row.id] = row.raw;
+      if ((row.at === null || row.at <= now) && now < row.until) {
+        values[row.id] = row.point;
         deadlines.push(row.until);
-      }
+      } else if (row.version === 2 && now >= row.until) expired.push(row.id);
     }
   }
   const initial = Object.keys(indexNames).find(id => Object.hasOwn(values, id));
   const chosen = choice ?? initial;
   const region = chosen ? indexNames[chosen][1] : indexRegions.find(m => refs[m]
-    && (slots[m]?.board !== board || slots[m].repo !== repo || slots[m].sha !== refs[m] || slots[m].visit !== visit));
+    && (slots[m]?.board !== board || slots[m].repo !== repo || slots[m].sha !== refs[m] || slots[m].allowCohort !== allowCohort || slots[m].visit !== visit));
   const sha = refs[region];
   const stamp = slots[region];
   const needsRead = enabled && !!sha && (stamp?.board !== board || stamp.repo !== repo || stamp.sha !== sha
-    || (stamp.rows.length === 0 && stamp.visit !== visit));
+    || stamp.allowCohort !== allowCohort || (stamp.rows.length === 0 && stamp.visit !== visit));
   const deadline = deadlines.length ? Math.min(...deadlines) : null;
 
   React.useEffect(() => {
@@ -55,15 +56,16 @@ export function useIndexBoard(board) {
     if (!needsRead || !active()) return;
     let canceled = false;
     board.readIndexHeatmap(region, sha).then(raw => {
-      if (canceled || !active() || board.indexStagingRepository() !== repo || board.indexFile(region) !== sha) return;
+      if (canceled || !active() || board.indexStagingRepository() !== repo || board.indexFile(region) !== sha
+        || !!board.indexStagingCohort?.() !== allowCohort) return;
       if (history.current.board !== board || history.current.repo !== repo)
         history.current = { board, repo, latest: new Map() };
-      const rows = verifiedIndexRows(raw, region, Date.now(), history.current.latest);
-      for (const { raw: _, ...stamp } of rows) history.current.latest.set(stamp.id, stamp);
-      setSlots(current => ({ ...current, [region]: { board, repo, sha, visit, rows } }));
+      const rows = verifiedIndexRows(raw, region, Date.now(), history.current.latest, allowCohort);
+      for (const row of rows) rememberIndexObservation(history.current.latest, row);
+      setSlots(current => ({ ...current, [region]: { board, repo, sha, visit, rows, allowCohort } }));
     }).catch(() => {});
     return () => { canceled = true; };
-  }, [board, repo, region, sha, enabled, needsRead, visit]);
+  }, [board, repo, region, sha, enabled, needsRead, visit, allowCohort]);
 
   React.useEffect(() => {
     if (deadline == null) return;
@@ -71,5 +73,5 @@ export function useIndexBoard(board) {
     return () => clearTimeout(timeout);
   }, [deadline]);
 
-  return { wire: initial ? { schema: 1, indexes: values } : null, choice: chosen, choose };
+  return { points: initial ? values : null, choice: chosen, choose, expired };
 }

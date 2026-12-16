@@ -196,6 +196,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .heat-index-search input { min-height: 44px; min-width: 0; width: 152px; max-width: 100%;
   border: 1px solid var(--line-strong); border-radius: 8px; padding-inline: 8px; color: var(--ink); background: var(--panel); }
 .heat-index-list:has(.heat-index-search) { min-width: 0; }
+.heat :is(.heat-list, .heat-detail) .heat-missing { color: var(--sub); font: var(--type-caption); font-weight: 600; }
 .heat-index-list .heat-index-more { display: block; text-align: center; color: var(--accent); }
 .heat-index-more[aria-disabled="true"] { color: var(--sub); cursor: default; }
 .heat-sample, .heat-stock-body { min-width: 0; }

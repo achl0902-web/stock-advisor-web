@@ -46,6 +46,20 @@ function utc(value, now, market, tradeDate) {
 const zero = () => ({ down: 0, flat: 0, up: 0 });
 const sign = (target, change) => target[change < 0 ? "down" : change > 0 ? "up" : "flat"]++;
 
+export function indexMember(row, id) {
+  const market = indexNames[id]?.[1], sym = row?.sym;
+  const name = plain(row?.name, 100), listing = plain(row?.listing, 30);
+  const marketSymbol = market === "KR" ? /^[0-9A-Z]{6}$/ : /^[A-Z][A-Z0-9.-]{0,14}$/;
+  if (!market || !key(row?.id) || !name || !venues[id].includes(listing) || row.market !== market
+    || typeof sym !== "string" || !marketSymbol.test(sym)) return null;
+  const chart = market === "KR" ? sym + (id === "kosdaq150" ? ".KQ" : ".KS") : sym;
+  // The private board may link an exact listing to an existing chart. The
+  // component must still check the current chart registry before loading it.
+  return { id: row.id, name, sym, listing, chart: row.chart_ref === chart ? chart : null };
+}
+
+export const indexFormat = { zones, num, plain, day, href, dateAt, utc, zero, sign };
+
 export function indexPoint(snapshot, id, now = Date.now()) {
   if (snapshot?.index_heatmap?.schema !== 1 || !Object.hasOwn(indexNames, id)) return null;
   const [label, market] = indexNames[id];
@@ -66,21 +80,16 @@ export function indexPoint(snapshot, id, now = Date.now()) {
 
   const groups = new Map(), ids = new Set(), listings = new Set(), rows = [], counts = zero();
   for (const r of raw.rows) {
-    const name = plain(r?.name, 100), listing = plain(r?.listing, 30), sym = r?.sym, cap = r?.weight, change = r?.chg_pct;
-    const marketSymbol = market === "KR" ? /^[0-9A-Z]{6}$/ : /^[A-Z][A-Z0-9.-]{0,14}$/;
-    if (!key(r?.id) || ids.has(r.id) || !name || !venues[id].includes(listing) || r.market !== market
-      || typeof sym !== "string" || !marketSymbol.test(sym) || listings.has(listing + ":" + sym)
+    const row = indexMember(r, id);
+    const cap = r?.weight, change = r?.chg_pct;
+    if (!row || ids.has(row.id) || listings.has(row.listing + ":" + row.sym)
       || !Number.isFinite(change) || change <= -100 || change > 10_000
       || !Number.isFinite(cap) || cap <= 0 || basis === "equal_cell" && cap !== 1) return null;
-    ids.add(r.id);
-    listings.add(listing + ":" + sym);
-    const chart = market === "KR" ? sym + (id === "kosdaq150" ? ".KQ" : ".KS") : sym;
-    const sector = plain(r.sector, 50) || "미분류", row = {
-      id: r.id, name, sym, listing, sector, change, cap,
-      // Chart/history are intentionally not fetched for the full index. A
-      // provider may vouch that the exact symbol matches an existing chart.
-      chart: r.chart_ref === chart ? chart : null,
-    };
+    ids.add(row.id);
+    listings.add(row.listing + ":" + row.sym);
+    const sector = row.sector = plain(r.sector, 50) || "미분류";
+    row.change = change;
+    row.cap = cap;
     if (!groups.has(sector)) groups.set(sector, { name: sector, rows: [], cap: 0, sum: 0, magnitude: 0, counts: zero() });
     const s = groups.get(sector);
     s.rows.push(row); s.cap += cap; s.sum += change; s.magnitude += Math.abs(change);

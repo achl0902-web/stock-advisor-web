@@ -1,0 +1,158 @@
+import { indexFormat, indexMember, indexNames } from "./index-heat.js";
+
+const { zones, num, plain, day, href, dateAt, utc, zero, sign } = indexFormat;
+const present = value => value !== null && value !== undefined;
+const statuses = new Set(["observed_cohort", "unavailable", "insufficient_coverage"]);
+const bases = new Set(["verified_previous_close", "undated_provider_reference"]);
+const sessions = new Set(["regular_open", "regular_close"]);
+const weights = new Set(["reference_cap", "equal_cell"]);
+const keys = ["down", "flat", "up"];
+const matches = (counts, supplied) => keys.every(k => counts[k] === supplied?.[k]);
+const validReturn = n => Number.isFinite(n) && n > -100 && n <= 10_000;
+const blankTime = value => value === null;
+const korean = new Intl.Collator("ko-KR", { numeric: true });
+const bySize = (a, b) => (b.cap ?? 0) - (a.cap ?? 0) || korean.compare(a.name, b.name) || a.id.localeCompare(b.id);
+const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/;
+
+function isoDate(value) {
+  const t = typeof value === "string" && iso.test(value) ? Date.parse(value) : NaN;
+  return Number.isFinite(t) && value.slice(0, 10) === new Date(t).toISOString().slice(0, 10) ? t : null;
+}
+function provenance(value, traded, taxonomy = false) {
+  const provider = plain(value?.provider, 80), source = href(value?.source_url);
+  const name = taxonomy && plain(value?.taxonomy, 90);
+  return provider && source && (!taxonomy || name) && day(value.effective_date) && value.effective_date <= traded
+    ? { provider, source, effective: value.effective_date, taxonomy: name || null } : null;
+}
+
+function readTiming(raw, market, now) {
+  const c = raw.cohort, available = raw.quote_status !== "unavailable";
+  if (!c || typeof c !== "object") return null;
+  const from = utc(c.received_from, now, market, raw.trade_date);
+  const to = utc(c.received_to, now, market, raw.trade_date);
+  const until = isoDate(c.valid_until);
+  const asOf = utc(c.source_as_of, now, market, raw.trade_date);
+  if (until === null || until <= now
+    || available && (from === null || to === null || from > to || to >= until)
+    || !available && (!blankTime(c.received_from) || !blankTime(c.received_to) || !blankTime(c.source_as_of)
+      || !blankTime(c.source_delay_s) || !blankTime(c.source_session))
+    || !blankTime(c.source_as_of) && (asOf === null || to === null || asOf > to)
+    || !blankTime(c.source_delay_s) && !num(c.source_delay_s)
+    || !blankTime(c.source_session) && !sessions.has(c.source_session)) return null;
+  return { from, to, sourceAt: asOf, delay: c.source_delay_s, sourceSession: c.source_session, until };
+}
+
+function safeMean(values) {
+  const sum = values.reduce((a, b) => a + b.change, 0);
+  const magnitude = values.reduce((a, b) => a + Math.abs(b.change), 0);
+  return Math.abs(sum) <= Number.EPSILON * magnitude * values.length ? 0 : sum / values.length;
+}
+
+// Receipt cohorts never run through indexPoint() or the verified v1
+// price calendar. Receipt time and provider market time have different meanings.
+export function cohortPoint(wire, id, now = Date.now()) {
+  if (wire?.schema !== 2 || !Object.hasOwn(indexNames, id)) return null;
+  const [label, market] = indexNames[id], raw = wire.indexes?.[id], m = raw?.membership;
+  const status = raw?.quote_status, available = status !== "unavailable";
+  const roster = provenance(m, raw?.trade_date);
+  const classification = provenance(raw?.classification, raw?.trade_date, true);
+  const capitalization = provenance(raw?.capitalization, raw?.trade_date);
+  const provider = plain(raw?.provider, 80), source = href(raw?.source_url);
+  if (!raw || raw.id !== id || raw.market !== market || !statuses.has(status)
+    || !day(raw.trade_date) || raw.trade_date > dateAt(now, market)
+    || !roster || m.completeness !== "verified" || !num(m.instrument_count) || m.instrument_count < 1
+    || !Array.isArray(raw.rows) || raw.rows.length !== m.instrument_count
+    || !num(raw.eligible) || !num(raw.excluded) || raw.eligible + raw.excluded !== m.instrument_count
+    || available && (!bases.has(raw.return_basis) || !provider || !source || !weights.has(raw.weight_basis) || raw.eligible < 1)
+    || !available && (raw.eligible !== 0 || raw.return_basis !== null || raw.provider !== null || raw.source_url !== null)
+    || raw.return_basis === "verified_previous_close" && (!day(raw.previous_trade_date) || raw.previous_trade_date >= raw.trade_date)
+    || raw.return_basis !== "verified_previous_close" && raw.previous_trade_date !== null
+    || raw.classification !== null && !classification || raw.capitalization !== null && !capitalization
+    || raw.weight_basis === "reference_cap" && !capitalization) return null;
+  const timing = readTiming(raw, market, now);
+  if (!timing) return null;
+
+  const members = [], rows = [], ids = new Set(), listings = new Set(), groups = new Map(), counts = zero();
+  const policyGroups = new Map(), policyKey = (sector, broad) => JSON.stringify([sector, broad]);
+  for (const input of raw.rows) {
+    const row = indexMember(input, id), q = input?.quote;
+    const granular = plain(input?.sector, 50), broad = plain(input?.sector_group, 50);
+    if (!row || ids.has(row.id) || listings.has(row.listing + ":" + row.sym)
+      || input.sector !== null && (!classification || !granular)
+      || present(input.sector_group) && (!classification || !broad)
+      || q !== null && (!q || !available || !validReturn(q.change_pct)
+        || !Number.isFinite(q.weight) || q.weight <= 0 || raw.weight_basis === "equal_cell" && q.weight !== 1)) return null;
+    ids.add(row.id);
+    listings.add(row.listing + ":" + row.sym);
+    const sector = granular || "미분류";
+    Object.assign(row, { sector, broad, change: q === null ? null : q.change_pct, cap: q === null ? null : q.weight });
+    if (!groups.has(sector)) groups.set(sector, { name: sector, policyKeys: new Set(),
+      rows: [], members: [], cap: 0, total: 0, counts: zero(), change: null });
+    const group = groups.get(sector);
+    const key = policyKey(granular, broad);
+    if (!policyGroups.has(key)) policyGroups.set(key, { rows: [], total: 0, counts: zero() });
+    const sub = policyGroups.get(key);
+    members.push(row);
+    group.members.push(row);
+    group.policyKeys.add(key);
+    group.total++;
+    sub.total++;
+    if (q !== null) {
+      rows.push(row);
+      group.rows.push(row);
+      group.cap += row.cap;
+      sub.rows.push(row);
+      sign(sub.counts, row.change);
+      sign(group.counts, row.change);
+      sign(counts, row.change);
+    }
+  }
+  if (rows.length !== raw.eligible || !matches(counts, raw.counts)
+    || !Number.isFinite(rows.reduce((cap, r) => cap + r.cap, 0))) return null;
+
+  // Verify publisher coverage at its original (industry, broad group)
+  // granularity, then combine unknown industries into one “미분류” UI section.
+  const published = raw.sector_summary;
+  if (present(published) && (!Array.isArray(published) || published.length !== policyGroups.size)) return null;
+  const summaries = new Map();
+  for (const s of published ?? []) {
+    if (!s || s.sector !== null && !plain(s.sector, 50)
+      || present(s.sector_group) && !plain(s.sector_group, 50)) return null;
+    const key = policyKey(s.sector, s.sector_group ?? null);
+    const known = policyGroups.get(key);
+    if (!known || summaries.has(key)
+      || s.eligible !== known.rows.length || s.excluded !== known.total - known.rows.length || !matches(known.counts, s.counts)
+      || s.change_pct !== null && (status !== "observed_cohort" || !known.rows.length || !validReturn(s.change_pct)
+        || Math.abs(s.change_pct - safeMean(known.rows)) > 1e-9)) return null;
+    summaries.set(key, s);
+  }
+  const sectors = [...groups.values()].map(({ policyKeys, ...s }) => {
+    const reliable = status === "observed_cohort" && s.rows.length > 0 && (present(published)
+      ? [...policyKeys].every(key => summaries.get(key)?.change_pct !== null)
+      : s.rows.length === s.total);
+    return { ...s, rows: s.rows.sort(bySize), members: s.members.sort(bySize), change: reliable ? safeMean(s.rows) : null };
+  }).sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity) || b.cap - a.cap || korean.compare(a.name, b.name));
+
+  return { label, id, market, measured: true, at: timing.to, ...timing,
+    date: raw.trade_date, previous: raw.previous_trade_date, session: "cohort", quoteStatus: status,
+    returnBasis: raw.return_basis, basis: raw.weight_basis, provider, source, classification, capitalization,
+    rosterProvider: roster.provider, rosterSource: roster.source, effective: roster.effective,
+    total: m.instrument_count, eligible: raw.eligible, excluded: raw.excluded, counts,
+    rows: rows.sort(bySize), members: members.sort(bySize), sectors };
+}
+
+function stamp(at, market, full = true) {
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: zones[market],
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(at);
+  return full ? dateAt(at, market) + " " + time : time;
+}
+
+export function cohortObservation(point, now = Date.now()) {
+  const zone = point.market === "KR" ? "KST" : "ET";
+  const duration = point.delay;
+  const receipt = point.to === null ? null : stamp(point.from, point.market) + " ~ " + stamp(point.to, point.market, false) + " " + zone;
+  return { receipt, source: point.sourceAt === null ? null : stamp(point.sourceAt, point.market) + " " + zone,
+    sourceSession: point.sourceSession === "regular_close" ? "정규장 마감 구분" : point.sourceSession === "regular_open" ? "정규장 장중 구분" : null,
+    delay: duration === null ? null : duration === 0 ? "지연 없음" : duration % 60 === 0 ? duration / 60 + "분" : duration + "초",
+    prior: point.date < dateAt(now, point.market) || (point.to !== null && now - point.to > 120_000) };
+}

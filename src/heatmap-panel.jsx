@@ -3,6 +3,7 @@ import { TreemapChart } from "@funnest/charts-react";
 import { treemap } from "@funnest/charts-viz";
 import { heatChange, heatSample, heatStocks } from "./heatmap.js";
 import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
+import { cohortObservation, cohortPoint } from "./index-cohort.js";
 import { useIndexBoard } from "./use-index-board.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
@@ -33,10 +34,11 @@ function Switch({ label, options, current, choose, className }) {
   </div>;
 }
 
-function Breadth({ label, counts, localized }) {
+function Breadth({ label, counts, localized, coverage }) {
   const total = counts.down + counts.flat + counts.up;
   if (!total) return null;
   return <div className="heat-breadth" role="group" aria-label={label + " 종목 등락 분포"}>
+    {coverage && <p className="heat-guide">유효 {shareNumber(total)}/{shareNumber(coverage)} · 시세 누락 {shareNumber(coverage - total)}</p>}
     <div className="heat-rail" aria-hidden="true">
       {directions.map(([id]) => <i key={id} className={"is-" + id}
         style={{ width: counts[id] * 100 / total + "%" }} />)}
@@ -124,16 +126,16 @@ function SectorMap({ sectors, open, label = "섹터별 시가총액과 등락률
   </div>;
 }
 
-function SectorList({ sectors, open }) {
+function SectorList({ sectors, open, roster = false }) {
   return <div className="heat-list">
-    <h3 className="heat-columns"><span>섹터</span><span>집계 종목</span><span>등락률</span></h3>
-    <ol aria-label="전체 섹터 등락률 순">
+    <h3 className="heat-columns"><span>섹터</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
+    <ol aria-label={roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
       {sectors.map((s, i) => <li key={s.name}>
-        <button type="button" data-sector={s.name} disabled={!s.rows.length} onClick={event => open(s, event.currentTarget)}>
-          <span className="heat-name"><small>{s.rows.length ? i + 1 : "·"}</small>{s.name}</span>
-          <span className="heat-sub">{s.rows.length === s.total ? s.total : `${s.rows.length}/${s.total}`}</span>
-          <b className={tone(s.change)}>{heatChange(s.change)}</b>
-          {s.rows.length > 0 && <span className="heat-arrow" aria-hidden="true">›</span>}
+        <button type="button" data-sector={s.name} disabled={!roster && !s.rows.length} onClick={event => open(s, event.currentTarget)}>
+          <span className="heat-name"><small>{roster ? (s.change === null ? "·" : i + 1) : s.rows.length ? i + 1 : "·"}</small>{s.name}</span>
+          <span className="heat-sub">{roster ? `${s.rows.length}/${s.total}` : s.rows.length === s.total ? s.total : `${s.rows.length}/${s.total}`}</span>
+          <b className={roster && s.change === null ? "heat-missing" : tone(s.change)}>{heatChange(s.change)}</b>
+          {(roster || s.rows.length > 0) && <span className="heat-arrow" aria-hidden="true">›</span>}
         </button>
       </li>)}
     </ol>
@@ -278,7 +280,7 @@ function StockPane({ rows, sample, ...stock }) {
   </div>;
 }
 
-function SampleHeatmapPanel({ snap, ...stock }) {
+function SampleHeatmapPanel({ snap, indexExpired, ...stock }) {
   const [market, chooseMarket] = React.useState("us");
   const [mode, chooseMode] = React.useState(() => snap.heat_meta ? "sector" : "stock");
   const [, refreshClock] = React.useReducer(n => n + 1, 0);
@@ -299,6 +301,7 @@ function SampleHeatmapPanel({ snap, ...stock }) {
       </header>
       <Switch label="히트맵 시장" className="heat-market" current={market} choose={chooseMarket} options={markets} />
     </div>
+    {indexExpired && <p className="heat-warning heat-guide" role="status">지수 시세의 유효 기간이 지나 기존 표본을 표시합니다.</p>}
     {mode === "sector" ? <SectorPane key={market} {...stock} market={market} sample={sample} />
       : <StockPane key={market} {...stock} market={market} rows={rows} sample={sample} />}
   </section>;
@@ -323,36 +326,67 @@ function IndexBasis({ point, now }) {
   </div>;
 }
 
+function CohortBasis({ point, now }) {
+  const info = cohortObservation(point, now);
+  const dataNote = point.quoteStatus === "unavailable" ? "시세를 확인할 수 없습니다."
+    : point.quoteStatus === "insufficient_coverage" ? "시세가 충분하지 않아 지도·분포를 표시하지 않습니다." : null;
+  return <div className="heat-index-basis">
+    <p><strong>구성증권 {shareNumber(point.total)}개</strong><span>시세 집계 {shareNumber(point.eligible)}개</span>
+      <span className={point.excluded ? "heat-warning" : undefined}>시세 누락 {shareNumber(point.excluded)}개</span></p>
+    <p><span>{info.prior ? "이전 수신" : "수신 구간"}</span>
+      {info.receipt ? <span>{info.receipt}</span> : <span>기록 없음</span>}</p>
+    <p><span>원천 시각 {info.source ?? "미확인"}</span>
+      {info.sourceSession && <span>제공사 {info.sourceSession}</span>}
+      <span>{info.delay === "지연 없음" ? "제공 지연 없음" : "제공 지연 " + (info.delay ?? "미확인")}</span></p>
+    <p><span>조회 거래일 {point.date}</span><span>{point.previous ? `비교 기준 ${point.previous} 종가`
+      : point.returnBasis ? "제공사 기준 대비 · 비교 거래일 미확인" : "비교 기준 미확인"}</span></p>
+    {dataNote && <p role="status" className="heat-warning">{dataNote}</p>}
+    <details>
+      <summary>구성·분류·시세 출처</summary>
+      <p>수신 구간은 앱의 수집 시간으로, 제공사가 거래 가격을 관측한 시각이 아닙니다. 누락은 보합이 아니며 지도·평균·분포에 넣지 않습니다. 섹터 면적은 평균이 확인된 섹터만 비교합니다.</p>
+      <p>구성 효력일 {point.effective} · <a href={point.rosterSource} target="_blank" rel="noopener noreferrer">{point.rosterProvider}</a>
+        {point.source && <>{" · "}시세: <a href={point.source} target="_blank" rel="noopener noreferrer">{point.provider}</a></>}</p>
+      <p>섹터 분류: {point.classification
+        ? <><a href={point.classification.source} target="_blank" rel="noopener noreferrer">{point.classification.provider}</a> · {point.classification.taxonomy} · {point.classification.effective}</>
+        : "검증된 분류 없음"}. 개별 업종을 확인하지 못한 종목은 미분류입니다.</p>
+      {point.capitalization && point.basis === "reference_cap" && <p>참고 시총: <a href={point.capitalization.source}
+        target="_blank" rel="noopener noreferrer">{point.capitalization.provider}</a> · {point.capitalization.effective}</p>}
+    </details>
+  </div>;
+}
+
 function indexChart(row, country, registry) {
   const item = row?.chart && registry.get(row.chart);
   return item?.country === country && item.sym === row.chart ? item.sym : null;
 }
 
-function IndexMemberList({ rows, country, registry, pick, active }) {
+function IndexMemberList({ rows, country, registry, pick, active, roster = false }) {
   const [query, changeQuery] = React.useState("");
   const [limit, extend] = React.useState(24);
   const key = query.trim().toLowerCase();
-  const matches = key ? rows.filter(row => row.name.toLowerCase().includes(key) || row.sym.toLowerCase().includes(key)) : rows;
+  const matches = key ? rows.filter(row => [row.name, row.sym, ...(roster ? [row.sector, row.broad || ""] : [])]
+    .some(value => value.toLowerCase().includes(key))) : rows;
   return <div className="heat-list heat-index-list">
     <label className="heat-index-search">
       <span>구성증권 {shareNumber(rows.length)}개</span>
-      <input type="search" value={query} placeholder="이름·심볼 검색" aria-label="구성증권 검색"
+      <input type="search" value={query} placeholder={roster ? "이름·심볼·섹터 검색" : "이름·심볼 검색"} aria-label="구성증권 검색"
         onChange={e => { changeQuery(e.target.value); extend(24); }} />
     </label>
     <h3 className="heat-columns"><span>종목</span><span>등락률</span></h3>
-    {matches.length ? <ol aria-label="시세가 확인된 구성증권">
+    {matches.length ? <ol aria-label={roster ? "전체 구성증권" : "시세가 확인된 구성증권"}>
       {matches.slice(0, limit).map(row => {
         const chart = indexChart(row, country, registry);
         return <li key={row.id}>
           <button type="button" disabled={!chart} aria-current={active === chart ? "true" : undefined}
             onClick={event => pick(chart, event.currentTarget)}>
-            <span>{row.name}<small className="heat-code">{row.sym}{!chart && " · 차트 미확인"}</small></span>
-            <b className={tone(row.change)}>{heatChange(row.change)}</b>
+            <span>{row.name}<small className="heat-code">{row.sym}{roster && " · " + row.sector}{!chart ? " · 차트 미확인"
+              : row.change === null ? " · 기존 차트" : ""}</small></span>
+            <b className={row.change === null ? "heat-missing" : tone(row.change)}>{row.change === null ? "시세 없음" : heatChange(row.change)}</b>
             {chart && <span className="heat-arrow" aria-hidden="true">›</span>}
           </button>
         </li>;
       })}
-    </ol> : <p className="heat-guide" role="status">검색과 일치하는 집계 종목이 없습니다.</p>}
+    </ol> : <p className="heat-guide" role="status">{roster ? "검색과 일치하는 구성증권이 없습니다." : "검색과 일치하는 집계 종목이 없습니다."}</p>}
     {matches.length > 24 && <button className="heat-index-more" type="button"
       aria-disabled={limit >= matches.length} onClick={() => extend(n => Math.min(n + 24, matches.length))}>
       {limit < matches.length ? `더 보기 · ${shareNumber(limit)} / ${shareNumber(matches.length)}` : "모두 표시"}
@@ -374,26 +408,32 @@ function IndexSectorPane({ point, ...stock }) {
   }, [selected?.name]);
   function open(s, target) { origin.current = target; choose(s.name); }
   const area = point.basis === "equal_cell" ? "집계 종목 수 비례" : indexWeight[point.basis];
+  const showMap = !point.measured || point.quoteStatus === "observed_cohort";
+  const mapSectors = point.measured ? point.sectors.filter(s => s.change !== null) : point.sectors;
   return <div className="heat-sample" ref={host} tabIndex={-1} onKeyDown={event => {
     if (selected && event.key === "Escape") { event.preventDefault(); choose(null); }
   }}>
     <div hidden={!!selected}>
-      <p className="heat-guide">색: 구성종목 단순평균 등락률 · 면적: {area}</p>
-      <div className="heat-body">
-        <div>
-          <SectorMap sectors={point.sectors} open={open} label={point.label + " 구성종목의 섹터 지도"} />
-          <Breadth label={point.label} counts={point.counts} localized />
-        </div>
-        <SectorList sectors={point.sectors} open={open} />
+      {showMap && <p className="heat-guide">색: {point.measured ? "유효 종목" : "구성종목"} 단순평균 등락률 · 면적: {area}</p>}
+      <div className={showMap ? "heat-body" : undefined}>
+        {showMap && <div>
+          {mapSectors.length > 0
+            ? <SectorMap sectors={mapSectors} open={open} label={point.label + " 구성종목의 섹터 지도"} />
+            : <p className="heat-guide">평균을 표시할 수 있는 섹터가 없습니다.</p>}
+          <Breadth label={point.label} counts={point.counts} localized coverage={point.measured ? point.total : undefined} />
+        </div>}
+        <SectorList sectors={point.sectors} open={open} roster={point.measured} />
       </div>
     </div>
     {selected && <>
       <div className="heat-detail">
         <button ref={back} type="button" onClick={() => choose(null)}>‹ 전체 섹터</button>
-        <h3>{selected.name} <b className={tone(selected.change)}>{heatChange(selected.change)}</b></h3>
+        <h3>{selected.name} <b className={point.measured && selected.change === null ? "heat-missing" : tone(selected.change)}>{heatChange(selected.change)}</b></h3>
       </div>
-      <Breadth label={point.label + " " + selected.name} counts={selected.counts} localized />
-      <IndexMemberList key={selected.name} {...stock} rows={selected.rows} country={point.market} />
+      {point.measured && <p className="heat-guide">유효 {shareNumber(selected.rows.length)}/{shareNumber(selected.total)}
+        {" · "}시세 누락 {shareNumber(selected.total - selected.rows.length)}</p>}
+      {showMap && <Breadth label={point.label + " " + selected.name} counts={selected.counts} localized />}
+      <IndexMemberList key={selected.name} {...stock} rows={selected.members ?? selected.rows} country={point.market} roster={point.measured} />
     </>}
   </div>;
 }
@@ -405,10 +445,11 @@ function IndexStockPane({ point, ...stock }) {
   const tiles = React.useMemo(() => point.rows.map(r => ({
     id: r.id, label: r.name, value: r.cap, change: r.change,
   })), [point.rows]);
+  const showMap = !point.measured || point.quoteStatus === "observed_cohort";
   return <div>
-    <p className="heat-guide">색: 개별 등락률 · 면적: {indexWeight[point.basis]} · 연결된 종목은 선택 시 차트</p>
-    <div className="heat-body heat-stock-body">
-      <div>
+    {showMap && <p className="heat-guide">색: 개별 등락률 · 면적: {indexWeight[point.basis]} · 연결된 종목은 선택 시 차트</p>}
+    <div className={showMap ? "heat-body heat-stock-body" : undefined}>
+      {showMap && <div>
         <div ref={chartHost}>
           <TreemapChart
             data={tiles}
@@ -425,21 +466,24 @@ function IndexStockPane({ point, ...stock }) {
           />
         </div>
         {notice && <p className="heat-guide" role="status">{notice}</p>}
-        <Breadth label={point.label} counts={point.counts} localized />
-      </div>
-      <IndexMemberList {...stock} rows={point.rows} country={point.market} />
+        <Breadth label={point.label} counts={point.counts} localized coverage={point.measured ? point.total : undefined} />
+      </div>}
+      <IndexMemberList {...stock} rows={point.members ?? point.rows} country={point.market} roster={point.measured} />
     </div>
   </div>;
 }
 
-function IndexHeatmapPanel({ snap, boardChoice, boardChoose, ...stock }) {
+function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardExpired, ...stock }) {
   const [localId, localChoose] = React.useState("nasdaq100");
   const id = boardChoice ?? localId;
   const chooseIndex = boardChoose ?? localChoose;
   const [mode, chooseMode] = React.useState("sector");
   const [, tick] = React.useReducer(n => n + 1, 0);
   const now = Date.now();
-  const point = React.useMemo(() => indexPoint(snap, id), [snap, id]);
+  const inline = snap?.index_heatmap;
+  const demoPoint = React.useMemo(() => boardPoints ? null : inline?.schema === 2 ? cohortPoint(inline, id) : indexPoint(snap, id),
+    [boardPoints, inline, snap, id]);
+  const point = boardPoints ? boardPoints[id] : demoPoint;
   React.useEffect(() => {
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
@@ -451,22 +495,24 @@ function IndexHeatmapPanel({ snap, boardChoice, boardChoose, ...stock }) {
     </header>
     <Switch label="지수 선택" className="heat-market heat-index-picker" current={id} choose={chooseIndex} options={indexOptions} />
     {point ? <>
-      <IndexBasis point={point} now={now} />
-      {!point.eligible ? <p className="heat-empty" role="status">이 거래일의 지수 구성증권 중 비교할 수 있는 시세가 없습니다.</p>
+      {point.measured ? <CohortBasis point={point} now={now} /> : <IndexBasis point={point} now={now} />}
+      {!point.measured && !point.eligible ? <p className="heat-empty" role="status">이 거래일의 지수 구성증권 중 비교할 수 있는 시세가 없습니다.</p>
         : mode === "sector" ? <IndexSectorPane key={id} point={point} {...stock} />
           : <IndexStockPane key={id} point={point} {...stock} />}
-    </> : <p className="heat-empty" role="status">{indexNames[id][0]} 구성증권과 시세를 확인할 수 없어 지도를 표시하지 않아요.</p>}
+    </> : <p className="heat-empty" role="status">{boardExpired?.includes(id)
+      ? indexNames[id][0] + " 시세의 유효 기간이 지났습니다."
+      : indexNames[id][0] + " 구성증권과 시세를 확인할 수 없어 지도를 표시하지 않아요."}</p>}
   </section>;
 }
 
 export function HeatmapPanel({ indexBoard, ...props }) {
   const live = typeof indexBoard?.readIndexHeatmap === "function";
   const indexFeed = useIndexBoard(live && !window.saFamily ? indexBoard : null);
-  if (!window.saFamily && live && indexFeed.wire)
-    return <IndexHeatmapPanel {...props} snap={{ index_heatmap: indexFeed.wire }}
-      boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} />;
+  if (!window.saFamily && live && indexFeed.points)
+    return <IndexHeatmapPanel {...props} boardPoints={indexFeed.points}
+      boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} boardExpired={indexFeed.expired} />;
   // The synthetic comparison provides the inline wire without a live board.
-  if (!window.saFamily && !live && props.snap.index_heatmap?.schema === 1)
+  if (!window.saFamily && !live && [1, 2].includes(props.snap.index_heatmap?.schema))
     return <IndexHeatmapPanel {...props} />;
-  return <SampleHeatmapPanel {...props} />;
+  return <SampleHeatmapPanel {...props} indexExpired={indexFeed.expired.length > 0} />;
 }
