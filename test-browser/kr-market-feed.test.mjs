@@ -5,7 +5,7 @@ import {launchBrowser,serveDemo} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {addIndexPreview,indexBoardFiles} from "../test/fixtures/index-preview.mjs";
 import {palettes} from "../test/fixtures/palettes.mjs";
-import {REGION,MOCK_HEAD,WHEN,krMarketFixture} from "../test/fixtures/kr-market-feed.mjs";
+import {REGION,MOCK_HEAD,WHEN,krMarketFixture,markUndatedReferenceCapitalization} from "../test/fixtures/kr-market-feed.mjs";
 
 const review=JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json",import.meta.url)));
 const BRANCH=REGION+"/branches/market-index-kr", CONTENT=REGION+"/contents/index-heatmap-kr.json";
@@ -39,7 +39,7 @@ async function setup(options, run) {
       if(u.pathname===BRANCH) return options.noBranch ? json({message:"Not found"},404) : json({name:"market-index-kr",commit:{sha:MOCK_HEAD}});
       assert.equal(u.search,"?ref="+MOCK_HEAD);
       assert.equal(route.request().headers().accept,"application/vnd.github.raw+json");
-      const w=krMarketFixture();
+      const w=options.unknownCap?markUndatedReferenceCapitalization(krMarketFixture()):krMarketFixture();
       if(options.mixed) w.indexes.sp500={market:"US"};
       if(options.privateField) w.indexes.kospi200.rows[0].accounts={hedged:true};
       return json(w);
@@ -140,3 +140,20 @@ test("expiry and hiding market clear full-index state without scheduling a read"
     assert.equal(calls.length,3);
   });
 });
+
+
+test("KR reference capitalization with unknown date is labelled in sector and stock without promoting price finality", {timeout:60_000}, ()=>
+  setup({family:true,unknownCap:true},async({p,heat,enter,calls})=>{
+    await p.setViewportSize({width:320,height:660});
+    await enter();
+    await heat.getByRole("button",{name:"국내 지수",exact:true}).click();
+    await heat.getByText(/면적: 참고 시총 비례 \(기준일 미확인\)/,{exact:false}).waitFor();
+    await heat.getByText("원천 시각 미확인",{exact:true}).waitFor();
+    assert.equal(await heat.getByText(/정규장 마감 검증|정규장 마감 구분/).count(),0);
+    assert.match(await heat.locator(".heat-index-basis").innerText(),/비교 거래일 미확인/);
+    await heat.getByText("구성·분류·시세 출처",{exact:true}).click();
+    assert.match(await heat.locator(".heat-index-basis details").innerText(),/참고 시총: KIS · 기준일 미확인/);
+    await heat.getByRole("button",{name:"종목별",exact:true}).click();
+    await heat.getByText(/색: 개별 등락률 · 면적: 참고 시총 비례 \(기준일 미확인\)/).waitFor();
+    assert.equal(calls.length,3);
+  }));

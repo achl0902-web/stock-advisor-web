@@ -28,6 +28,22 @@ function provenance(value, traded, taxonomy = false) {
     ? { provider, source, effective: value.effective_date, taxonomy: name || null } : null;
 }
 
+// Fixed, additive KR-only observation profile. Observed master receipt is
+// not the effective date of its reference capitalization or a price clock.
+const undatedCapBasis = "provider_reference_date_unknown";
+const kisMasterSource = "https://new.real.download.dws.co.kr/common/master/";
+function capProvenance(value, traded, market, weight, now) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const hasReferenceMarker = Object.hasOwn(value,"basis") || Object.hasOwn(value,"observed_at");
+  if (!hasReferenceMarker) return provenance(value,traded);
+  const observedAt = isoDate(value.observed_at);
+  if (market !== "KR" || weight !== "reference_cap" || Object.keys(value).length !== 5 ||
+      value.basis !== undatedCapBasis || value.provider !== "KIS" || value.source_url !== kisMasterSource ||
+      value.effective_date !== null || observedAt === null || observedAt > now) return null;
+  return { provider:value.provider, source:value.source_url, effective:null, taxonomy:null,
+    dateBasis:undatedCapBasis, observedAt };
+}
+
 function readTiming(raw, market, now) {
   const c = raw.cohort, available = raw.quote_status !== "unavailable";
   if (!c || typeof c !== "object") return null;
@@ -154,7 +170,7 @@ export function cohortPoint(wire, id, now = Date.now()) {
   const status = raw?.quote_status, available = status !== "unavailable";
   const roster = provenance(m, raw?.trade_date);
   const classification = provenance(raw?.classification, raw?.trade_date, true);
-  const capitalization = provenance(raw?.capitalization, raw?.trade_date);
+  const capitalization = capProvenance(raw?.capitalization, raw?.trade_date, market, raw?.weight_basis, now);
   const hasUpper = present(raw?.group_summary) || present(raw?.grouping);
   const grouping = provenance(raw?.grouping, raw?.trade_date, true);
   const provider = plain(raw?.provider, 80), source = href(raw?.source_url);
