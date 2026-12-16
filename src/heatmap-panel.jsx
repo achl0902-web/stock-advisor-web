@@ -5,6 +5,8 @@ import { heatChange, heatSample, heatStocks } from "./heatmap.js";
 import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
 import { cohortObservation, cohortPoint } from "./index-cohort.js";
 import { SAMPLE_US, useIndexBoard } from "./use-index-board.js";
+import { KrOwnerControls, useKrOwnerHeatmap } from "./kr-owner-panel.jsx";
+import { krOwnerConfig } from "./kr-owner-transport.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const markets = [["us", "미국 주요 종목"], ["kr", "코스피 주요 종목"]];
@@ -527,7 +529,21 @@ function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardE
 
 export function HeatmapPanel({ indexBoard, ...props }) {
   const live = typeof indexBoard?.readIndexHeatmap === "function";
-  const indexFeed = useIndexBoard(live && !window.saFamily ? indexBoard : null);
+  // Only isolated review profiles can use the older plaintext reader.
+  const indexFeed = useIndexBoard(live && !window.saFamily && !krOwnerConfig(indexBoard.cfg) ? indexBoard : null);
+  const owner = useKrOwnerHeatmap(live ? indexBoard : null);
+  const [ownedIndex, selectOwnedIndex] = React.useState("kospi200");
+  React.useEffect(() => { if (!owner.valid) selectOwnedIndex("kospi200"); },[owner.valid]);
+  if (owner.enabled) {
+    const { valid } = owner;
+    return <>
+      <KrOwnerControls owner={owner} />
+      {valid
+        ? <IndexHeatmapPanel {...props} boardPoints={valid.points} boardChoice={ownedIndex}
+          boardChoose={id=>{if(id===SAMPLE_US) owner.clear(); else selectOwnedIndex(id);}} koreaOnly />
+        : <SampleHeatmapPanel {...props} />}
+    </>;
+  }
   if (!window.saFamily && live && indexFeed.points)
     return <IndexHeatmapPanel {...props} boardPoints={indexFeed.points}
       boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} boardExpired={indexFeed.expired} koreaOnly={indexFeed.koreaOnly} />;

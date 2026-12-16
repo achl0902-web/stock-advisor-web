@@ -395,3 +395,14 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
     #root .fnc-avatar-initial { -webkit-text-fill-color: var(--ink); }
   }
 }
+
+/* Personal KR capture is subordinate to the existing market view. */
+.heat-owner { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.heat-owner summary, .heat-owner button { min-height: 44px; padding: var(--space-2); color: var(--ink); cursor: pointer; }
+.heat-owner summary { align-content: center; font-weight: 650; }
+.heat-owner p, .heat-owner label { color: var(--sub); font: var(--type-caption); margin-block: var(--space-2); }
+.heat-owner-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.heat-owner button { border: 1px solid var(--line); border-radius: var(--r-item); }
+.heat-owner button:disabled { cursor: default; color: var(--sub); }
+.heat-owner textarea { display: block; width: 100%; margin-block: var(--space-2); padding: var(--space-2); color: var(--ink); background: var(--raised); border: 1px solid var(--line); }
+.heat-owner :is(button,summary,textarea):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

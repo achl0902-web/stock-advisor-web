@@ -16,7 +16,7 @@ export function showMarket(on) {
   document.documentElement.classList.toggle("in-market", on);
   root.hidden = !on;
   journal.forEach(el => { if (el) el.hidden = on; });
-  if (!on) return;
+  if (!on) { dispatchEvent(new CustomEvent("sa:market-hidden")); return; }
   if (started) { dispatchEvent(new CustomEvent("sa:market-shown")); return; }
   started = true;
   const s = document.createElement("script");
