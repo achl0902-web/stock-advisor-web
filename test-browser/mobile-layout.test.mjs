@@ -241,6 +241,34 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
         await page.locator(".range-fine > summary").click();
         await page.locator('.period-dock-settings [data-date="from"]').focus();
         const s = await check(page, "가로 모드");
+        // A native date control can receive focus before WebKit's auto-scroll.
+        // Capture geometry during the actual focus event, not after the UA
+        // has had a chance to reveal it for us. The app must move only the pane.
+        const focusReveal = await page.evaluate(() => {
+          const pane = document.querySelector(".period-dock-settings");
+          const input = pane.querySelector('[data-date="from"]');
+          pane.querySelector(".range-fine > summary").focus({ preventScroll: true });
+          pane.scrollTop = 0;
+          const measure = () => {
+            const field = input.getBoundingClientRect();
+            const settings = pane.getBoundingClientRect();
+            return { fieldTop: field.top, fieldBottom: field.bottom, paneTop: settings.top,
+              paneBottom: settings.top + pane.clientTop + pane.clientHeight,
+              tabTop: document.querySelector(".tabbar").getBoundingClientRect().top, pageY: scrollY };
+          };
+          const before = measure();
+          let focused;
+          input.addEventListener("focus", () => { focused = measure(); }, { once: true });
+          input.focus({ preventScroll: true });
+          return { before, focused };
+        });
+        assert.ok(focusReveal.before.fieldBottom > focusReveal.before.paneBottom + 1,
+          `가로 모드: 포커스 전 입력이 일부 가려진 상태를 재현해야 한다 (${JSON.stringify(focusReveal)})`);
+        assert.ok(focusReveal.focused, "가로 모드: 날짜 입력이 실제 포커스 이벤트를 받아야 한다");
+        assert.ok(focusReveal.focused.fieldTop >= focusReveal.focused.paneTop - 1 &&
+          focusReveal.focused.fieldBottom <= Math.min(focusReveal.focused.paneBottom, focusReveal.focused.tabTop) + 1,
+          `가로 모드: 기본 스크롤 전에 날짜 입력이 설정 안에서 모두 보여야 한다 (${JSON.stringify(focusReveal)})`);
+        assert.equal(focusReveal.focused.pageY, focusReveal.before.pageY, "가로 모드: 포커스 보정이 본문 위치를 바꾸면 안 된다");
         await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
         const after = await page.evaluate(() => {
           const dock = document.querySelector(".period-dock").getBoundingClientRect();
