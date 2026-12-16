@@ -1,6 +1,7 @@
 // 화면이 쓰는 데이터 모델. 저장소 파일을 읽어 판단·계좌·시세·관심가를 한 모양으로 맞춘다.
 // 아래 순수 함수(mergeLevels·nearest·upcoming·valueAccount)는 test/store.test.mjs가 확인한다.
 import { cryptoHidden, cryptoSymbols, withoutCryptoAccounts, isCryptoRun } from "./crypto-visibility.js";
+import { applyQuoteExpiry } from "./freshness.js";
 import { activePlanLines } from "./plan-lines.js";
 
 export const DEC = {
@@ -201,6 +202,17 @@ export function levelsModel({ accounts, alerts, alertState, board, sharedAssets 
     planLines: sharedAssets ? {} : board?.planLines || {},
     boardErrors: board?.errors || [], boardStale: board?.stale || [], fx: board?.fx || null,
     fxStale: !!board?.fxStale, fxDate: board?.fxDate || null, fxExpectedDate: board?.fxExpectedDate || null };
+}
+
+// 같은 문서의 시장이 이미 받은 시세를 자산·오늘에도 적용한다. 계좌·주문·이력은 그대로 두고
+// 기존 읽기와 똑같은 우선순위(시세·알림·판단), 환율 및 지연 검증을 다시 거친다.
+export function adoptMarketSnapshot(model, snapshot) {
+  if (!model || !snapshot || !(Date.parse(snapshot.asof) > (+model.boardAt || 0))) return false;
+  const board = pickBoard(applyQuoteExpiry(snapshot));
+  const refreshed = { ...levelsModel({ ...model, board }), byId: new Map() };
+  absorb(refreshed, model.runs.map(run => ({ ...run })));
+  Object.assign(model, refreshed);
+  return true;
 }
 
 // 수집 시각은 마지막 거래 시각이 아니다. 휴장일에도 올바르게 설명하도록 나누어 반환한다.

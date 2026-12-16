@@ -1,12 +1,12 @@
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
-import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
+import { state, loadModel, loadAssetModel, adoptMarketSnapshot, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
-import { homeOf, arrive, play, remember, goBackTo, bindNavigation, restoreSource } from "./navigate.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource } from "./navigate.js";
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
@@ -155,6 +155,7 @@ function renderSetup(message) {
     const token = String(f.get("token")).trim();
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
+    marketSnapshot = null;
     Object.assign(state,{repo:null,model:null,strategy:null});
     lastPath = null; kept.clear();
     const start = "#/assets";
@@ -164,6 +165,7 @@ function renderSetup(message) {
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
+    marketSnapshot = null;
     if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });
     setSync("연결 안 됨", "off");
@@ -175,6 +177,48 @@ function renderSetup(message) {
 // 상태 점: busy는 깜빡임, off는 연결 안 됨·실패(회색)
 function setSync(text, dot = "") {
   syncEl.innerHTML = `<i class="${dot}"></i>${esc(text)}`;
+}
+
+function syncModel(model) {
+  const at = new Date(model.head.date);
+  const delayed = model.boardStale || [];
+  setSync(delayed.length ? (FAMILY ? "일부 시세 지연" : `시세 ${delayed.length}건 지연`) : `${ago(at)} 기록 갱신`);
+  syncEl.title = delayed.length
+    ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
+      : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
+    : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+}
+
+// 시장에서 확인한 새 수집분은 같은 연결의 느린 첫 읽기·백그라운드 읽기보다 우선한다.
+// 수집 완료는 자산 이력이나 판단 기록까지 다시 받았다는 뜻이 아니다.
+let marketSnapshot = null;
+const sameConnection = (a, b) => a && b && ["owner", "repo", "token"].every(k => a[k] === b[k]);
+function applyPublication(model, repo, atStart) {
+  // 새 시세 읽기에 실패했다면 예전 수집분을 복원하지 않는다. 그 사이 시장에서 새로 확인한 경우만 허용.
+  if (!model.boardAt && atStart === marketSnapshot) return;
+  if (sameConnection(marketSnapshot?.cfg, repo)) return adoptMarketSnapshot(model, marketSnapshot.snapshot);
+}
+if (window.saShell) window.saShell.publisher = () => {
+  const cfg = settings.load();
+  return snapshot => publishBoard(cfg, snapshot);
+};
+function publishBoard(cfg, snapshot) {
+  if (window.saFamily || !sameConnection(state.repo, cfg) || !sameConnection(settings.load(), cfg)) return;
+  if (!(Date.parse(snapshot.asof) > (marketSnapshot ? Date.parse(marketSnapshot.snapshot.asof) : 0))) return;
+  marketSnapshot = { cfg, snapshot };
+  if (!adoptMarketSnapshot(state.model, snapshot)) return;
+  kept.clear();
+  if (!booting) syncModel(state.model);
+  if (lastPath !== currentPath() || !KEEP.has(lastPath)) return;
+  // 수집 도중 돌아와 연 상세 창을 닫지 않는다.
+  const redraw = () => {
+    if (!KEEP.has(currentPath()) || lastPath !== currentPath() || document.querySelector(".sheet")) return;
+    const source = sourceOf(document.activeElement?.closest("[data-peek]"));
+    route({ keep: true });
+    restoreSource(source);
+  };
+  const sheet = document.querySelector(".sheet");
+  if (sheet) sheet.addEventListener("close", redraw, { once: true }); else redraw();
 }
 
 let booting = null;
@@ -207,7 +251,7 @@ async function boot() {
   document.body.classList.toggle("no-token", !cfg?.token);
   if (FAMILY && !cfg) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
-  const repo = new Repo(cfg);
+  const repo = new Repo(cfg, state.repo), atStart = marketSnapshot;
   state.repo = repo;
   const first = !state.model;
   if (first) view.innerHTML = loadingView("저장소를 읽는 중…");
@@ -227,14 +271,9 @@ async function boot() {
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
       // 가족 자산의 계좌 허용 목록은 loadAssetModel에서 적용한다.
+      applyPublication(model, repo, atStart);
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
-      const at = new Date(model.head.date);
-      const delayed = model.boardStale || [];
-      setSync(delayed.length ? (FAMILY ? "일부 시세 지연" : `시세 ${delayed.length}건 지연`) : `${ago(at)} 기록 갱신`);
-      syncEl.title = delayed.length
-        ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
-          : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
-        : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+      syncModel(model);
       kept.clear();
       if (first || lastPath !== "settings") route({ keep: !first });
       if (model.light || model.summaryOnly) whenIdle(() => { if (state.model === model) completeModel().catch(() => {}); });
@@ -270,20 +309,29 @@ function whenIdle(start) {
 }
 function completeModel() {
   if (FAMILY) return Promise.resolve();
-  if (!state.model?.light && !state.model?.summaryOnly) return booting || Promise.resolve();
+  // 수동 다시 읽기는 시작한 순간부터 연결의 소유권을 갖는다.
+  if (booting) return booting;
+  if (!state.model?.light && !state.model?.summaryOnly) return Promise.resolve();
   if (completing) return completing;
-  const old = state.model, cfg = settings.load();
+  const old = state.model, source = state.repo, cfg = settings.load();
   if (!cfg?.token) return Promise.resolve();
-  const repo = new Repo(cfg);
-  const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
+  const repo = new Repo(cfg, source), atStart = marketSnapshot;
+  const current = () => state.model === old && state.repo === source && !window.saFamily;
+  const onProgress = (n, total) => {
+    if (!current()) return;
+    const el = document.getElementById("progress");
+    if (el && total) el.textContent = `판단 기록 ${n}/${total}`;
+  };
   completing = Promise.all([loadModel(repo, onProgress, FIRST_PAGE), state.strategy ?? fetchStrategyStatus()]).then(([model, strategy]) => {
-    if (state.model !== old || window.saFamily) return; // 그사이 새로 불러왔거나 연결이 바뀌었다
+    if (!current()) return; // 더 최근의 읽기나 연결에 덮어쓰지 않는다
+    applyPublication(model, repo, atStart);
     const same = model.head.sha === old.head.sha && +model.boardAt === +old.boardAt && model.worth?.t?.at(-1) === old.worth?.t?.at(-1);
     Object.assign(state, { repo, model, strategy });
+    if (!booting) syncModel(model);
     if (same) kept.forEach(k => { k.model = model; }); else kept.clear();
     if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
   }).catch(e => {
-    if (state.model !== old) return;
+    if (!current()) return;
     if (view.querySelector(".loading")) { // 기다리던 화면이 있으면 실패를 알린다(권한 문제는 처음 불러올 때와 같이 연결 화면으로)
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) { Object.assign(state, { model: null, strategy: null }); setSync("연결 실패", "off"); renderSetup(e.message); throw e; }
       view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;

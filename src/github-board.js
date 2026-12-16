@@ -64,6 +64,8 @@ export class GithubBoard {
         403,
         "GitHub 요청 한도에 걸렸어요. 잠시 뒤 다시 열어 주세요.",
       );
+    if ((i.status === 403 || i.status === 404) && t.includes("/actions/workflows/board.yml/"))
+      throw new GithubBoardError(i.status, "시세 수집 작업에 접근하지 못했어요. GitHub 토큰의 Actions: Read and write 권한을 확인해 주세요.");
     if (i.status === 404 || i.status === 403)
       throw new GithubBoardError(
         i.status,
@@ -86,73 +88,70 @@ export class GithubBoard {
     this.files = new Map(files.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
     this.blobs.set(this.files.get("market--snapshot.json"), Promise.resolve(snapshot));
   }
-  async refresh() {
-    let t = `/repos/${this.cfg.owner}/${this.cfg.repo}`,
-      e = await this.req(`${t}/branches/board-data`);
-    if (e.commit.sha === this.head) return !1;
-    let n = await this.req(`${t}/git/trees/${e.commit.sha}`);
-    return (
-      (this.files = new Map(
-        n.tree.filter((i) => i.type === "blob").map((i) => [i.path, i.sha]),
-      )),
-      (this.head = e.commit.sha),
-      !0
-    );
+  async boardHead() {
+    const base = `/repos/${this.cfg.owner}/${this.cfg.repo}`;
+    return (await this.req(`${base}/branches/board-data`)).commit.sha;
+  }
+  async refresh(head) {
+    head ??= await this.boardHead();
+    if (head === this.head) return false;
+    const base = `/repos/${this.cfg.owner}/${this.cfg.repo}`;
+    const tree = await this.req(`${base}/git/trees/${head}`);
+    const files = new Map(tree.tree.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
+    // 읽는 중인 차트를 새 트리로 바꾸기 전에 그 커밋의 시세부터 확인한다.
+    const snapshot = await this.json("market", "snapshot", files);
+    const previous = await this.json("market", "snapshot");
+    if (snapshot || previous) {
+      const at = Date.parse(snapshot?.asof);
+      if (!Number.isFinite(at) || at < Date.parse(previous?.asof)) return false;
+    }
+    this.files = files;
+    this.head = head;
+    return true;
   }
   async collecting() {
-    let t = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/runs`;
-    for (let e of ["in_progress", "queued"])
-      if ((await this.req(`${t}?status=${e}&per_page=1`)).total_count > 0)
-        return !0;
-    return !1;
+    const path = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/runs`;
+    const states = await Promise.all(["queued", "in_progress"].map(status =>
+      this.req(`${path}?status=${status}&per_page=1`)));
+    return states.some(s => s.total_count > 0);
   }
-  async collect(t, e = 300000) {
-    let n = this.head,
-      s = (await this.json("market", "snapshot"))?.asof,
-      i = !1;
-    try {
-      i = await this.collecting();
-    } catch {}
-    if (!i)
-      try {
-        await this.req(
-          `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/dispatches`,
-          "application/vnd.github+json",
-          { method: "POST", body: JSON.stringify({ ref: "main" }) },
-        );
-      } catch (o) {
-        let r = o.status;
-        if (r === 403 || r === 404)
-          throw new GithubBoardError(
-            r,
-            "토큰에 Actions 쓰기 권한이 없어 새로 수집하지 못했어요. GitHub 토큰 설정에서 Actions: Read and write를 켜 주세요.",
-          );
-        throw o;
-      }
-    let a = this.now();
-    while (this.now() - a < e) {
+  collect(progress, timeout = 300000) {
+    this.pending ??= this.collectOnce(progress, timeout).finally(() => { this.pending = null; });
+    return this.pending;
+  }
+  async collectOnce(progress, timeout) {
+    let seen = this.head;
+    const previous = await this.json("market", "snapshot");
+    // 최초 시각이 비었거나 손상된 경우에도 다음 유효한 수집분으로 복구할 수 있다.
+    const previousAt = Date.parse(previous?.asof);
+    const startAt = Number.isFinite(previousAt) ? previousAt : -Infinity;
+    // 조회 실패·권한 오류를 '실행 없음'으로 간주해 POST하지 않는다.
+    if (!await this.collecting()) {
+      await this.req(
+        `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/dispatches`,
+        "application/vnd.github+json",
+        { method: "POST", body: JSON.stringify({ ref: "main" }) },
+      );
+    }
+    const start = this.now();
+    while (this.now() - start < timeout) {
       await this.sleep(3000);
-      t(Math.round((this.now() - a) / 1000));
-      if (
-        (
-          await this.req(
-            `/repos/${this.cfg.owner}/${this.cfg.repo}/branches/board-data`,
-          )
-        ).commit.sha !== n
-      ) {
-        await this.refresh();
-        let o = await this.json("market", "snapshot");
-        if (o?.asof !== s) return !0;
-        n = this.head;
-      }
+      progress(Math.round((this.now() - start) / 1000));
+      const head = await this.boardHead();
+      if (head === seen) continue;
+      seen = head;
+      // branch를 다시 조회하지 않고, 관측한 커밋 하나에서만 읽는다.
+      if (!await this.refresh(head)) continue;
+      const next = await this.json("market", "snapshot");
+      if (Date.parse(next?.asof) > startAt) return true; // 이력만 바뀐 커밋은 완료가 아니다.
     }
     throw new GithubBoardError(
       0,
       "수집이 5분 안에 끝나지 않았어요. 잠시 뒤 다시 불러와 주세요.",
     );
   }
-  json(t, e) {
-    let n = this.files.get(`${t}--${e}.json`);
+  json(t, e, files = this.files) {
+    let n = files.get(`${t}--${e}.json`);
     if (!n) return Promise.resolve(null);
     let i = this.blobs.get(n);
     if (!i)

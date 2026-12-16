@@ -19,7 +19,7 @@ const trail = [];         // 같은 판단도 어느 목록에서 열었는지 �
 let cursor = -1, intent = null, uaMoved = false, serial = Date.now();
 
 // 보관하는 것은 화면 안의 행을 다시 찾을 단서뿐. 떼어 낸 문서나 계좌 데이터를 붙잡지 않는다.
-function sourceOf(row) {
+export function sourceOf(row) {
   if (!row?.matches("[data-peek], .rr, .bars a, .today-order-action")) return null;
   const attr = row.hasAttribute("data-peek") ? "data-peek" : "href";
   const selector = `#view [${attr}="${CSS.escape(row.getAttribute(attr))}"]`;
