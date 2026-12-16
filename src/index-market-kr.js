@@ -10,6 +10,7 @@ const fixedFields = new Set([
   "rows","sector_summary","grouping","group_summary","investment_taxonomy","investment_group_summary","investment_industry_summary",
 ]);
 const forbidden = /(?:^|[_-])(?:accounts?|holdings|portfolio|orders?|balances?|cash|quantity|positions?|ledger|settings|tokens?|passwords?|secrets?|credentials?|authorization|api[_-]?key)(?:$|[_-])/i;
+const rawFields = new Set(["last","reference","vendor_symbol","issuer_id","market_cap_krw"]);
 const isText = x => typeof x === "string";
 
 export function krMarketConfig(cfg) {
@@ -46,7 +47,7 @@ function isMarketData(wire) {
     const item=todo.pop();
     if (!item || typeof item!=="object") continue;
     for (const [key,value] of Object.entries(item)) {
-      if (forbidden.test(key) || ["__proto__","constructor","prototype"].includes(key)) return false;
+      if (forbidden.test(key) || rawFields.has(key) || ["__proto__","constructor","prototype"].includes(key)) return false;
       if (value && typeof value==="object") todo.push(value);
     }
   }
@@ -58,7 +59,11 @@ export function verifiedKrMarketRows(wire, now, history) {
   const rows=verifiedIndexRows(wire,"KR",now,history,true);
   if (rows.length!==2 || rows.some(r=>r.point.market!=="KR" || r.point.total!==size[r.id])) return [];
   const [a,b]=rows.map(r=>r.point);
-  const shared=["date","previous","from","to","returnBasis","sourceAt","sourceSession","delay"];
+  // Production family/owner delivery is receipt-only. A separately proven
+  // final close is not interchangeable with this short-lived capture profile.
+  if (a.returnBasis!=="undated_provider_reference" || a.previous!==null || a.sourceAt!==null
+      || a.sourceSession!==null || a.delay!==null || a.to-a.from>20_000 || a.until-a.from>120_000) return [];
+  const shared=["date","previous","from","to","until","returnBasis","sourceAt","sourceSession","delay"];
   return shared.every(k=>a[k]===b[k]) ? rows : [];
 }
 
