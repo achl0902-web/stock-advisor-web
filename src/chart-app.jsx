@@ -117,7 +117,7 @@ function useBoardData() {
       ((p.current = !0), o(""));
       try {
         l("불러오는 중"); await g.refresh(); await y(g);
-        if (S || shouldAutoCollect(u.current)) {
+        if (!window.saFamily && (S || shouldAutoCollect(u.current))) {
           if (
             (l("새 시세 수집 중"),
             await g.collect((m) => l(`새 시세 수집 중 · ${m}초`)))
