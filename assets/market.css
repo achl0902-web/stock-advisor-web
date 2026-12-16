@@ -209,6 +209,10 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .heat-body svg > g > rect[opacity] { opacity: 1; }
 .heat-body svg > g > rect[fill="none"] { stroke: var(--ink) !important; }
 .heat-breadth { margin-block: 16px 8px; }
+.heat-stock-breadth { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.heat-stock-breadth h3 { font: var(--type-body); font-weight: 600; }
+.heat-stock-breadth .heat-breadth { margin-top: 6px; }
+.heat-stock-breadth .heat-guide { margin-top: 6px; }
 .heat-rail { height: 9px; border-radius: 4px; overflow: hidden; display: flex; }
 .heat-rail i.is-down { background: var(--down); }
 .heat-rail i.is-flat { background: var(--flat); }

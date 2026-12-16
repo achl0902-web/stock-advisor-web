@@ -162,7 +162,7 @@ function StockList({ rows, registry, market, pick, active, closed }) {
 const reasons = { missing: "시세 누락", no_cap: "시총 미확인", no_volume: "거래량 미확인",
   invalid: "가격 미확인", duplicate: "중복", calendar: "거래일 미확인", wrong_market: "시장 불일치" };
 
-function Basis({ sample, selected }) {
+function Basis({ sample, selected, stockView }) {
   const omitted = selected?.excluded ?? sample.excluded;
   const valid = selected?.rows.length ?? sample.valid;
   const total = selected?.total ?? sample.total;
@@ -177,8 +177,10 @@ function Basis({ sample, selected }) {
         <span className="heat-method">집계 기준</span>
       </summary>
       <p>시장 전체가 아닌 선정 종목 기준입니다. 현지 {sample.previous} → {sample.date} 정규장 수정종가(Yahoo Finance)를 비교합니다.</p>
-      <p>섹터는 자체 분류이며 등락률은 유효 종목의 단순평균입니다. 면적은 참고 시총 합계로, 종가 시점의 시총과 다를 수 있습니다. 등락률의 절댓값이 4% 이상이면 가장 진합니다.</p>
-      <p>한 종목을 한 번만 세며 반올림 전 등락률이 정확히 0일 때만 보합입니다. 미분류는 별도 묶음입니다.</p>
+      {stockView
+        ? <p>종목 지도와 목록은 장중 시세를 포함할 수 있지만, 이 분포는 정규장 종가만 비교합니다.</p>
+        : <p>섹터는 자체 분류이며 등락률은 유효 종목의 단순평균입니다. 면적은 참고 시총 합계로, 종가 시점의 시총과 다를 수 있습니다. 등락률의 절댓값이 4% 이상이면 가장 진합니다.</p>}
+      <p>한 종목을 한 번만 세며 반올림 전 등락률이 정확히 0일 때만 보합입니다.{!stockView && " 미분류는 별도 묶음입니다."}</p>
       {omitted.length > 0 && <p>제외: {omitted.map(r =>
         (typeof r.name === "string" && r.name || r.sym) + " (" + (reasons[r.reason] || "미확인") + ")").join(", ")}</p>}
     </details>
@@ -234,7 +236,22 @@ function SectorPane({ sample, ...stock }) {
   </div>;
 }
 
-function StockPane({ rows, ...stock }) {
+function StockBreadth({ sample, mapDates }) {
+  const different = sample && [...mapDates].find(date => date && date !== sample.date);
+  const mapBasis = different && (mapDates.size === 1
+    ? `지도 ${different.slice(5).replace("-", "/")} 시세와 다른 기준`
+    : "지도에는 다른 거래일 시세도 포함");
+  return <section className="heat-stock-breadth" aria-labelledby="heat-close-breadth">
+    <h3 id="heat-close-breadth">정규장 종가 등락 분포</h3>
+    {sample ? <>
+      <Basis sample={sample} stockView />
+      {mapBasis && <p className="heat-guide">{mapBasis}</p>}
+      <Breadth label="전체 표본" counts={sample.counts} />
+    </> : <p className="heat-guide" role="status">같은 거래일의 종가를 확인할 수 없어 집계를 보류했어요.</p>}
+  </section>;
+}
+
+function StockPane({ rows, sample, ...stock }) {
   const host = React.useRef(null);
   if (!rows.length) return <p className="heat-empty" role="status">표시할 종목 시세가 없어요.</p>;
   const dates = new Set(rows.map(r => r.date));
@@ -252,6 +269,7 @@ function StockPane({ rows, ...stock }) {
           onItemClick={item => stock.pick(item.id, host.current.querySelector("svg"))}
           aria-label="시가총액과 등락률 히트맵 · 방향키로 종목 선택, Enter로 차트 열기"
         />
+        <StockBreadth sample={sample} mapDates={dates} />
       </div>
       <StockList {...stock} rows={rows} />
     </div>
@@ -280,6 +298,6 @@ export function HeatmapPanel({ snap, ...stock }) {
       <Switch label="히트맵 시장" className="heat-market" current={market} choose={chooseMarket} options={markets} />
     </div>
     {mode === "sector" ? <SectorPane key={market} {...stock} market={market} sample={sample} />
-      : <StockPane key={market} {...stock} market={market} rows={rows} />}
+      : <StockPane key={market} {...stock} market={market} rows={rows} sample={sample} />}
   </section>;
 }

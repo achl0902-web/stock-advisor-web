@@ -5,13 +5,13 @@ import { mockProduction } from "./helpers/mock-production.mjs";
 import { heatTime, addHeatmap } from "../test/fixtures/heatmap.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
 
-async function market(state, width, height, run) {
+async function market(state, width, height, run, adjust = () => {}) {
   const browser = await launchBrowser(), server = await serveDemo(), origin = new URL(server.url).origin;
   try {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 761,
       hasTouch: width < 761, reducedMotion: "reduce" });
     const io = await mockProduction(context, origin, { expanded: true, f3History: true, fixedTime: heatTime,
-      configureBoard: board => addHeatmap(board, state) });
+      configureBoard: board => adjust(addHeatmap(board, state)) });
     const p = await context.newPage(), errors = [];
     p.on("pageerror", e => errors.push(e.message));
     await p.clock.setFixedTime(new Date(heatTime));
@@ -70,7 +70,9 @@ test("시장 히트맵: 섹터 → 종목 → 차트 → 선택 위치 및 기�
     await distribution(h, [11, 2, 19]);
     assert.equal(await h.locator(".heat-detail").count(), 0);
     await h.getByRole("button", { name: "종목별" }).click();
-    assert.equal(await h.locator(".heat-breadth").count(), 0);
+    const closeBreadth = h.getByRole("region", { name: "정규장 종가 등락 분포" });
+    await distribution(closeBreadth, [11, 2, 19]);
+    assert.equal(await closeBreadth.locator(".heat-guide").count(), 0);
     const svg = h.locator("svg").first();
     await svg.locator("g rect").first().click();
     assert.match(await p.locator(".stage .selected-quote").innerText(), /\.KS/);
@@ -138,14 +140,56 @@ test("부분 표본·이전 거래일·집계 보류와 구버전 폴백을 구�
       } else {
         if (state === "legacy") {
           await h.locator("svg").first().waitFor();
-          assert.match(await h.locator(".heat-guide").innerText(), /가격일 미확인/);
+          assert.match(await h.locator(".heat-guide").first().innerText(), /가격일 미확인/);
           await h.getByRole("button", { name: "섹터별" }).click();
         }
         await h.locator(".heat-empty").waitFor();
         assert.equal(await h.locator(".heat-breadth").count(), 0);
-        await h.getByRole("button", { name: "종목별" }).click();
-        assert.equal(await h.locator(".heat-list button").count(), 40);
+      }
+      await h.getByRole("button", { name: "종목별" }).click();
+      const stockBreadth = h.getByRole("region", { name: "정규장 종가 등락 분포" });
+      assert.equal(await h.locator(".heat-list button").count(), 40);
+      if (state === "partial") {
+        await distribution(stockBreadth, [14, 3, 18]);
+        assert.match(await stockBreadth.locator("summary").innerText(), /35\/40종목.*5개 제외/s);
+      } else if (state === "stale") {
+        await distribution(stockBreadth, [18, 3, 19]);
+        assert.match(await stockBreadth.locator("summary").innerText(), /2026-11-30 종가/);
+        assert.match(await stockBreadth.getByRole("status").innerText(), /2026-12-01 종가 미확인/);
+      } else {
+        assert.equal(await stockBreadth.locator(".heat-rail").count(), 0);
+        assert.match(await stockBreadth.getByRole("status").innerText(), /집계를 보류/);
       }
     });
   }
 });
+
+test("종목별 장중 타일과 별도 종가 분포의 날짜·등락 부호를 섞지 않는다", { timeout: 60000 }, () =>
+  market("ok", 320, 568, async (p, h) => {
+    await h.getByRole("button", { name: "종목별" }).click();
+    await h.getByRole("button", { name: "코스피 주요 종목" }).click();
+    assert.match(await h.locator(".heat-guide").first().innerText(), /2026-12-02.*장중 포함 가능/);
+    const sample = h.getByRole("region", { name: "정규장 종가 등락 분포" });
+    await distribution(sample, [11, 2, 19]);
+    assert.equal(await sample.locator(".heat-guide").innerText(), "지도 12/02 시세와 다른 기준");
+    assert.match(await sample.locator("summary").innerText(), /2026-12-01 종가.*32\/32종목/s);
+    await sample.locator("summary").focus();
+    await p.keyboard.press("Enter");
+    assert.match(await sample.locator("details").innerText(), /장중 시세.*정규장 종가만/);
+    for (const theme of palettes) {
+      await p.evaluate(t => window.saTheme.set(t), theme);
+      assert.equal(await sample.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const info = el.querySelector("summary").getBoundingClientRect();
+        return el.scrollWidth <= box.width + 1 && box.left >= -1 && box.right <= innerWidth + 1
+          && info.height >= 44;
+      }), true, theme);
+    }
+  }, snap => {
+    // The same stocks appear in both modes, but the tiles are intraday while
+    // the verified sample ended on the previous date.
+    const meta = snap.heat_meta.kr;
+    Object.assign(meta, { date: "2026-12-01", prev_date: "2026-11-30", expected_date: "2026-12-01" });
+    for (const row of meta.rows) Object.assign(row, { date: meta.date, prev_date: meta.prev_date });
+    for (const row of snap.heat_kr) row.chg = -1;
+  }));
