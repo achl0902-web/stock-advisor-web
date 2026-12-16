@@ -1,11 +1,14 @@
 // Only synthetic requests. No request is ever forwarded to GitHub.
+import { createHash } from "node:crypto";
 import { fixtureFiles, dates } from "../../test/fixtures/f-design.mjs";
 export async function mockProduction(context, origin, options = {}) {
   const { raw, board } = fixtureFiles(options);
+  options.configureBoard?.(board);
   Object.assign(raw, options.extraRaw || {});
   const bySha = new Map();
   const tree = (files, prefix) => Object.keys(files).map((path, i) => {
-    const sha = prefix + "-" + i;
+    const sha = /^index-heatmap-(?:kr|us)\.json$/.test(path)
+      ? createHash("sha1").update(JSON.stringify(files[path])).digest("hex") : prefix + "-" + i;
     bySha.set(sha, files[path]);
     return { path, sha, type: "blob" };
   });
@@ -20,6 +23,8 @@ export async function mockProduction(context, origin, options = {}) {
   const mainTree = tree(raw, "main");
   let boardHead = "board-head", boardTree = tree(board, "board");
   const seen = [], unexpected = [];
+  const feedBlobs = [...bySha.keys()].filter(sha => /^[0-9a-f]{40}$/.test(sha));
+  let boardRevision = 0;
   let fail = null;
   if (options.share) await context.addInitScript(() => { localStorage.setItem("sa:share", JSON.stringify({token:"SHARE_CANARY_TOKEN"})); });
   await context.addInitScript(({ origin, connected }) => {
@@ -47,6 +52,10 @@ export async function mockProduction(context, origin, options = {}) {
       if (x.abort) return route.abort();
       if (x.status) return reply(x.status,{message:"synthetic fault"});
     }
+    if (path === "/repos/synthetic/synthetic") {
+      return reply(200, { full_name: "synthetic/synthetic", private: options.repoPrivate !== false,
+        visibility: options.repoPrivate === false ? "public" : "private" });
+    }
     if (path === "commits") return reply(200,[{sha:"main-head",commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
     if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
@@ -69,5 +78,13 @@ export async function mockProduction(context, origin, options = {}) {
     unexpected.push(path);
     return reply(404,{message:"synthetic missing"});
   });
-  return {seen,unexpected,failNext: value => {fail=value;}};
+  return {seen,unexpected,feedBlobs,failNext: value => {fail=value;},
+    reviseBoard(mutate) {
+      mutate(board);
+      boardHead = "board-revision-" + ++boardRevision;
+      boardTree = tree(board, boardHead);
+      for (const row of boardTree) if (/^index-heatmap-/.test(row.path) && !feedBlobs.includes(row.sha))
+        feedBlobs.push(row.sha);
+    },
+  };
 }

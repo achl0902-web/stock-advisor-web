@@ -938,15 +938,16 @@ function periodDock({ accounts = true } = {}) {
     if (rect.bottom > bottom - inset) settings.scrollTop += (rect.bottom - bottom + inset) / scale;
     if (rect.top < top + inset) settings.scrollTop -= (top + inset - rect.top) / scale;
   };
-  settings.addEventListener("focusin", e => {
+  // WebKit native date fields can emit focus without a bubbling focusin.
+  // Capture focus to reveal the field even if native scrolling is late.
+  settings.addEventListener("focus", e => {
     const target = e.target;
     revealSetting(target);
-    // Native focus scrolling can finish after focusin; correct it without
-    // moving the page or stealing focus from a different control.
+    // Correct any later native scroll without moving the page or the focus.
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => {
       if (document.activeElement === target) revealSetting(target);
     });
-  });
+  }, { capture: true });
   dock.addEventListener("keydown", e => {
     if (e.key === "Escape" && !settings.hidden) {
       e.preventDefault();

@@ -7,7 +7,8 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { createTradingChart } from "@funnest/charts-ui";
-import { LineChart, TreemapChart } from "@funnest/charts-react";
+import { LineChart } from "@funnest/charts-react";
+import { HeatmapPanel } from "./heatmap-panel.jsx";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -48,9 +49,6 @@ function formatUpdateTime(t) {
     }).formatToParts(e),
     i = (a) => n.find((o) => o.type === a)?.value ?? "";
   return `${i("month")}/${i("day")} ${i("hour")}:${i("minute")}`;
-}
-function formatMarketCap(t, e) {
-  return e ? `${formatNumber(t / 1000000000000, 0)}조원` : `$${formatNumber(t / 1e9, 0)}B`;
 }
 var isDarkMode = () => !0;
 function chartTheme() {
@@ -102,6 +100,12 @@ function useBoardData() {
       if (!g) {
         i("empty");
         return;
+      }
+      // Inline experimental data must not bypass the private, opted-in
+      // reader or enter asset/Fast Path publication via the shared snapshot.
+      if (typeof S.readIndexHeatmap === "function" && Object.hasOwn(g, "index_heatmap")) {
+        const { index_heatmap, ...ordinary } = g;
+        g = ordinary;
       }
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
@@ -157,7 +161,7 @@ function useBoardData() {
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, error: a, busy: r, pull: () => x(!0) }
+    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, pull: () => x(!0) }
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.
@@ -659,115 +663,6 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
     ],
   });
 }
-function HeatmapPanel({ snap: t, pick: e, active: n }) {
-  let [i, a] = React.useState("us"),
-    o = i === "us" ? t.heat_us : t.heat_kr,
-    r = o.filter((s) => s.chg > 0).length,
-    l = React.useMemo(() => {
-      let s = new Map();
-      for (let c of o) {
-        let d = s.get(c.sector) ?? { cap: 0, w: 0 };
-        ((d.cap += c.cap), (d.w += c.cap * c.chg), s.set(c.sector, d));
-      }
-      return [...s.entries()]
-        .map(([c, d]) => ({ k: c, chg: d.w / d.cap }))
-        .sort((c, d) => d.chg - c.chg);
-    }, [o]);
-  return jsxs("section", {
-    className: "heat",
-    "aria-labelledby": "heat-h",
-    children: [
-      jsxs("header", {
-        className: "heat-head",
-        children: [
-          jsx("h2", {
-            id: "heat-h",
-            className: "panel-h",
-            children: "시가총액 히트맵",
-          }),
-          jsxs("div", {
-            className: "seg",
-            role: "tablist",
-            "aria-label": "시장",
-            children: [
-              jsx("button", {
-                role: "tab",
-                "aria-selected": i === "us",
-                className: i === "us" ? "on" : "",
-                onClick: () => a("us"),
-                type: "button",
-                children: "나스닥100 상위",
-              }),
-              jsx("button", {
-                role: "tab",
-                "aria-selected": i === "kr",
-                className: i === "kr" ? "on" : "",
-                onClick: () => a("kr"),
-                type: "button",
-                children: "코스피 상위",
-              }),
-            ],
-          }),
-          jsxs("p", {
-            className: "sub",
-            children: [o.length, "종목 중 ", r, "개 상승 · 칸을 누르면 차트로"],
-          }),
-        ],
-      }),
-      jsxs("div", {
-        className: "heat-body",
-        children: [
-          jsx(TreemapChart, {
-            data: o.map((s) => ({
-              id: s.sym,
-              label: s.name,
-              value: s.cap,
-              change: s.chg,
-              sublabel: $n(s.chg),
-            })),
-            height: 420,
-            gap: 2,
-            radius: 4,
-            upColor: UP_COLOR,
-            downColor: DOWN_COLOR,
-            maxChange: 4,
-            valueFormatter: (s) => formatMarketCap(s, i === "kr"),
-            changeFormatter: $n,
-            onItemClick: (s) => e(s.id),
-            "aria-label": "시가총액과 등락률 히트맵",
-          }),
-          jsx("ol", {
-            className: "sectors",
-            "aria-label": "섹터 등락(시가총액 가중)",
-            children: l.map((s) =>
-              jsxs(
-                "li",
-                {
-                  children: [
-                    jsx("span", { children: s.k }),
-                    jsx("span", {
-                      className: "sec-bar",
-                      "aria-hidden": "true",
-                      children: jsx("i", {
-                        className: changeClass(s.chg),
-                        style: {
-                          width: `${Math.min(100, (Math.abs(s.chg) / 4) * 100)}%`,
-                        },
-                      }),
-                    }),
-                    jsx("b", { className: changeClass(s.chg), children: $n(s.chg) }),
-                  ],
-                },
-                s.k,
-              ),
-            ),
-          }),
-        ],
-      }),
-      n && null,
-    ],
-  });
-}
 function useCompactLayout() {
   let [e, n] = React.useState(
     () => window.matchMedia("(max-width: 760px)").matches,
@@ -808,7 +703,7 @@ function SelectedQuote({item, snapshot}) {
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
-  let { snap: t, status: e, feed: n, error: i, busy: a, pull: o } = useBoardData(),
+  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, pull: o } = useBoardData(),
     r = useCompactLayout(),
     [l, s] = React.useState(() => {
       try {
@@ -820,22 +715,30 @@ function StockBoardApp() {
     [c, d] = React.useState("watch"),
     // F안: 휴대폰에서는 트레이딩 차트를 종목을 고를 때만 연다. 처음 화면은 시장 상태·관심종목이 주인공.
     [open, setOpen] = React.useState(false),
+    [heatOrigin, setHeatOrigin] = React.useState(null),
+    heatReturn = React.useRef(null),
     h = React.useMemo(() => (t ? buildRegistry(t) : new Map()), [t]),
     // 데스크톱은 목록과 차트가 동시에 열린다. 첫 symbolChange가 요청 종목을 기본값으로 덮지 않도록 처음부터 맞춘다.
     requested = code => code && [...h.values()].find(x => x.watch?.code === code || x.sym === code),
     u = requested(window.saShell?.symbol)?.sym ?? (h.has(l) ? l : h.has("QLD") ? "QLD" : [...h.keys()][0]),
     p = u ? h.get(u) : void 0,
-    y = (x) => {
+    y = (x, heatTarget = null) => {
       if (!h.has(x)) return;
+      setHeatOrigin(heatTarget);
       s(x);
       setOpen(true);
       try {
         localStorage.setItem("board:last", x);
       } catch {}
-      if (r)
+      if (heatTarget) {
+        requestAnimationFrame(() => {
+          heatReturn.current?.focus({ preventScroll: true });
+          heatReturn.current?.closest(".stage")?.scrollIntoView({ block: "start" });
+        });
+      } else if (r)
         document
           .querySelector(".quick-symbols, .stage")
-          ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+          ?.scrollIntoView?.({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     };
   // 종목 시트의 '차트에서 보기': 시장 탭이 그 종목의 차트를 편 상태로 열린다.
   const pickRef = React.useRef(null);
@@ -968,6 +871,14 @@ function StockBoardApp() {
             className: "stage",
             "aria-label": `${p.name} 차트`,
             children: [
+              heatOrigin && (!r || c === "heat") && jsx("button", {
+                ref: heatReturn, className: "heat-return", type: "button", children: "‹ 히트맵으로",
+                onClick: () => {
+                  const target = heatOrigin.isConnected ? heatOrigin : document.querySelector('.heat [aria-pressed="true"]');
+                  target?.focus({ preventScroll: true });
+                  target?.scrollIntoView({ block: "center" });
+                },
+              }),
               jsx(SelectedQuote, { item: p, snapshot: t }),
               !r || open
                 ? jsx(ChartStage, {
@@ -1055,7 +966,7 @@ function StockBoardApp() {
 
         ],
       }),
-      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u }),
+      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard }),
       jsx("footer", {
         className: "foot",
         children:

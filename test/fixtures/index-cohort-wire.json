@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "indexes": {
+    "kospi200": {
+      "id": "kospi200", "label": "코스피 200", "market": "KR", "trade_date": "2026-12-16", "previous_trade_date": null,
+      "provider": "synthetic-capture", "source_url": "https://example.com/capture",
+      "cohort": {"received_from": "2026-12-16T02:59:00Z", "received_to": "2026-12-16T02:59:20Z", "source_as_of": null, "source_delay_s": null, "source_session": null, "valid_until": "2026-12-16T03:14:00Z"},
+      "quote_status": "insufficient_coverage",
+      "return_basis": "undated_provider_reference",
+      "membership": {"effective_date": "2026-12-10", "provider": "synthetic-roster", "source_url": "https://example.com/roster", "completeness": "verified", "instrument_count": 4},
+      "classification": {"effective_date": "2026-12-10", "provider": "synthetic-classification", "source_url": "https://example.com/taxonomy", "taxonomy": "합성 산업 분류"},
+      "capitalization": null, "weight_basis": "equal_cell",
+      "counts": {"up": 1, "flat": 1, "down": 0}, "eligible": 2, "excluded": 2,
+      "rows": [
+        {"id":"KR/XKRX/SYNTH0001/KRW","sym":"9SYN01","listing":"XKRX","market":"KR","name":"합성 반도체", "sector":"반도체 장비","sector_group":"정보기술","quote":{"change_pct":1.25,"weight":1},"chart_ref":"9SYN01.KS"},
+        {"id":"KR/XKRX/SYNTH0002/KRW","sym":"9SYN02","listing":"XKRX","market":"KR","name":"합성 보험", "sector":"손해보험","sector_group":"금융","quote":null},
+        {"id":"KR/XKRX/SYNTH0003/KRW","sym":"9SYN03","listing":"XKRX","market":"KR","name":"합성 분류 미확인", "sector":null,"sector_group":null,"quote":{"change_pct":0,"weight":1}},
+        {"id":"KR/XKRX/SYNTH0004/KRW","sym":"9SYN04","listing":"XKRX","market":"KR","name":"합성 재보험", "sector":"손해보험","sector_group":"금융","quote":null}
+      ],
+      "sector_summary":[
+        {"sector":"반도체 장비","sector_group":"정보기술","eligible":1,"excluded":0,"counts":{"up":1,"flat":0,"down":0},"change_pct":null},
+        {"sector":"손해보험","sector_group":"금융","eligible":0,"excluded":2,"counts":{"up":0,"flat":0,"down":0},"change_pct":null},
+        {"sector":null,"sector_group":null,"eligible":1,"excluded":0,"counts":{"up":0,"flat":1,"down":0},"change_pct":null}
+      ]
+    }
+  }
+}

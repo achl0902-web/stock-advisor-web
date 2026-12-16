@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "indexes": {
+    "kospi200": {
+      "id": "kospi200",
+      "label": "코스피 200",
+      "market": "KR",
+      "trade_date": "2026-12-16",
+      "session": "regular_open",
+      "as_of": "2026-12-16T02:59:55Z",
+      "delay_s": 0,
+      "quality": "observed",
+      "weight_basis": "reference_cap",
+      "previous_trade_date": "2026-12-15",
+      "provider": "synthetic",
+      "source_url": "https://example.invalid/index-prices",
+      "membership": {
+        "effective_date": "2026-12-01",
+        "provider": "synthetic-roster",
+        "source_url": "https://example.invalid/index-roster",
+        "completeness": "verified",
+        "instrument_count": 3
+      },
+      "counts": {
+        "up": 1,
+        "flat": 0,
+        "down": 1
+      },
+      "eligible": 2,
+      "excluded": 1,
+      "rows": [
+        {
+          "id": "KR/XKRX/KS01/KRW",
+          "sym": "9SYN01",
+          "listing": "XKRX",
+          "market": "KR",
+          "name": "가상 코스피 반도체",
+          "sector": "반도체",
+          "chg_pct": 10.0,
+          "weight": 13,
+          "chart_ref": "9SYN01.KS"
+        },
+        {
+          "id": "KR/XKRX/KS02/KRW",
+          "sym": "9SYN02",
+          "listing": "XKRX",
+          "market": "KR",
+          "name": "가상 코스피 미분류",
+          "sector": null,
+          "chg_pct": -6.666666666666667,
+          "weight": 7
+        }
+      ]
+    },
+    "kosdaq150": {
+      "id": "kosdaq150",
+      "label": "코스닥 150",
+      "market": "KR",
+      "trade_date": "2026-12-16",
+      "session": "regular_open",
+      "as_of": "2026-12-16T02:59:55Z",
+      "delay_s": 0,
+      "quality": "observed",
+      "weight_basis": "equal_cell",
+      "previous_trade_date": "2026-12-15",
+      "provider": "synthetic",
+      "source_url": "https://example.invalid/index-prices",
+      "membership": {
+        "effective_date": "2026-12-01",
+        "provider": "synthetic-roster",
+        "source_url": "https://example.invalid/index-roster",
+        "completeness": "verified",
+        "instrument_count": 2
+      },
+      "counts": {
+        "up": 1,
+        "flat": 1,
+        "down": 0
+      },
+      "eligible": 2,
+      "excluded": 0,
+      "rows": [
+        {
+          "id": "KR/XKOS/KQ01/KRW",
+          "sym": "9KQ001",
+          "listing": "XKOS",
+          "market": "KR",
+          "name": "가상 코스닥 바이오",
+          "sector": "바이오",
+          "chg_pct": 0.0,
+          "weight": 1,
+          "chart_ref": "9KQ001.KQ"
+        },
+        {
+          "id": "KR/XKOS/KQ02/KRW",
+          "sym": "9KQ002",
+          "listing": "XKOS",
+          "market": "KR",
+          "name": "가상 코스닥 기술",
+          "sector": "기술",
+          "chg_pct": 0.5000000000000071,
+          "weight": 1
+        }
+      ]
+    },
+    "sp500": {
+      "id": "sp500",
+      "label": "S&P 500",
+      "market": "US",
+      "trade_date": "2026-12-15",
+      "session": "regular_close",
+      "as_of": "2026-12-15T21:00:00Z",
+      "delay_s": 0,
+      "quality": "verified_close",
+      "weight_basis": "index_weight",
+      "previous_trade_date": "2026-12-14",
+      "provider": "synthetic",
+      "source_url": "https://example.invalid/index-prices",
+      "membership": {
+        "effective_date": "2026-12-01",
+        "provider": "synthetic-roster",
+        "source_url": "https://example.invalid/index-roster",
+        "completeness": "verified",
+        "instrument_count": 3
+      },
+      "counts": {
+        "up": 1,
+        "flat": 1,
+        "down": 0
+      },
+      "eligible": 2,
+      "excluded": 1,
+      "rows": [
+        {
+          "id": "US/XNAS/SIM01/USD",
+          "sym": "SIM01",
+          "listing": "XNAS",
+          "market": "US",
+          "name": "미국 공통 종목",
+          "sector": "기술",
+          "chg_pct": 10.0,
+          "weight": 1,
+          "chart_ref": "SIM01"
+        },
+        {
+          "id": "US/XNYS/CLSA/USD",
+          "sym": "SHAR.A",
+          "listing": "XNYS",
+          "market": "US",
+          "name": "가상 주식 클래스 A",
+          "sector": "금융",
+          "chg_pct": 0.0,
+          "weight": 2
+        }
+      ]
+    },
+    "nasdaq100": {
+      "id": "nasdaq100",
+      "label": "Nasdaq-100",
+      "market": "US",
+      "trade_date": "2026-12-15",
+      "session": "regular_close",
+      "as_of": "2026-12-15T21:00:00Z",
+      "delay_s": 0,
+      "quality": "verified_close",
+      "weight_basis": "equal_cell",
+      "previous_trade_date": "2026-12-14",
+      "provider": "synthetic",
+      "source_url": "https://example.invalid/index-prices",
+      "membership": {
+        "effective_date": "2026-12-01",
+        "provider": "synthetic-roster",
+        "source_url": "https://example.invalid/index-roster",
+        "completeness": "verified",
+        "instrument_count": 3
+      },
+      "counts": {
+        "up": 1,
+        "flat": 0,
+        "down": 1
+      },
+      "eligible": 2,
+      "excluded": 1,
+      "rows": [
+        {
+          "id": "US/XNAS/SIM01/USD",
+          "sym": "SIM01",
+          "listing": "XNAS",
+          "market": "US",
+          "name": "미국 공통 종목",
+          "sector": "기술",
+          "chg_pct": 10.0,
+          "weight": 1,
+          "chart_ref": "SIM01"
+        },
+        {
+          "id": "US/XNAS/CLSB/USD",
+          "sym": "SHAR.B",
+          "listing": "XNAS",
+          "market": "US",
+          "name": "가상 주식 클래스 B",
+          "sector": null,
+          "chg_pct": -6.666666666666667,
+          "weight": 1
+        }
+      ]
+    }
+  }
+}
