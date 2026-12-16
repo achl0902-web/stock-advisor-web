@@ -34,6 +34,7 @@ export class GithubBoard {
     this.sleep = sleep;
   }
   async req(t, e = "application/vnd.github+json", n = {}) {
+    if (this.active && !this.active()) throw new GithubBoardError(403,"연결이 변경됐습니다.");
     // 가족 보기: 공유 저장소 읽기만 허용. 수집 실행(POST 등)과 원본 저장소 요청은 막는다.
     if (globalThis.window?.saFamily && (!isShare(this.cfg) || (n.method && n.method !== "GET")))
       throw new GithubBoardError(403, "공유용 원본 접근 차단");

@@ -1,6 +1,7 @@
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
+import { applyQuoteExpiry, handoff } from "./freshness.js";
 import { state, loadModel, loadAssetModel, adoptMarketSnapshot, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
@@ -196,20 +197,68 @@ const sameConnection = (a, b) => a && b && ["owner", "repo", "token"].every(k =>
 function applyPublication(model, repo, atStart) {
   // 새 시세 읽기에 실패했다면 예전 수집분을 복원하지 않는다. 그 사이 시장에서 새로 확인한 경우만 허용.
   if (!model.boardAt && atStart === marketSnapshot) return;
-  if (sameConnection(marketSnapshot?.cfg, repo)) return adoptMarketSnapshot(model, marketSnapshot.snapshot);
+  if (!sameConnection(marketSnapshot?.cfg, repo)) return;
+  const {snapshot,history} = marketSnapshot;
+  const full = applyQuoteExpiry(repo.boardSeed?.snapshot);
+  const next = snapshot.quoteReview && handoff(snapshot,full);
+  if (next?.dailyOnly || (snapshot.dailyOnly && Date.parse(snapshot.asof) === +model.boardAt)) model.dailyOnly = true;
+  if (history && history.at > (+model.historyAt || 0)) {
+    model.worth = history.doc;
+    model.historyAt = history.at;
+  }
+  if (next) return;
+  return adoptMarketSnapshot(model,snapshot,{keepVerified:!!snapshot.quoteReview});
 }
 if (window.saShell) window.saShell.publisher = () => {
   const cfg = settings.load();
-  return snapshot => publishBoard(cfg, snapshot);
+  const current = () => !window.saFamily && !cfg?.share && sameConnection(state.repo,cfg) &&
+    sameConnection(settings.load(),cfg);
+  const send = (snapshot,history) => current() && publishBoard(cfg,snapshot,history);
+  // Only the authenticated owner gateway inserts the opt-in. Static Pages,
+  // arbitrary query strings, family documents and unrelated repositories cannot.
+  const gateway = document.head.querySelector('meta[name="sa-quote-review"]')?.content;
+  if (gateway && gateway === cfg?.owner+"/"+cfg?.repo && window.isSecureContext &&
+      !/(^|\.)github\.io$/i.test(location.hostname)) {
+    send.active = current;
+    send.review = snapshot => {
+      if (!current() || !state.repo.personal || !state.model || !snapshot) return false;
+      try { if (localStorage.getItem("sa:view")==="family") return false; } catch { return false; }
+      const covered = new Map(snapshot.watch.map(w=>[w.code,w.market === "US" ? "USD":"KRW"]));
+      return Object.values(state.model.accounts).every(a=>!Array.isArray(a?.holdings) ||
+        a.holdings.every(h=>!h.qty || covered.get(h.symbol) === h.currency));
+    };
+  }
+  return send;
 };
-function publishBoard(cfg, snapshot) {
-  if (window.saFamily || !sameConnection(state.repo, cfg) || !sameConnection(settings.load(), cfg)) return;
-  if (!(Date.parse(snapshot.asof) > (marketSnapshot ? Date.parse(marketSnapshot.snapshot.asof) : 0))) return;
-  marketSnapshot = { cfg, snapshot };
-  if (!adoptMarketSnapshot(state.model, snapshot)) return;
+function publishBoard(cfg,snapshot,history) {
+  const prev = marketSnapshot?.snapshot;
+  const at = Date.parse(snapshot.asof);
+  const expires = prev?.quoteReview && !prev.quoteReview.expired && snapshot.quoteReview?.expired &&
+    at === Date.parse(prev.asof);
+  const newer = at > (prev ? Date.parse(prev.asof) : 0);
+  if (!newer && !expires && !history) return false;
+  if (snapshot.quoteReview && !expires && newer && at <= +state.model?.boardAt) return false;
+  if (newer || expires) marketSnapshot = {cfg,snapshot,history:marketSnapshot?.history};
+  const changed = (newer || expires) && adoptMarketSnapshot(state.model,snapshot);
+  // Only an authenticated board-data tree can supply history, never the quote service.
+  const hasHistory = history && state.model && at === +state.model.boardAt &&
+    Date.parse(snapshot.history_asof) > (+state.model.historyAt || 0) &&
+    Date.parse(snapshot.history_source_asof) === Date.parse(snapshot.quoteReview?.detailAt || snapshot.asof) &&
+    Date.parse(snapshot.history_asof) >= Date.parse(snapshot.history_source_asof) &&
+    Array.isArray(history.t) && history.t.length &&
+    history.t.every((d,i)=>typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && (!i || history.t[i-1] < d)) &&
+    history.t.at(-1) >= (state.model.worth?.t?.at(-1) || "") && history.v && history.f &&
+    Object.keys(history.v).length && Object.values(history.v).every(v=>Array.isArray(v) &&
+      v.length === history.t.length && v.every(x=>x === null || Number.isFinite(x)));
+  if (hasHistory) {
+    state.model.historyAt = Date.parse(snapshot.history_asof);
+    marketSnapshot.history = {at:state.model.historyAt,doc:history};
+    state.model.worth = history;
+  }
+  if (!changed && !hasHistory) return false;
   kept.clear();
   if (!booting) syncModel(state.model);
-  if (lastPath !== currentPath() || !KEEP.has(lastPath)) return;
+  if (lastPath !== currentPath() || !KEEP.has(lastPath)) return true;
   // 수집 도중 돌아와 연 상세 창을 닫지 않는다.
   const redraw = () => {
     if (!KEEP.has(currentPath()) || lastPath !== currentPath() || document.querySelector(".sheet")) return;
@@ -219,6 +268,7 @@ function publishBoard(cfg, snapshot) {
   };
   const sheet = document.querySelector(".sheet");
   if (sheet) sheet.addEventListener("close", redraw, { once: true }); else redraw();
+  return true;
 }
 
 let booting = null;

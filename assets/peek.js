@@ -40,7 +40,7 @@ function content(code, dated, failed = false) {
   const m = state.model, q = m.quotes[code], items = levelItems().filter(x => x.code === code);
   const cur = q?.currency || items[0]?.currency || "KRW", name = m.names[code] || items[0]?.name || code;
   const basis = dated ? holdingsShown() : nowShown(), own = held(code, basis), today = todayKST(), past = basis.on;
-  const title = `<h2>${esc(name)}</h2><p><span>${esc(code)}</span>${past ? "<span>현재</span>" : ""}${q?.price != null ? `<b class="fig">${money(q.price, cur)}</b>${q.chg != null && !q.invalid ? `<span class="fig tone-${tone(q.chg)}">${pct(q.chg, 2)}</span>` : ""}<small>${q.barDate ? `${q.invalid ? "지연 종가" : "종가"} ${esc(dayText(q.barDate))}` : "가격일 미확인"}</small>` : `<small class="tone-warn">시세 미확인</small>`}</p>`;
+  const title = `<h2>${esc(name)}</h2><p><span>${esc(code)}</span>${past ? "<span>현재</span>" : ""}${q?.price != null ? `<b class="fig">${money(q.price, cur)}</b>${q.chg != null && !q.invalid ? `<span class="fig tone-${tone(q.chg)}">${pct(q.chg, 2)}</span>` : ""}<small>${q.barDate ? `${q.invalid ? "지연 시세" : state.model.dailyOnly ? "가격일" : q.inProgress ? "장중" : "종가"} ${esc(dayText(q.barDate))}` : "가격일 미확인"}</small>` : `<small class="tone-warn">시세 미확인</small>`}</p>`;
   return { title, html: `<nav class="pk-go" aria-label="이 종목으로 이동"><a href="#/market" data-go="chart">차트에서 보기${icon("next")}</a><a href="#/log/search/${encodeURIComponent(code)}" data-go="log">기록에서 찾기${icon("next")}</a></nav>`
     + (past ? part("보유", own.length ? `<ul class="pk-list">${own.join("")}</ul>` : `<p class="hint">이 날짜에는 보유하지 않았습니다.</p>`, `${past} 보유`) : "")
     + part("체결 대기 주문", waiting(code, failed), past ? "현재 체결 대기 주문" : undefined)

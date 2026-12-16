@@ -24,7 +24,7 @@ function wealthSummary() {
   void cryptoHidden;
   return `<section class="panel today-wealth" aria-label="자산 요약">
     ${head("자산 요약")}
-    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
+    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${views.some(v=>v.rows?.some(r=>r.q?.inProgress)) ? "장중 포함 · " : ""}${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
     ${detail ? `<p class="today-wealth-rows">${detail}</p>` : ""}
     <a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>
   </section>`;
@@ -54,7 +54,7 @@ function actionPanel() {
   };
   const unknownRows = list => `<ul class="today-list">${list.map(x => `<li><a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b><small>${condition(x)}</small></span><span class="today-result tone-warn">시세 미확인${icon("next")}</span></a></li>`).join("")}</ul>`;
   const quoteBasis = q => {
-    if (q.barDate) return `${q.barDate} 가격 관측일`;
+    if (q.barDate) return `${q.barDate} 가격 관측일${q.inProgress ? " · 장중":""}`;
     const source = q.source === "alert" ? "알림 수집" : q.source ? "시세 수집" : "판단 시세 수집";
     return q.at instanceof Date && Number.isFinite(q.at.getTime())
       ? `${source} ${dayOnly(q.at)} · 가격일 미확인`
@@ -136,7 +136,7 @@ function qldBrief() {
 export function renderToday() {
   const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : "시세 수집 이력 없음";
   view.innerHTML = `<div class="today-page">
-    <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
+    <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : ""}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${state.model.dailyOnly ? " · 장중 시각 미확인" : ""}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
     <div class="today-overview">${actionPanel()}</div>
     <div class="today-primary">${qldBrief()}${wealthSummary()}${drawdownSection()}</div>
     <div class="today-secondary">${referencePanel()}

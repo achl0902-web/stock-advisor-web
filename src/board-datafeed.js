@@ -198,9 +198,10 @@ export class BoardDatafeed {
   constructor(t) {
     this.loader = t;
   }
-  update(t) {
-    ((this.registry = buildRegistry(t)), this.docs.clear(), this.candles.clear());
-    for (let e of this.subs) {
+  update(t, quotesOnly = false) {
+    this.registry = buildRegistry(t);
+    if (!quotesOnly) { this.docs.clear(); this.candles.clear(); }
+    if (!quotesOnly) for (let e of this.subs) {
       let n = this.registry.get(e.e.sym);
       if (!n) continue;
       this.bars(n, e.res).then((i) => {
