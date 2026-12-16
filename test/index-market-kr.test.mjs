@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readKrMarketIndex, verifiedKrMarketRows } from "../src/index-market-kr.js";
-import { krMarketFixture, markUndatedReferenceCapitalization, MOCK_HEAD, REGION, WHEN, DUE } from "./fixtures/kr-market-feed.mjs";
+import { krMarketFixture, markUndatedReferenceCapitalization, markAfterRegularClose, AFTER_VIEW_TIME, AFTER_VIEW_END, MOCK_HEAD, REGION, WHEN, DUE } from "./fixtures/kr-market-feed.mjs";
 const cfg={owner:"achl0902-web",repo:"stock-advisor",token:"SYNTHETIC_FAMILY"};
 const now=Date.parse(WHEN), reader=wire=>verifiedKrMarketRows(wire,now,new Map());
 test("KR market-only envelope requires exact complete benchmark set and common clocks, rejects account fields",()=>{
@@ -96,4 +96,48 @@ test("KIS master reference amount may have an explicitly unknown date without ch
     index.previous_trade_date="2026-12-15";
   }
   assert.deepEqual(reader(noClose),[]);
+});
+
+test("December 16 after-close hold is dated historical only, not a relaxation of live validity",()=>{
+  const base=()=>markAfterRegularClose(markUndatedReferenceCapitalization(krMarketFixture()));
+  const view=Date.parse(AFTER_VIEW_TIME), cutoff=Date.parse(AFTER_VIEW_END), liveExpiry=Date.parse("2026-12-16T08:17:00Z");
+  const see=(wire,at=view)=>verifiedKrMarketRows(wire,at,new Map());
+  const rows=see(base());
+  assert.deepEqual(rows.map(r=>r.point.total),[200,150]);
+  for(const row of rows) {
+    assert.equal(row.until,liveExpiry);
+    assert.equal(row.viewUntil,cutoff);
+    assert.equal(row.point.receiptContext,"after_regular_close");
+    assert.equal(row.point.sourceSession,null);assert.equal(row.point.sourceAt,null);
+    assert.equal(row.point.previous,null);assert.equal(row.point.delay,null);
+  }
+  assert.equal(see(base(),Date.parse("2026-12-16T08:16:00Z")).length,2);
+  assert.equal(see(base(),cutoff-1).length,2);
+  assert.deepEqual(see(base(),cutoff),[]);
+  assert.deepEqual(see(base(),Date.parse("2026-12-16T08:15:10Z")),[]);
+  assert.deepEqual(see(krMarketFixture(),Date.parse(DUE)),[]);
+
+  const both=(wire,change)=>Object.values(wire.indexes).forEach(row=>Object.assign(row.cohort,change));
+  for(const mutate of [
+    w=>{for(const r of Object.values(w.indexes)){delete r.cohort.receipt_context;delete r.cohort.regular_close_at;delete r.cohort.view_until;}},
+    w=>delete w.indexes.kosdaq150.cohort.receipt_context,
+    w=>delete w.indexes.kosdaq150.cohort.view_until,
+    w=>both(w,{receipt_context:"official_close"}),
+    w=>both(w,{regular_close_at:"2026-12-16T06:29:00Z"}),
+    w=>both(w,{view_until:"2026-12-17T00:00:01Z"}),
+    w=>both(w,{received_from:"2026-12-16T06:30:00Z",received_to:"2026-12-16T06:30:12Z",valid_until:"2026-12-16T06:32:00Z"}),
+    w=>both(w,{valid_until:"2026-12-16T08:17:00.001Z"}),
+    w=>both(w,{received_to:"2026-12-16T08:15:20.001Z"}),
+    w=>both(w,{received_from:"2026-12-16T10:59:40Z",received_to:"2026-12-16T10:59:55Z",valid_until:"2026-12-16T11:00:01Z"}),
+    w=>both(w,{source_session:"regular_close"}),
+    w=>both(w,{source_as_of:"2026-12-16T06:30:00Z"}),
+    w=>w.indexes.kospi200.previous_trade_date="2026-12-15",
+    w=>w.indexes.kospi200.cohort.received_to="2026-12-16T08:15:13Z",
+    w=>w.indexes.kospi200.trade_date="2026-12-15",
+  ]) {
+    const w=base();mutate(w);
+    assert.deepEqual(see(w,cutoff-1),[]);
+  }
+  const spoofedDay=krMarketFixture();both(spoofedDay,{view_until:AFTER_VIEW_END});
+  assert.deepEqual(see(spoofedDay,now),[]);
 });

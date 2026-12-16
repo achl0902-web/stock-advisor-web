@@ -35,3 +35,18 @@ export function markUndatedReferenceCapitalization(wire) {
   }
   return wire;
 }
+
+
+export const AFTER_VIEW_TIME = "2026-12-16T08:29:00Z";
+export const AFTER_VIEW_END = "2026-12-17T00:00:00Z";
+
+export function markAfterRegularClose(wire) {
+  for (const row of Object.values(wire.indexes)) {
+    Object.assign(row.cohort,{
+      receipt_context:"after_regular_close", regular_close_at:"2026-12-16T06:30:00Z",
+      received_from:"2026-12-16T08:15:00Z",received_to:"2026-12-16T08:15:12Z",
+      valid_until:"2026-12-16T08:17:00Z",view_until:AFTER_VIEW_END,
+    });
+  }
+  return wire;
+}
