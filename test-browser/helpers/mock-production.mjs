@@ -62,6 +62,7 @@ export async function mockProduction(context, origin, options = {}) {
       // closing price. The stale warning must remain after collection.
       boardHead = "board-next";
       snap.asof = new Date(Date.parse(snap.asof)+1000).toISOString();
+      options.onPublish?.(snap);
       boardTree = tree(board,"board-next");
       return route.fulfill({status:204,headers});
     }

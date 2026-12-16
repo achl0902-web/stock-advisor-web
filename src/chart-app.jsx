@@ -12,7 +12,7 @@ import { LineChart, TreemapChart } from "@funnest/charts-react";
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
 import { GithubBoard, readGithubConfig } from "./github-board.js";
-import { shouldAutoCollect } from "./board-refresh-policy.js";
+import { shouldAutoCollect, historyIsPrevious } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 import { activePlanLines } from "../assets/plan-lines.js";
 
@@ -87,6 +87,7 @@ function usePaletteSync(t) {
   }, [t]);
 }
 function useBoardData() {
+  const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
     [a, o] = React.useState(""),
@@ -108,6 +109,7 @@ function useBoardData() {
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
+      publish?.(g);
     },
     x = async (S) => {
       let g = d.current;
@@ -923,11 +925,13 @@ function StockBoardApp() {
                           ? `시세 ${formatUpdateTime(t.asof)} · ${a}`
                           : t.stale_quotes?.length
                             ? `시세 ${formatUpdateTime(t.asof)} 수집 · ${t.stale_quotes.length}종목 지연`
-                            : `시세 ${formatUpdateTime(t.asof)} 완료`,
+                            : t.errors?.length
+                              ? `시세 ${formatUpdateTime(t.asof)} 수집 · 일부 실패 ${t.errors.length}건`
+                              : `시세 ${formatUpdateTime(t.asof)} 완료`,
                       }),
                       jsx("span", {
-                        children: t.history_asof
-                          ? `자산 이력 ${formatUpdateTime(t.history_asof)} 완료${new Date(t.history_asof) < new Date(t.asof) ? " · 이전 수집분" : ""}`
+                        children: Number.isFinite(Date.parse(t.history_asof))
+                          ? `자산 이력 ${formatUpdateTime(t.history_asof)} 완료${historyIsPrevious(t) ? " · 이전 수집분" : ""}`
                           : "자산 이력 갱신 대기",
                       }),
                     ],

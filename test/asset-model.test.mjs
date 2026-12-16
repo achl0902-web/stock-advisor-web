@@ -167,3 +167,57 @@ test("BTC 평단은 동일 수량의 과거 입금일 종가 평단을 현재와
     assert.equal(viewOn("crypto",2).rows[0].pl, null);
   } finally {state.model = prev;}
 });
+
+test("수집분 반영은 다시 읽기와 같은 환율·총액·지연 판정을 사용하고 장부와 이력을 보존한다", async () => {
+  const { adoptMarketSnapshot, levelsModel } = await import("../assets/store.js");
+  const accounts = {main: {cash_krw:100, cash_usd:5, holdings:[
+    {symbol:"AAA",qty:2,currency:"USD",avg_price:10}, {symbol:"KR",qty:3,currency:"KRW",avg_price:90}
+  ]}};
+  const snapshot = {asof:"2026-12-16T00:00:00Z",watch:[
+    {code:"AAA",last:11,market:"US",date:"2026-12-15"}, {code:"KR",last:100,market:"KR",date:"2026-12-16"}],
+    macro:[{sym:"KRW=X",last:1300,date:"2026-12-15"}]};
+  const model = {...levelsModel({accounts}), runs:[], worth:{t:["2026-12-15"]}, openOrders:[{id:"example"}]};
+  const ledgers = structuredClone([model.accounts, model.worth, model.openOrders]);
+  const value = () => valueAccount(accounts.main, model.quotes, model.fx, null, {requireVerified:true});
+  assert.equal(adoptMarketSnapshot(model, snapshot), true);
+  assert.equal(value().total, 100 + 3*100 + (5+2*11)*1300);
+  assert.equal(value().rows[0].pl.toFixed(1), "10.0");
+  assert.equal(adoptMarketSnapshot(model,{...snapshot,asof:"2026-12-15T00:00:00Z",macro:[]}), false);
+  assert.equal(model.fx,1300);
+  const stale = {...snapshot, asof:"2026-12-16T00:00:01Z",required_quotes:{"KRW=X":"2026-12-15"},
+    quote_valid_until:{"KRW=X":"2000-01-01T00:00:00Z"},errors:["KR"]};
+  assert.equal(adoptMarketSnapshot(model, stale), true);
+  assert.equal(model.fx,null);
+  assert.equal(model.quotes.KR.invalid,true);
+  assert.equal(value().total,null);
+  assert.deepEqual([model.accounts, model.worth, model.openOrders],ledgers);
+});
+
+test("이력 재사용은 새 board 트리와 동일한 개인 연결을 모두 확인한 경우로 한정한다", async () => {
+  const { Repo } = await import("../assets/data.js");
+  const cfg={owner:"example",repo:"example",token:"synthetic"};
+  const calls=[];
+  const read=async (previous, sha, other={})=>{
+    const repo=new Repo({...cfg,...other}, previous);
+    repo.req=async path=>{
+      calls.push(path);
+      if (path.endsWith("/branches/board-data")) return {commit:{sha:"head-"+sha}};
+      if (path.endsWith("/trees/head-"+sha)) return {tree:[{path:"networth--history.json",sha}]};
+      if (path.endsWith("/blobs/"+sha)) return JSON.stringify({v:[sha]});
+      throw Error("Unexpected read");
+    };
+    const doc=await repo.board("networth--history.json");
+    assert.deepEqual(doc.v,[sha]); doc.v[0]="mutated";
+    return repo;
+  };
+  const a=await read(null,"v1");
+  const b=await read(a,"v1");
+  await read(b,"v2");
+  await read(b,"v1",{token:"changed"});
+  await read(b,"v1",{owner:"other"});
+  const shared=await read(b,"v1",{share:true});
+  assert.equal(shared.lastWorth,undefined);
+  assert.equal(calls.filter(p=>p.includes("/branches/")).length,6);
+  assert.equal(calls.filter(p=>p.includes("/trees/")).length,6);
+  assert.equal(calls.filter(p=>p.includes("/blobs/")).length,5);
+});
