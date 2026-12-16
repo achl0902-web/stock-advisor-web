@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cohortPoint } from "../src/index-cohort.js";
-import { addInvestmentExample } from "./fixtures/index-investment.mjs";
+import { addInvestmentExample, commonSectors } from "./fixtures/index-investment.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/index-cohort-wire.json", import.meta.url)));
 const rawPoint = f => f.indexes.kospi200;
@@ -127,4 +127,16 @@ test("가격이 전부 없어도 공식 원명과 구성은 보존하고 투자 
   assert.equal(value.members.filter(r=>r.official?.name).length,4);
   assert.equal(value.members.find(r=>r.sym==="9SYN01").chart,"9SYN01.KS");
   assert.ok(value.sectors.every(g=>g.change===null&&g.rows.length===0));
+});
+
+test("공통 섹터에서 미분류도 면적·전체 등락에 포함하고 임의 평균은 거부한다", () => {
+  const f = forTest(), raw = rawPoint(f), before = parse(f);
+  commonSectors(raw);
+  const point = parse(f);
+  assert.equal(point.investmentTaxonomy.unclassified, 2);
+  assert.deepEqual(px(point), px(before));
+  assert.deepEqual(totals(point), totals(before));
+  assert.equal(point.sectors.find(s => s.name === "미분류").change, null);
+  raw.investment_group_summary[0].change_pct = 0.625;
+  assert.equal(parse(f).investmentUnverified, true);
 });

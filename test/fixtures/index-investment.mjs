@@ -35,3 +35,18 @@ export function addInvestmentExample(point) {
   point.investment_industry_summary = [...industries.values()].map(report);
   return point;
 }
+
+export function commonSectors(raw) {
+  raw.investment_taxonomy.taxonomy = "공통 주식 섹터 v1";
+  for (const r of raw.rows) {
+    r.investment_sector = r.quote
+      ? { group:"미분류", industry:"미분류" }
+      : { group:"전자 기술", industry:"합성 부품" };
+  }
+  const [unknown, known] = raw.investment_group_summary;
+  unknown.sector_group = "미분류";
+  unknown.change_pct = null;
+  known.sector_group = "전자 기술";
+  raw.investment_industry_summary = raw.investment_group_summary.map(({sector_group:group,...rest}) =>
+    ({...rest, group, industry:group === "미분류" ? group : "합성 부품"}));
+}

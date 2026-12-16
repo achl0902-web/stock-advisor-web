@@ -147,6 +147,8 @@ function investmentView(raw, classification, members, observed) {
   const taxonomy = provenance(raw.investment_taxonomy, raw.trade_date, true);
   if (!taxonomy || !classification) return null;
   const annotations = new Map(raw.rows.map(r => [r.id, r]));
+  const common = taxonomy.taxonomy === "공통 주식 섹터 v1";
+  const parents = new Map();
   const annotated = [];
   for (const row of members) {
     const meta = annotations.get(row.id);
@@ -154,11 +156,21 @@ function investmentView(raw, classification, members, observed) {
     const industry = industryLabel(meta?.investment_sector?.industry);
     const group = industryLabel(meta?.investment_sector?.group);
     if (!official || !industry || !group) return null;
+    if (common) {
+      if ((industry === "미분류") !== (group === "미분류") || group === UNKNOWN_ROOT
+        || parents.has(industry) && parents.get(industry) !== group) return null;
+      parents.set(industry, group);
+    }
     annotated.push({ ...row, official, investment: { industry, group } });
   }
   const sectors = upperSectors({ group_summary: raw.investment_group_summary }, taxonomy,
     annotated, observed, r => r.investment.group);
   if (!sectors || !verifyInvestmentIndustries(raw.investment_industry_summary, annotated, observed)) return null;
+  if (common) {
+    const unknown = sectors.find(s => s.name === "미분류");
+    if (unknown && unknown.change !== null) return null;
+    taxonomy.unclassified = unknown?.total ?? 0;
+  }
   return { taxonomy, sectors, members: annotated, rows: annotated.filter(row => row.change !== null) };
 }
 

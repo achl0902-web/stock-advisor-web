@@ -5,7 +5,7 @@ import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { addIndexPreview, indexBoardFiles, indexDemoTime } from "../test/fixtures/index-preview.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
-import { addInvestmentExample } from "../test/fixtures/index-investment.mjs";
+import { addInvestmentExample, commonSectors } from "../test/fixtures/index-investment.mjs";
 
 const verified = JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json", import.meta.url)));
 const measured = JSON.parse(readFileSync(new URL("../test/fixtures/index-cohort-wire.json", import.meta.url)));
@@ -287,3 +287,16 @@ test("근거 일부가 빠진 투자 분류는 공식 섹터·시세·전체 분
     assert.ok(await h.locator(".heat-list button[data-sector='반도체 장비']").count());
     assert.equal(await h.locator(".heat-list button[data-sector='첨단 제조']").count(),0);
   }, {mutate(wire) { const point=addInvestmentExample(ko(wire)); delete point.rows[1].official_sector; }}));
+
+test("공통 섹터 확인 수와 미분류 수는 시세 누락과 구분된다", {timeout:90_000}, () =>
+  setup(async (p,h) => {
+    await wait(h);
+    assert.match(await info(h), /공통 주식 섹터 v1.*섹터 확인 2개 · 미분류 2개/s);
+    assert.deepEqual(await breadth(h), [0,1,1]);
+    await h.locator(".heat-list button[data-sector='미분류']").click();
+    assert.deepEqual(await breadth(h, true), [0,1,1]);
+    for (const theme of palettes) {
+      await p.evaluate(id => { document.documentElement.dataset.palette = id; }, theme);
+      assert.ok(await h.evaluate(e => e.scrollWidth <= e.clientWidth + 1), theme);
+    }
+  }, {width:320, mutate(wire) { commonSectors(addInvestmentExample(ko(wire))); }}));

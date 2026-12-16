@@ -83,6 +83,9 @@ function DataBasis({ point, now, area }) {
       <dt>업종 분류</dt><dd>
         {point.investmentTaxonomy && <span>투자 분류: <BasisLink value={point.investmentTaxonomy.source}>{point.investmentTaxonomy.provider}</BasisLink>
           {" · "}{point.investmentTaxonomy.taxonomy} · {point.investmentTaxonomy.effective}. 공식 업종과는 별개입니다. 공식 원명·코드·제공처는 종목 목록에서 확인할 수 있습니다.</span>}
+        {point.investmentTaxonomy?.unclassified != null && <span>
+          섹터 확인 {shareNumber(point.total - point.investmentTaxonomy.unclassified)}개 · 미분류 {shareNumber(point.investmentTaxonomy.unclassified)}개.
+          미분류 종목도 시세가 있으면 전체 등락 집계에 포함합니다.</span>}
         {point.grouping && <span>{point.investmentTaxonomy ? "공식 기준 상위 분류" : "상위 분류"}: <BasisLink value={point.grouping.source}>{point.grouping.provider}</BasisLink>
           {" · "}{point.grouping.taxonomy} · {point.grouping.effective}. 종목 목록에는 원래 세부 업종을 표시합니다.</span>}
         <span>{point.investmentTaxonomy ? "공식 업종 분류" : "섹터 분류"}: {point.classification
