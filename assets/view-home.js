@@ -215,12 +215,8 @@ function scorePanel() {
   const ss = scoreSummary();
   if (!ss.n) return "";
   return `<section class="panel">
-    ${head("추천 성적", moreLink("#/log/score", "자세히"))}
-    <dl class="tiles">
-      <div><dd class="fig">${ss.hitN}<small>/${ss.hitD}</small></dd><dt>방향 적중</dt></div>
-      <div><dd class="fig tone-${tone(ss.dirEx)}">${pp(ss.dirEx)}</dd><dt>평균 초과수익</dt></div>
-      <div><dd class="fig tone-${tone(ss.splitEffect)}">${pp(ss.splitEffect)}</dd><dt>분할·지정가 효과</dt></div>
-    </dl>
+    ${head("판단별 관찰", moreLink("#/log/score", "자세히"))}
+    <p class="hint">${ss.n}개 기록 중 ${ss.comparable}개에 동일 시점 비교가 있습니다. 실제 투자 성과로 합산하지 않습니다.</p>
   </section>`;
 }
 

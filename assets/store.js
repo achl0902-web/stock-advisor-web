@@ -729,28 +729,23 @@ export function levelItems() {
 }
 
 /* ---------- 성적 ---------- */
-export function scoreSummary(h = "now") {
-  const rows = state.model.scorecard.map(s => ({ s, x: s.h?.[h] })).filter(r => r.x);
-  const hits = rows.filter(r => typeof r.x.hit === "boolean" && r.s.decision !== "hold");
-  const holds = rows.filter(r => typeof r.x.hit === "boolean" && r.s.decision === "hold");
-  const dirEx = rows.filter(r => r.s.decision !== "hold" && r.x.excess != null).map(r => (["trim", "sell"].includes(r.s.decision) ? -1 : 1) * r.x.excess);
-  const planned = rows.filter(r => ["buy", "split_buy"].includes(r.s.decision) && r.x.plan_ret != null && r.x.lump_ret != null);
-  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-  return {
-    n: rows.length,
-    hitN: hits.filter(r => r.x.hit).length, hitD: hits.length,
-    holdN: holds.filter(r => r.x.hit).length, holdD: holds.length,
-    dirEx: avg(dirEx) != null ? avg(dirEx) * 100 : null,
-    splitEffect: planned.length ? avg(planned.map(r => r.x.plan_ret - r.x.lump_ret)) * 100 : null,
-    plannedN: planned.length,
-  };
+// Only the producer's explicit same-window schema is comparable. Older rows
+// remain readable as historical records, not as grades or realized results.
+export function scoreObservation(row, h = "now") {
+  const x = row?.h?.[h];
+  const isoDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  return row?.basis === "collection_next_full_open" && x &&
+    isoDate(x.start) && isoDate(x.date) && x.start <= x.date && Number.isFinite(x.ret) ? x : null;
 }
 
-// 판단 하나의 채점 결과를 한 마디로: 적중 / 빗나감 / 무승부, 관망은 안 사길 잘함 / 샀으면 나았음
+export function scoreSummary(h = "now") {
+  const rows = state.model.scorecard.filter(s => s.h?.[h]);
+  return { n: rows.length, comparable: rows.filter(row => scoreObservation(row, h)).length };
+}
+
 export function verdict(decision, x) {
-  if (!x) return null;
+  if (!["buy", "split_buy", "trim", "sell"].includes(decision) || !Number.isFinite(x?.excess)) return null;
   if (x.hit === null) return { text: "무승부", ok: null };
   if (typeof x.hit !== "boolean") return null;
-  if (decision === "hold") return { text: x.hit ? "안 사길 잘함" : "샀으면 나았음", ok: x.hit };
   return { text: x.hit ? "적중" : "빗나감", ok: x.hit };
 }

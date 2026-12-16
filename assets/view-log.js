@@ -1,5 +1,5 @@
 // 기록: 판단 목록, 추천 성적표, 판단 상세.
-import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, verdict, MORE_PAGE } from "./store.js";
+import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, scoreObservation, verdict, MORE_PAGE } from "./store.js";
 import { markdown } from "./md.js";
 import { view, esc, money, nf, pct, pp, tone, dateLabel, krwShort, qtyText, seal, mark, confidence, ticket, ticketWatch, runRow, head, subtabs, chips, bindChips, note, icon, executionBlockedBadge, LOG_TABS as TABS } from "./ui.js";
 
@@ -45,14 +45,12 @@ function renderRunResults() {
   view.querySelector("#run-search-summary").textContent = `전체 ${state.model.doneIds.length}건 · 불러온 ${shownRuns().length}건 중 ${matches.length}건 표시${moreLeft() ? " · 이전 판단은 아래에서 추가로 불러올 수 있습니다." : ""}`;
 }
 
-// 기록 첫 문장(F안 P6): 채점 결과를 건수로 말한다. 비율만 크게 쓰지 않고, 적중은 성과가 아니므로 상승·하락색을 쓰지 않는다.
 function logSentence() {
   if (!Array.isArray(state.model?.scorecard)) return "";
-  const ss = scoreSummary("now");
-  if (!ss.hitD) return `<p class="log-sentence unscored">아직 채점된 판단이 없어요</p>`;
-  const small = ss.hitD < 10;
-  return `<p class="log-sentence">채점된 판단 ${ss.hitD}건 중 ${ss.hitN}건이 시장을 이겼어요</p>
-    <p class="log-sentence-sub">${small ? "표본이 적어 비율로 판단하기 어려워요 · " : ""}오늘까지 벤치마크 대비 · 관망 판단 제외 · <a href="#/score">성적 자세히</a></p>`;
+  const ss = scoreSummary();
+  if (!ss.n) return "";
+  return `<p class="log-sentence">판단 ${ss.n}건 중 ${ss.comparable}건에 동일 시점 관찰 데이터가 있습니다.</p>
+    <p class="log-sentence-sub">독립 거래 횟수나 실제 수익률이 아닙니다 · <a href="#/score">기록별 비교</a></p>`;
 }
 
 function scopeToggle() {
@@ -84,7 +82,7 @@ export function renderRuns(initialQuery = null) {
     ${scopeToggle()}
     ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], acct, "계좌")}
     <p class="hint foot" id="run-search-summary" role="status" aria-live="polite"></p>
-    <p class="log-result-basis hint">판단별 결과: 오늘까지 벤치마크 대비 초과수익 · 채점 전에는 판단 당시 가격</p>
+    <p class="log-result-basis hint">판단별 결과: 같은 관찰 기간의 벤치마크 대비 가격 변화 · 비교할 수 없으면 판단 당시 가격</p>
     <div class="run-results" id="run-results"></div>
     ${left ? `<button class="btn btn-ghost" type="button" id="more-runs">이전 판단 ${Math.min(left, MORE_PAGE)}건 더 불러오기</button>` : ""}
     ${m.collectOnly || m.refCount ? `<p class="hint foot">${[
@@ -125,41 +123,34 @@ export function renderScore() {
   const avail = new Set(sc.flatMap(s => Object.keys(s.h || {})));
   if (!avail.has(horizon)) horizon = "now";
   const ss = scoreSummary(horizon);
-  const rows = sc.map(s => ({ s, x: s.h?.[horizon] })).filter(r => r.x).sort((a, b) => (b.s.at || "").localeCompare(a.s.at || ""));
-  const maxAbs = Math.max(0.05, ...rows.map(r => Math.abs(r.x.excess || 0)));
-  const asof = sc.map(s => s.h?.now?.date).filter(Boolean).sort().pop();
+  const rows = sc.filter(s => s.h?.[horizon]).map(s => ({ s, x: scoreObservation(s, horizon) })).sort((a, b) => (b.s.at || "").localeCompare(a.s.at || ""));
+  const maxAbs = Math.max(0.05, ...rows.map(r => Math.abs(Number.isFinite(r.x?.excess) ? r.x.excess : 0)));
+  const asof = sc.map(s => scoreObservation(s)?.date).filter(Boolean).sort().pop();
   view.innerHTML = `
     <div class="log-intro"><h1>판단 성적</h1>${subtabs(TABS, "score")}</div>
-    <p class="lede">지난 판단을 결정가부터 다시 채점합니다.${asof ? ` ${esc(asof)} 종가 기준.` : ""}</p>
-    <div class="seg seg-fill" role="group" aria-label="채점 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${hLabel(h)}</button>`).join("")}</div>
-    <dl class="tiles tiles-wide">
-      <div><dd class="fig">${ss.hitN}<small>/${ss.hitD}</small></dd><dt>방향 적중</dt></div>
-      <div><dd class="fig">${ss.holdN}<small>/${ss.holdD}</small></dd><dt>관망 적중 (안 사길 잘함)</dt></div>
-      <div><dd class="fig tone-${tone(ss.dirEx)}">${pp(ss.dirEx)}</dd><dt>초과수익 평균 (방향 반영)</dt></div>
-      <div><dd class="fig tone-${tone(ss.splitEffect)}">${pp(ss.splitEffect)}</dd><dt>분할·지정가 효과 (${ss.plannedN}건)</dt></div>
-    </dl>
-    ${ss.n < 20 ? note("20건이 안 되면 우연의 영향이 커서 경향만 참고합니다.", "soft") : ""}
+    <p class="lede">첫 완결 거래일 시가부터 표시한 종가까지 개별 관찰입니다.${asof ? ` 마지막 비교 종가 ${esc(asof)}.` : ""} 실제 수익이나 체결로 합산하지 않습니다.</p>
+    <div class="seg seg-fill" role="group" aria-label="관찰 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${hLabel(h)}</button>`).join("")}</div>
     <section class="panel">
-      ${head("판단별 벤치마크 대비", `<span class="hint">${ss.n}건</span>`)}
-      <p class="hint">막대가 가운데 선 오른쪽이면 벤치마크보다 더 올랐습니다.</p>
+      ${head("판단별 벤치마크 대비", `<span class="hint">비교 ${ss.comparable}/${ss.n}건</span>`)}
+      <p class="hint">관망은 매도처럼 채점하지 않습니다. 모의 접촉은 실제 주문·체결이 아닙니다.</p>
       <ul class="bars">${rows.map(({ s, x }) => {
-        const ex = x.excess ?? 0;
+        const ex = Number.isFinite(x?.excess) ? x.excess : null;
         const v = verdict(s.decision, x);
         const memo = m.notes[s.run];
+        const notes = [
+          Number.isFinite(x?.mae) ? `최대 역행 ${pct(-x.mae * 100)}` : "",
+          Array.isArray(x?.filled) ? `일봉 모의 접촉 ${x.filled.length ? x.filled.map(esc).join(", ") : "없음"}` : "",
+          Number.isFinite(x?.plan_ret) ? `모의 결과 ${pct(x.plan_ret * 100)}${Number.isFinite(x.lump_ret) ? ` vs 일괄 ${pct(x.lump_ret * 100)}` : ""}` : "",
+          Number.isFinite(x?.premortem_effect) ? `모의 계획 수정 차이 ${pp(x.premortem_effect * 100, 2)}` : "",
+        ].filter(Boolean);
         return `<li>
           <a href="#/run/${encodeURIComponent(s.run)}">
             ${mark(s.decision)}
-            <span class="bar-main"><b>${esc(m.names[s.symbol] || s.name)}</b><small><span>${esc(String(s.at || "").slice(5, 10).replace("-", "/"))}</span><span>${x.days}일 경과</span><span>수익 ${pct(x.ret * 100)}</span></small></span>
-            <span class="bar-val"><b class="fig tone-${tone(ex)}">${pp(ex * 100)}</b><small>${esc(v?.text || "채점 대기")}</small></span>
-            <span class="plot" aria-hidden="true"><i class="plot-${tone(ex)}" style="${ex >= 0 ? "left" : "right"}:50%;width:${(Math.abs(ex) / maxAbs * 50).toFixed(2)}%"></i></span>
+            <span class="bar-main"><b>${esc(m.names[s.symbol] || s.name)}</b><small><span>${esc(String(s.at || "").slice(5, 10).replace("-", "/"))}</span>${x ? `<span>${esc(x.start)} → ${esc(x.date)}</span><span>가격 변화 ${pct(x.ret * 100)}</span>` : ""}</small></span>
+            <span class="bar-val"><b class="fig tone-${tone(ex)}">${ex === null ? "–" : pp(ex * 100)}</b><small>${esc(!x ? "이전 비교 기준" : s.decision === "hold" ? "관망 · 미채점" : v?.text || "방향 미채점")}</small></span>
+            ${ex === null ? "" : `<span class="plot" aria-hidden="true"><i class="plot-${tone(ex)}" style="${ex >= 0 ? "left" : "right"}:50%;width:${(Math.abs(ex) / maxAbs * 50).toFixed(2)}%"></i></span>`}
           </a>
-          ${x.planned != null || x.mae != null ? `<p class="hint">${[
-            x.mae != null ? `최대 역행 ${pct(-x.mae * 100)}` : "",
-            x.planned != null ? `체결 ${pct(x.fill_rate * 100, 0, false)}${x.filled?.length ? ` (${x.filled.map(esc).join(", ")})` : ""}` : "",
-            x.planned != null ? `계획대로 ${pct(x.plan_ret * 100)}${x.lump_ret != null ? ` vs 일괄 ${pct(x.lump_ret * 100)}` : ""}` : "",
-            x.premortem_effect ? `부검 효과 ${pp(x.premortem_effect * 100, 2)}` : "",
-            ["trim", "sell"].includes(s.decision) ? "매도 판단은 덜 오르면 적중" : "",
-          ].filter(Boolean).join(", ")}</p>` : ""}
+          ${notes.length ? `<p class="hint">${notes.join(", ")}</p>` : ""}
           ${memo ? `<p class="memo">${esc(memo)}</p>` : ""}
         </li>`;
       }).join("") || `<li class="none">이 기간을 채운 판단이 아직 없습니다.</li>`}</ul>
@@ -169,15 +160,15 @@ export function renderScore() {
 
 /* ---------- 판단 상세 ---------- */
 function gradePanel(r) {
-  const x = state.model.byRun[r.id]?.h?.now;
+  const x = scoreObservation(state.model.byRun[r.id]);
   const v = verdict(r.dec?.decision, x);
-  if (!x || !v) return "";
+  if (!x) return "";
   return `<a class="panel grade" href="#/log/score">
-    <span class="grade-k">${x.days}일 뒤 채점<b class="${v.ok === true ? "tone-ok" : v.ok === false ? "tone-warn" : ""}">${esc(v.text)}</b></span>
+    <span class="grade-k">${x.days}일 뒤 채점${v ? `<b class="${v.ok === true ? "tone-ok" : v.ok === false ? "tone-warn" : ""}">${esc(v.text)}</b>` : ""}</span>
     <dl class="tiles">
-      <div><dd class="fig tone-${tone(x.excess)}">${pp(x.excess * 100)}</dd><dt>벤치마크 대비</dt></div>
-      <div><dd class="fig tone-${tone(x.ret)}">${pct(x.ret * 100)}</dd><dt>판단 뒤 수익</dt></div>
-      <div><dd class="fig tone-${tone(x.bench)}">${pct(x.bench * 100)}</dd><dt>벤치마크</dt></div>
+      <div><dd class="fig tone-${tone(x.excess)}">${Number.isFinite(x.excess) ? pp(x.excess * 100) : "–"}</dd><dt>벤치마크 대비</dt></div>
+      <div><dd class="fig tone-${tone(x.ret)}">${pct(x.ret * 100)}</dd><dt>관찰 가격 변화</dt></div>
+      <div><dd class="fig tone-${tone(x.bench)}">${Number.isFinite(x.bench) ? pct(x.bench * 100) : "–"}</dd><dt>벤치마크</dt></div>
     </dl>
   </a>`;
 }
