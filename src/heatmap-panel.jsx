@@ -320,6 +320,11 @@ const indexOptions = Object.entries(indexNames).map(([id, [label]]) => [id, labe
 const koreaOptions = [...indexOptions.filter(([id]) => indexNames[id][1] === "KR"), [SAMPLE_US, markets[0][1]]];
 const shareNumber = n => n.toLocaleString("ko-KR");
 
+function indexAreaLabel(point) {
+  return indexWeight[point.basis] + (point.basis === "reference_cap" && point.capitalization?.effective === null
+    ? " (기준일 미확인)" : "");
+}
+
 function IndexBasis({ point, now }) {
   const time = indexObservation(point, now);
   return <div className="heat-index-basis">
@@ -367,7 +372,7 @@ function CohortBasis({ point, now }) {
         ? <><a href={point.classification.source} target="_blank" rel="noopener noreferrer">{point.classification.provider}</a> · {point.classification.taxonomy} · {point.classification.effective}</>
         : "검증된 분류 없음"}. 개별 업종을 확인하지 못한 종목은 미분류입니다.</p>
       {point.capitalization && point.basis === "reference_cap" && <p>참고 시총: <a href={point.capitalization.source}
-        target="_blank" rel="noopener noreferrer">{point.capitalization.provider}</a> · {point.capitalization.effective}</p>}
+        target="_blank" rel="noopener noreferrer">{point.capitalization.provider}</a> · {point.capitalization.effective ?? "기준일 미확인"}</p>}
     </details>
   </div>;
 }
@@ -427,7 +432,7 @@ function IndexSectorPane({ point, ...stock }) {
     }
   }, [selected?.name]);
   function open(s, target) { origin.current = target; choose(s.name); }
-  const area = point.basis === "equal_cell" ? "집계 종목 수 비례" : indexWeight[point.basis];
+  const area = point.basis === "equal_cell" ? "집계 종목 수 비례" : indexAreaLabel(point);
   const showMap = !point.measured || point.quoteStatus === "observed_cohort";
   const mapSectors = point.measured ? point.sectors.filter(s => s.change !== null) : point.sectors;
   const groupingLabel = point.investmentTaxonomy ? "투자 분류" : point.grouping ? "상위 분류" : "섹터";
@@ -468,7 +473,7 @@ function IndexStockPane({ point, ...stock }) {
   })), [point.rows]);
   const showMap = !point.measured || point.quoteStatus === "observed_cohort";
   return <div>
-    {showMap && <p className="heat-guide">색: 개별 등락률 · 면적: {indexWeight[point.basis]} · 연결된 종목은 선택 시 차트</p>}
+    {showMap && <p className="heat-guide">색: 개별 등락률 · 면적: {indexAreaLabel(point)} · 연결된 종목은 선택 시 차트</p>}
     <div className={showMap ? "heat-body heat-stock-body" : undefined}>
       {showMap && <div>
         <div ref={chartHost}>
@@ -476,7 +481,7 @@ function IndexStockPane({ point, ...stock }) {
             data={tiles}
             height={420} gap={2} radius={4} upColor="var(--up-ink)" downColor="var(--down-ink)"
             getColor={row => tileFill(row.change)}
-            valueFormatter={() => indexWeight[point.basis]}
+            valueFormatter={() => indexAreaLabel(point)}
             changeFormatter={heatChange}
             onItemClick={item => {
               const row = byId.get(item.id), chart = indexChart(row, point.market, stock.registry);

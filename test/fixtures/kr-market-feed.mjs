@@ -26,3 +26,12 @@ export function krMarketFixture() {
   }
   return w;
 }
+
+
+export function markUndatedReferenceCapitalization(wire) {
+  for (const row of Object.values(wire.indexes)) {
+    row.capitalization={provider:"KIS",source_url:"https://new.real.download.dws.co.kr/common/master/",
+      effective_date:null,basis:"provider_reference_date_unknown",observed_at:"2026-12-16T02:59:40Z"};
+  }
+  return wire;
+}
