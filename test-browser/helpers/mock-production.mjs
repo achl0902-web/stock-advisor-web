@@ -41,7 +41,8 @@ export async function mockProduction(context, origin, options = {}) {
     }
     if (u.origin !== "https://api.github.com") return route.abort();
     // share: 가족용 토큰은 고정된 저장소 이름으로 읽는다. 응답은 역시 합성 데이터다.
-    const path = u.pathname.replace(options.share ? /^\/repos\/achl0902-web\/stock-advisor\// : /^\/repos\/synthetic\/synthetic\//,"");
+    const prefix = options.repoPath ?? (options.share ? "/repos/achl0902-web/stock-advisor/" : "/repos/synthetic/synthetic/");
+    const path = u.pathname.startsWith(prefix) ? u.pathname.slice(prefix.length) : u.pathname;
     seen.push({path, method:route.request().method()});
     const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});

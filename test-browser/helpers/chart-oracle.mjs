@@ -39,13 +39,24 @@ async function bundle(mutation){
   })());
   return bundles.get(key);
 }
+// Match the chart engine's replay termination, candle store write, and
+// viewport & price-scale reset. The minifier is free to rename the data
+// parameter; the same captured identifier must feed the store. Ambiguity
+// or a changed engine shape still fails closed, never selects the first hit.
+export function observeDeployedChart(source) {
+  const engine=/\bsetData\(([A-Za-z_$][\w$]*)\)\{this\.endReplay\(!1\),this\.store\.set\(\1\),this\.timeScale\.barCount=this\.store\.length,this\.timeScale\.rightOffset=this\.timeScale\.options\.rightOffset,this\.mainScale\.autoScale=!0,this\.volumeScale\.autoScale=!0,/g;
+  const matches=[...source.matchAll(engine)];
+  assert.equal(matches.length,1,"chart engine setData/store/viewport-reset probe anchor must occur once");
+  const [match]=matches;
+  const at=match.index+match[0].indexOf("{")+1;
+  const observation="window.__f3Chart=()=>{const chart=this,r=chart.timeScale.visibleRange(),bars=chart.store.bars,first=bars[r.from],last=bars[r.to],latest=bars[bars.length-1];return {symbol:chart.symbol?.symbol,count:bars.length,visible:Math.max(0,r.to-r.from+1),first:first?.time,last:last?.time,latest:latest?.time,close:latest?.close,realtime:chart.isAtRealtime(),span:chart.getVisibleTimeRange()}};";
+  return source.slice(0,at)+observation+source.slice(at);
+}
 // The clean oracle observes the checked-in deployment bundle itself; mutant builds use source.
 export async function installChartProbe(ctx,origin,mutation){
   const site=process.env.F_TARGET_ROOT?resolve(process.env.F_TARGET_ROOT):root;
   const original=mutation?null:await readFile(resolve(site,"assets/sise.js"),"utf8");
-  const anchor="setData(t){this.endReplay(!1),this.store.set(t),";
-  const observation="setData(t){window.__f3Chart=()=>{const chart=this,r=chart.timeScale.visibleRange(),bars=chart.store.bars,first=bars[r.from],last=bars[r.to],latest=bars[bars.length-1];return {symbol:chart.symbol?.symbol,count:bars.length,visible:Math.max(0,r.to-r.from+1),first:first?.time,last:last?.time,latest:latest?.time,close:latest?.close,realtime:chart.isAtRealtime(),span:chart.getVisibleTimeRange()}};this.endReplay(!1),this.store.set(t),";
-  const js=mutation?await bundle(mutation):patchExactly(original,anchor,observation);
+  const js=mutation?await bundle(mutation):observeDeployedChart(original);
   await ctx.addInitScript(()=>localStorage.setItem("board:last","SYN-A"));
   await ctx.route(url=>url.origin===origin&&url.pathname==="/assets/sise.js",r=>r.fulfill({status:200,contentType:"application/javascript",body:js}));
 }
