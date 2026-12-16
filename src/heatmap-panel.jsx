@@ -44,13 +44,21 @@ function Breadth({ label, counts }) {
   </div>;
 }
 
+function focusAtCenter(element) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: "center" });
+}
+
 function SectorMap({ sectors, open }) {
-  const host = React.useRef(null);
+  const host = React.useRef(null), focusedTile = React.useRef(null);
   const [size, setSize] = React.useState({ width: 0, height: 0 });
   React.useLayoutEffect(() => {
     const measure = () => {
       const { width, height } = host.current.getBoundingClientRect();
-      if (width && height) setSize({ width, height });
+      if (!width || !height) return;
+      const active = document.activeElement;
+      if (host.current.contains(active)) focusedTile.current = active;
+      setSize({ width, height });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -61,6 +69,15 @@ function SectorMap({ sectors, open }) {
   // itself does not resize. Keep only whole lines that fit; all values are
   // also available on the button's accessible name and in the list below.
   React.useLayoutEffect(() => {
+    // A rotated phone can shrink the focused tile below the tap threshold.
+    // Preserve the sector via its full-size list button instead of losing focus.
+    const old = focusedTile.current;
+    focusedTile.current = null;
+    if (old && !old.isConnected && document.activeElement === document.body) {
+      const list = host.current.closest(".heat-body").querySelectorAll(".heat-list button");
+      const next = [...list].find(el => el.dataset.sector === old.dataset.sector);
+      if (next && !next.disabled) focusAtCenter(next);
+    }
     const labels = host.current.querySelectorAll(".heat-tile-text");
     const fit = () => {
       for (const label of labels) {
@@ -92,7 +109,7 @@ function SectorMap({ sectors, open }) {
       const compact = item.name.length * 12 > width - 6;
       const label = compact ? `${index + 1}위` : item.name;
       const description = `${item.name} ${value} · ${item.rows.length}종목`;
-      return <button key={item.name} type="button" style={style} className="heat-tile"
+      return <button key={item.name} type="button" style={style} className="heat-tile" data-sector={item.name}
         onClick={event => open(item, event.currentTarget)}
         aria-label={description + " 보기"} title={description}>
         <span aria-hidden="true" className="heat-tile-text">
@@ -110,7 +127,7 @@ function SectorList({ sectors, open }) {
     <h3 className="heat-columns"><span>섹터</span><span>집계 종목</span><span>등락률</span></h3>
     <ol aria-label="전체 섹터 등락률 순">
       {sectors.map((s, i) => <li key={s.name}>
-        <button type="button" disabled={!s.rows.length} onClick={event => open(s, event.currentTarget)}>
+        <button type="button" data-sector={s.name} disabled={!s.rows.length} onClick={event => open(s, event.currentTarget)}>
           <span className="heat-name"><small>{s.rows.length ? i + 1 : "·"}</small>{s.name}</span>
           <span className="heat-sub">{s.rows.length === s.total ? s.total : `${s.rows.length}/${s.total}`}</span>
           <b className={tone(s.change)}>{heatChange(s.change)}</b>
@@ -176,12 +193,10 @@ function SectorPane({ sample, ...stock }) {
   const selected = sample?.sectors.find(s => s.name === name && s.rows.length);
   React.useLayoutEffect(() => {
     if (selected) {
-      back.current.focus({ preventScroll: true });
-      back.current.scrollIntoView({ block: "center" });
+      focusAtCenter(back.current);
     } else if (origin.current) {
       const target = origin.current.isConnected ? origin.current : container.current;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "center" });
+      focusAtCenter(target);
       origin.current = null;
       setName(null);
     }

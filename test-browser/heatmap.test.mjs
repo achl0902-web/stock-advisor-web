@@ -89,6 +89,12 @@ test("작은 화면·가로·데스크톱과 모든 테마: 버튼 크기 및 �
     await focused(p, h.locator(".heat-detail button"));
     await p.keyboard.press("Escape");
     await focused(p, semi);
+    const smaller = h.locator('.heat-map button[aria-label^="필수소비재"]');
+    await smaller.click();
+    await focused(p, h.locator(".heat-detail button"));
+    await p.setViewportSize({ width: 320, height: 568 });
+    await p.keyboard.press("Escape");
+    await focused(p, h.locator(".heat-list button").filter({ hasText: "필수소비재" }));
     for (const [width, height] of [[320, 568], [1200, 800]]) {
       await p.setViewportSize({ width, height });
       await h.locator(".heat-map button").first().waitFor();
