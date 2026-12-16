@@ -309,14 +309,21 @@ function whenIdle(start) {
 }
 function completeModel() {
   if (FAMILY) return Promise.resolve();
-  if (!state.model?.light && !state.model?.summaryOnly) return booting || Promise.resolve();
+  // 수동 다시 읽기는 시작한 순간부터 연결의 소유권을 갖는다.
+  if (booting) return booting;
+  if (!state.model?.light && !state.model?.summaryOnly) return Promise.resolve();
   if (completing) return completing;
-  const old = state.model, cfg = settings.load();
+  const old = state.model, source = state.repo, cfg = settings.load();
   if (!cfg?.token) return Promise.resolve();
-  const repo = new Repo(cfg, state.repo), atStart = marketSnapshot;
-  const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
+  const repo = new Repo(cfg, source), atStart = marketSnapshot;
+  const current = () => state.model === old && state.repo === source && !window.saFamily;
+  const onProgress = (n, total) => {
+    if (!current()) return;
+    const el = document.getElementById("progress");
+    if (el && total) el.textContent = `판단 기록 ${n}/${total}`;
+  };
   completing = Promise.all([loadModel(repo, onProgress, FIRST_PAGE), state.strategy ?? fetchStrategyStatus()]).then(([model, strategy]) => {
-    if (state.model !== old || window.saFamily) return; // 그사이 새로 불러왔거나 연결이 바뀌었다
+    if (!current()) return; // 더 최근의 읽기나 연결에 덮어쓰지 않는다
     applyPublication(model, repo, atStart);
     const same = model.head.sha === old.head.sha && +model.boardAt === +old.boardAt && model.worth?.t?.at(-1) === old.worth?.t?.at(-1);
     Object.assign(state, { repo, model, strategy });
@@ -324,7 +331,7 @@ function completeModel() {
     if (same) kept.forEach(k => { k.model = model; }); else kept.clear();
     if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
   }).catch(e => {
-    if (state.model !== old) return;
+    if (!current()) return;
     if (view.querySelector(".loading")) { // 기다리던 화면이 있으면 실패를 알린다(권한 문제는 처음 불러올 때와 같이 연결 화면으로)
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) { Object.assign(state, { model: null, strategy: null }); setSync("연결 실패", "off"); renderSetup(e.message); throw e; }
       view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;

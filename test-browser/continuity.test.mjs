@@ -366,3 +366,90 @@ test("새로 불러오기: 같은 문서의 자산·오늘이 시장의 새 가�
     await tab(p,"today");
     await p.locator('.today-actions .today-quote b',{hasText:"171원"}).first().waitFor();
   }));
+
+// Freeze idle scheduling and pause the first read of each operation before
+// network I/O. This reproduces both settlement orders without timer guesses.
+for (const mode of ["idle-first", "foreground-first", "foreground-already-running", "obsolete-idle-error"]) {
+  test(`다시 읽기가 연결을 소유한다: ${mode}`, { timeout: 60000 }, () => stage({ gift: true }, async ({ page:p, origin, mock, ctx }) => {
+    await ctx.addInitScript(() => {
+      const idle = [];
+      window.requestIdleCallback = cb => idle.push(cb);
+      window.cancelIdleCallback = () => {};
+      window.startIdleRead = () => { for (const cb of idle.splice(0)) cb({didTimeout:false,timeRemaining:()=>50}); };
+    });
+    await p.goto(origin + "/log.html#/assets");
+    await p.locator(".period-dock .slider").waitFor();
+    await p.locator("[data-dock-more]").click();
+    await p.locator("[data-compare-key=pension]").click();
+    await p.locator("[data-unit=USD]").click();
+    await p.locator(".gift-settings > summary").click();
+    await p.locator("[data-gift-mode=without]").click();
+    assert.equal(await p.locator("[data-gift-mode=without]").getAttribute("aria-pressed"),"true");
+    const from = p.locator(".slider input[data-end=from]");
+    await from.focus();
+    await p.keyboard.press("ArrowRight");
+    const date = await from.getAttribute("aria-valuetext");
+    const gates = await p.evaluate(async () => {
+      const {state} = await import("/assets/store.js");
+      const fetchHere = window.fetch.bind(window), reads = [];
+      const control = window.foregroundReadTest = {state, reads, first:state.model};
+      window.fetch = async (url,opts) => {
+        if (new URL(url,location.href).pathname === "/repos/synthetic/synthetic/commits") {
+          const fail = await new Promise(resolve=>reads.push(resolve));
+          if (fail) return new Response("{}",{status:401});
+        }
+        return fetchHere(url,opts);
+      };
+      return {light:control.first.light, started:reads.length};
+    });
+    assert.deepEqual(gates,{light:true,started:0});
+    if (mode !== "foreground-already-running") {
+      await p.evaluate(()=>window.startIdleRead());
+      await p.waitForFunction(()=>window.foregroundReadTest.reads.length===1);
+    }
+    await p.locator("#refresh").click();
+    const count = mode === "foreground-already-running" ? 1 : 2;
+    await p.waitForFunction(n=>window.foregroundReadTest.reads.length===n,count);
+    await p.evaluate(()=>{const c=window.foregroundReadTest;c.owner=c.state.repo;});
+    assert.equal(await p.locator("#sync i.busy").count(),1);
+    const take = (index,error=false) => p.evaluate(([i,e])=>window.foregroundReadTest.reads[i](e),[index,error]);
+    const expectForeground = async () => {
+      await p.waitForFunction(()=>!document.querySelector("#sync i.busy") &&
+        document.querySelector("[data-gift-mode=actual]")?.getAttribute("aria-pressed")==="true");
+      assert.equal(await p.evaluate(()=>{
+        const c=window.foregroundReadTest;
+        return c.state.repo===c.owner && !c.state.model.light && c.state.model!==c.first;
+      }),true);
+    };
+    if (mode === "foreground-already-running") {
+      await p.evaluate(()=>window.startIdleRead());
+      assert.equal(await p.evaluate(()=>window.foregroundReadTest.reads.length),1);
+      await take(0);
+      await expectForeground();
+    } else if (mode === "foreground-first") {
+      await take(1);
+      await expectForeground();
+      await take(0);
+    } else {
+      const broken = mode === "obsolete-idle-error";
+      const began = broken ? null : p.waitForRequest(r=>r.url().includes("/commits?per_page=1"));
+      await take(0,broken);
+      await began;
+      await p.waitForLoadState("networkidle");
+      assert.equal(await p.evaluate(()=>{
+        const c=window.foregroundReadTest;
+        return c.state.repo===c.owner && c.state.model===c.first;
+      }),true);
+      assert.equal(await p.locator("#sync i.busy").count(),1);
+      await take(1);
+      await expectForeground();
+    }
+    await p.waitForLoadState("networkidle");
+    await expectForeground();
+    assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
+    assert.equal(await from.getAttribute("aria-valuetext"),date);
+    assert.equal(mock.seen.filter(x=>x.method==="POST").length,0,"헤더에서 다시 읽기는 수집을 실행하지 않는다");
+    assert.deepEqual(mock.unexpected,[]);
+  }));
+}
