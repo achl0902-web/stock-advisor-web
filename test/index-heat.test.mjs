@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { indexNames, indexObservation, indexPoint } from "../src/index-heat.js";
+import { indexChart, indexMember, indexNames, indexObservation, indexPoint } from "../src/index-heat.js";
 import { indexDemoTime } from "./fixtures/index-preview.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/index-heat-wire.json", import.meta.url)));
@@ -74,4 +74,32 @@ test("지수 구성 효력·이전 종가·장중/마감 관측·제공 지연�
   assert.equal(indexObservation(close, time).session, "정규장 마감 검증");
   assert.equal(indexObservation(live, time + 600_000).session, "이전 장중 관측");
   assert.equal(indexPoint({}, "nasdaq100", time), null);
+});
+
+
+test("국내 원본에 차트가 없을 때 동일 코드·시장·허용된 기존 문서만 선택한다", () => {
+  const raw = {id:"KR/XKRX/test/KRW",market:"KR",listing:"XKRX",sym:"000123",name:"합성 코드"};
+  const item = {kind:"heat",country:"KR",sym:"000123.KS",col:"heatbars",doc:"kr-2"};
+  const parsed = indexMember(raw,"kospi200");
+  const files = new Map([["heatbars--kr-2.json","blob"]]);
+  const resolve = (r=parsed,v=item,f=files,country="KR") => indexChart(r,country,new Map([["000123.KS",v]]),f);
+  assert.equal(resolve(),"000123.KS");
+  assert.equal(resolve(parsed,item,null),null,"the staging candidate cannot infer charts");
+  assert.equal(resolve(parsed,item,new Map()),null,"no published archive");
+  assert.equal(resolve(parsed,item,files,"US"),null);
+  for(const bad of [
+    {...item,sym:"000125.KS"},{...item,sym:"000123.KQ"},{...item,country:"US"},{...item,kind:"macro"},
+    {...item,col:"bars"},{...item,doc:123},{...item,doc:"../kr-2"},
+  ]) assert.equal(resolve(parsed,bad),null);
+  for(const explicit of [null,"000123.KQ","000125.KS"]) {
+    assert.equal(resolve(indexMember({...raw,chart_ref:explicit},"kospi200")),null);
+  }
+  assert.equal(resolve(indexMember({...raw,sym:"00A123"},"kospi200")),null);
+  assert.equal(indexMember(raw,"kosdaq150").localChart,null,"mixed KRX venue does not imply KOSDAQ");
+  const q=indexMember({...raw,listing:"XKOS"},"kosdaq150");
+  assert.equal(q.localChart,"000123.KQ");
+  assert.equal(resolve(q),null,"an existing KOSPI chart cannot satisfy a KOSDAQ constituent");
+  const qWatch = {...item,sym:"000123.KQ",kind:"watch",col:"bars",doc:"kq-1"};
+  const recent = new Map([["barsrecent--kq-1.json","actual-archive-on-tree"]]);
+  assert.equal(indexChart(q,"KR",new Map([[qWatch.sym,qWatch]]),recent),"000123.KQ");
 });

@@ -1,5 +1,5 @@
-// The live stock map and the closed-session sample can refer to different days.
-// Never infer signs, membership or a reference session from legacy rounded tiles.
+// Legacy sample parsing, intentionally not used as a benchmark fallback.
+// The benchmark view shares only the signed return formatter.
 const clean = v => typeof v === "string" ? v.trim() : "";
 const positive = v => Number.isFinite(v) && v > 0;
 const day = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v))

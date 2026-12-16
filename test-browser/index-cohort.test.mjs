@@ -60,7 +60,7 @@ async function setup(run, { width = 390, allow = true, observed = true, mutate =
     assert.equal(io.seen.filter(r => io.feedBlobs.includes(r.path.slice("git/blobs/".length))).length, 0);
     await page.getByRole("tab", { name:"히트맵" }).click();
     const heat = page.locator(".heat");
-    await heat.getByRole("group", { name:koreaOnly ? "히트맵 시장" : "지수 선택" })
+    await heat.getByRole("group", { name:"지수 선택" })
       .getByRole("button", { name:"코스피 200",exact:true }).waitFor();
     await run(page, heat, io);
     assert.deepEqual(io.unexpected, []);
@@ -69,23 +69,35 @@ async function setup(run, { width = 390, allow = true, observed = true, mutate =
   } finally { await browser.close(); await srv.close(); }
 }
 
-const breadth = h => h.locator(".heat-counts:visible b").evaluateAll(xs => xs.map(x => +x.textContent.replaceAll(",", "")));
+const breadth = (h, scope = false) => h.locator(scope ? ".heat-scope-breadth b" : ".heat-breadth:not(.heat-scope-breadth) b")
+  .evaluateAll(xs => xs.map(x => x.textContent === "—" ? null : +x.textContent.replaceAll(",", "")));
+const wait = (h, phase = "ready") => h.locator(`.heat-index-canvas[data-state="${phase}"]`).waitFor();
+async function info(h) {
+  const trigger = h.getByRole("button", {name:"히트맵 정보"});
+  if (await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
+  return h.locator(".heat-index-basis").innerText();
+}
 const focused = async (p, el) => p.waitForFunction(node => node === document.activeElement, await el.elementHandle());
 
 test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모·원천 미확인·차트 복귀", { timeout:90_000 }, () =>
   setup(async (p,h,io) => {
-    assert.match(await h.locator(".heat-index-basis").innerText(), /정규장 마감 검증/);
-    let before = io.seen.filter(r => r.method === "GET").length;
+    await wait(h);
+    const reads = () => io.seen.filter(r => r.method === "GET" && io.feedBlobs.includes(r.path.slice("git/blobs/".length)));
+    assert.deepEqual(reads().map(r => r.path),["git/blobs/" + io.feedBlobs[1]]);
+    await group(h, "나스닥 100").click();
+    await wait(h);
+    assert.match(await info(h), /정규장 마감 검증/);
+    assert.deepEqual(reads().map(r => r.path),[...io.feedBlobs].reverse().map(sha=>"git/blobs/"+sha));
     await group(h, "코스피 200").click();
-    await h.getByText("원천 시각 미확인").waitFor();
-    assert.equal(io.seen.filter(r => r.method === "GET").length, before + 1, "one private KR shard, no eager provider or history");
-    const k = await h.locator(".heat-index-basis").innerText();
+    await wait(h);
+    assert.equal(reads().length,2,"one private shard per chosen market, no reload of the same one");
+    const k = await info(h);
     assert.match(k, /구성증권 4개.*시세 집계 2개.*시세 누락 2개/s);
     assert.match(k, /수신 구간.*11:59:00 ~ 11:59:20 KST/s);
     assert.match(k, /제공 지연 미확인.*비교 거래일 미확인/s);
     assert.doesNotMatch(k, /장중 관측|마감 검증|지연 없음/);
     assert.deepEqual(await breadth(h), [0,1,1]);
-    assert.match(await h.locator(".heat-breadth:visible").innerText(), /유효 2\/4 · 시세 누락 2/);
+    assert.match(await h.locator(".market-heat-summary").innerText(), /수집 2\/4종목/);
 
     const insurance = h.locator(".heat-list button[data-sector='손해보험']");
     assert.match(await insurance.innerText(), /0\/2.*미확인/s);
@@ -96,14 +108,14 @@ test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모
     assert.equal(await h.locator(".heat-nested").getAttribute("data-area"), "equal");
     await insurance.focus(); await p.keyboard.press("Enter");
     await focused(p, h.locator(".heat-detail button"));
-    assert.match(await h.locator(".heat-sample").innerText(), /유효 0\/2 · 시세 누락 2/);
-    assert.equal(await h.locator(".heat-counts:visible").count(), 0);
+    assert.deepEqual(await breadth(h, true), [null,null,null]);
+    assert.deepEqual(await breadth(h), [0,1,1]);
     assert.equal(await h.locator(".heat-index-list").getByText("시세 없음", { exact:true }).count(), 2);
     await p.keyboard.press("Escape"); await focused(p, insurance);
 
     const sector = h.locator(".heat-list button[data-sector='반도체 장비']");
     await sector.click();
-    assert.deepEqual(await breadth(h), [0,0,1]);
+    assert.deepEqual(await breadth(h, true), [0,0,1]);
     const chart = h.getByRole("button", {name:/합성 반도체/}).last();
     await chart.focus(); await p.keyboard.press("Enter");
     await focused(p,p.locator(".heat-return"));
@@ -120,40 +132,36 @@ test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모
     assert.equal(await h.locator(".heat-index-list li").count(), 1);
     assert.match(await h.locator(".heat-index-list li").innerText(), /시세 없음/);
     await group(h, "코스닥 150").click();
-    await h.getByText("시세를 확인할 수 없습니다.", { exact:true }).waitFor();
-    assert.equal(await h.locator(".heat-counts:visible").count(), 0);
+    await wait(h, "unavailable");
+    assert.deepEqual(await breadth(h), [null,null,null]);
     assert.match(await h.locator(".heat-index-list").innerText(), /합성 코스닥 구성.*시세 없음/s);
 
     await group(h, "코스피 200").click();
     await p.clock.fastForward(15 * 60_000);
-    await h.getByText("코스피 200 시세의 유효 기간이 지났습니다.", { exact:true }).waitFor();
-    assert.equal(await h.locator(".heat-rail:visible").count(), 0);
+    await wait(h, "expired");
+    assert.equal(await h.locator(".heat-rail:visible i").count(), 0);
   }));
 
-test("국내 한정 진입은 US 파일이 있어도 읽지 않고 기존 미국 주요 종목과 차트 경로를 유지한다", {timeout:90000}, () =>
+test("국내 한정 진입은 US 파일을 읽지 않고 미국 두 탭을 같은 빈 틀에 둔다", {timeout:90000}, () =>
   setup(async (p,h,io) => {
     const [us,kr] = io.feedBlobs, paths = () => io.seen.filter(r => r.method === "GET").map(r => r.path);
-    const picker = h.getByRole("group",{name:"히트맵 시장"});
-    assert.deepEqual(await picker.getByRole("button").allTextContents(), ["코스피 200","코스닥 150","미국 주요 종목"]);
-    await h.getByText("원천 시각 미확인",{exact:true}).waitFor();
+    const picker = h.getByRole("group",{name:"지수 선택"});
+    assert.deepEqual(await picker.getByRole("button").allTextContents(), ["코스피 200","코스닥 150","S&P 500","나스닥 100"]);
+    await wait(h);
     assert.deepEqual(await breadth(h), [0,1,1]);
     assert.equal(paths().filter(path => path === "git/blobs/" + kr).length,1);
     assert.ok(!paths().includes("git/blobs/" + us));
-    assert.match(await h.locator(".heat-index-basis").innerText(), /수신 구간.*KST.*원천 시각 미확인.*제공 지연 미확인/s);
-    await picker.getByRole("button",{name:"미국 주요 종목",exact:true}).click();
-    await h.getByRole("heading",{name:"시장 히트맵",exact:true}).waitFor();
-    assert.equal(await h.getByRole("button",{name:"종목별",exact:true}).getAttribute("aria-pressed"),"true");
-    assert.equal(await h.locator(".heat-index-basis").count(),0);
-    assert.equal(await h.getByRole("button",{name:/나스닥 100|S&P 500/}).count(),0);
-    const legacy = h.locator(".heat-list button").first();
-    await legacy.focus(); await p.keyboard.press("Enter");
-    await focused(p,p.locator(".heat-return"));
-    await p.locator(".chart-host canvas").first().waitFor();
-    await p.locator(".heat-return").click();
-    await focused(p,legacy);
+    assert.match(await info(h), /수신 구간.*KST.*원천 시각 미확인.*제공 지연 미확인/s);
+    for (const label of ["S&P 500", "나스닥 100"]) {
+      await picker.getByRole("button",{name:label,exact:true}).click();
+      await wait(h, "pending_verification");
+      assert.equal(await h.getByRole("heading",{name:"시장 히트맵",exact:true}).count(),1);
+      assert.equal(await h.getByRole("button",{name:/주요 종목|종목별|섹터별/}).count(),0);
+      assert.deepEqual(await breadth(h),[null,null,null]);
+    }
     await picker.getByRole("button",{name:"코스닥 150",exact:true}).click();
-    await h.getByText("시세를 확인할 수 없습니다.",{exact:true}).waitFor();
-    assert.equal(await h.locator(".heat-rail:visible").count(),0);
+    await wait(h, "unavailable");
+    assert.equal(await h.locator(".heat-rail:visible i").count(),0);
     assert.ok(!paths().includes("git/blobs/" + us));
     assert.equal(paths().filter(path => path === "git/blobs/" + kr).length,1);
   }, {koreaOnly:true,noCloseSample:true}));
@@ -161,9 +169,10 @@ test("국내 한정 진입은 US 파일이 있어도 읽지 않고 기존 미국
 test("부족한 시세는 측정된 구성만 남기고 지도·분포는 숨긴다", { timeout:90_000 }, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByText("시세가 충분하지 않아 지도·분포를 표시하지 않습니다.").waitFor();
-    assert.equal(await h.locator(".heat-map").count(), 0);
-    assert.equal(await h.locator(".heat-rail:visible").count(), 0);
+    await wait(h, "insufficient");
+    assert.equal(await h.locator(".heat-map.heat-map-empty").count(), 1);
+    assert.equal(await h.locator(".nested-stock").count(), 0);
+    assert.equal(await h.locator(".heat-rail:visible i").count(), 0);
     assert.equal(await h.locator(".heat-mode").count(), 0);
     assert.equal(await h.locator(".heat-index-list li").count(), 4);
     assert.equal(await h.locator(".heat-body svg").count(), 0);
@@ -172,16 +181,17 @@ test("부족한 시세는 측정된 구성만 남기고 지도·분포는 숨긴
 test("v1 활성화만으로는 수신 코호트를 자동 승인하지 않는다", { timeout:90_000 }, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByText(/코스피 200 구성증권과 시세를 확인할 수 없어/).waitFor();
+    await wait(h, "unavailable");
     assert.equal(await h.getByText("원천 시각 미확인").count(), 0);
     await group(h, "나스닥 100").click();
-    assert.match(await h.locator(".heat-index-basis").innerText(), /정규장 마감 검증/);
+    await wait(h);
+    assert.match(await info(h), /정규장 마감 검증/);
   }, { allow:false }));
 
 test("7테마와 iPhone 320·390·430·가로에서 시각·분모·누락 표기가 넘치지 않는다", { timeout:120_000 }, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByText("원천 시각 미확인").waitFor();
+    await wait(h);
     assert.equal(await h.locator(".heat-mode").count(), 0);
     for (const [width,height] of [[320,568],[390,844],[430,932],[844,390]]) {
       await p.setViewportSize({width,height});
@@ -193,7 +203,7 @@ test("7테마와 iPhone 320·390·430·가로에서 시각·분모·누락 표�
             list:list.scrollWidth - list.clientWidth, count:node.querySelectorAll(".heat-index-list li").length };
         });
         assert.ok(size.overflow <= 1 && size.list <= 1 && size.count === 4, JSON.stringify({theme,width,height,size}));
-        assert.match(await h.locator(".heat-index-basis").innerText(), /원천 시각 미확인/);
+        assert.match(await info(h), /원천 시각 미확인/);
       }
     }
   }, { width:320 }));
@@ -201,7 +211,7 @@ test("7테마와 iPhone 320·390·430·가로에서 시각·분모·누락 표�
 test("명시된 상위 지도는 중복 없이 분모를 합치고 원 업종과 차트의 복귀점을 보존한다", {timeout:90_000}, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByRole("group", {name:"코스피 200 구성종목의 상위 분류 지도"}).waitFor();
+    await h.getByRole("group", {name:"코스피 200 구성종목 지도"}).waitFor();
     assert.deepEqual(await breadth(h), [0,1,1]);
     const tech=h.locator(".heat-list button[data-sector='정보기술']");
     assert.match(await tech.innerText(),/2\/2.*\+0\.63%/s);
@@ -216,8 +226,8 @@ test("명시된 상위 지도는 중복 없이 분모를 합치고 원 업종과
     await p.locator(".chart-host canvas").first().waitFor();
     await p.locator(".heat-return").click(); await focused(p,chart);
     await p.keyboard.press("Escape"); await focused(p,tech);
-    await h.locator(".heat-index-basis summary").click();
-    assert.match(await h.locator(".heat-index-basis details").innerText(),/상위 분류.*합성 분류 출처.*세부 업종/s);
+    await info(h);
+    assert.match(await info(h),/상위 분류.*합성 분류 출처.*세부 업종/s);
   }, {mutate(f) {
     const raw=ko(f);
     raw.grouping={provider:"합성 분류 출처",source_url:"https://example.invalid/hierarchy",
@@ -233,9 +243,9 @@ test("명시된 상위 지도는 중복 없이 분모를 합치고 원 업종과
 test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분모 및 키보드 위치를 보존한다", {timeout:90_000}, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByRole("group", { name:"코스피 200 구성종목의 투자 분류 지도" }).waitFor();
+    await h.getByRole("group", { name:"코스피 200 구성종목 지도" }).waitFor();
     assert.deepEqual(await breadth(h), [0,1,1]);
-    assert.match(await h.locator(".heat-index-basis").innerText(),/합성 투자산업 분류.*구성·분류·시세 출처/s);
+    assert.match(await info(h),/업종 분류.*합성 투자산업 분류/s);
     const tech=h.locator(".heat-list button[data-sector='첨단 제조']");
     await tech.focus(); await p.keyboard.press("Enter");
     await focused(p,h.getByRole("button",{name:/전체 투자 분류/}));
@@ -244,7 +254,7 @@ test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분
     await optics.focus(); await p.keyboard.press("Enter");
     await focused(p, h.locator(".heat-detail button"));
     assert.equal(await h.locator(".nested-stock").count(), 1);
-    assert.deepEqual(await breadth(h), [0,0,1]);
+    assert.deepEqual(await breadth(h, true), [0,0,1]);
     await p.keyboard.press("Escape"); await focused(p, optics);
     assert.deepEqual(await breadth(h), [0,1,1]);
     await h.getByRole("searchbox").fill("X041");
@@ -257,7 +267,7 @@ test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분
     await p.locator(".heat-return").click(); await focused(p,instrument);
     await p.keyboard.press("Escape"); await focused(p,tech);
     await h.locator(".heat-list button[data-sector='보험 서비스']").click();
-    assert.match(await h.locator(".heat-sample").innerText(),/유효 0\/2 · 시세 누락 2/);
+    assert.deepEqual(await breadth(h, true), [null,null,null]);
     assert.equal(await h.locator(".heat-index-list").getByText("시세 없음", {exact:true}).count(),2);
     assert.match(await h.locator(".heat-index-list").innerText(),/공식 업종: Fictional Official Property Insurance · 합성 공식 출처/);
     for (const theme of palettes) {
@@ -269,9 +279,10 @@ test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분
 test("근거 일부가 빠진 투자 분류는 공식 섹터·시세·전체 분모를 그대로 남긴다", {timeout:90_000}, () =>
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
-    await h.getByText("투자 분류 근거가 불완전해 기존 분류를 표시합니다.",{exact:true}).waitFor();
+    await wait(h);
+    assert.match(await info(h), /투자 분류 근거가 불완전해 기존 분류를 표시합니다/);
     assert.equal(await h.getByText("합성 투자산업 분류",{exact:true}).count(),0);
-    assert.match(await h.locator(".heat-index-basis").innerText(),/구성증권 4개.*시세 집계 2개.*시세 누락 2개/s);
+    assert.match(await info(h),/구성증권 4개.*시세 집계 2개.*시세 누락 2개/s);
     assert.deepEqual(await breadth(h), [0,1,1]);
     assert.ok(await h.locator(".heat-list button[data-sector='반도체 장비']").count());
     assert.equal(await h.locator(".heat-list button[data-sector='첨단 제조']").count(),0);

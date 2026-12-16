@@ -21,6 +21,16 @@ async function stage(options, work) {
         if (options.onlyUS) delete board["index-heatmap-kr.json"];
         if (options.badFile) board["index-heatmap-us.json"] = "not valid JSON";
       } });
+    const fixedRepo = "https://api.github.com/repos/achl0902-web/stock-advisor", familyReads = [];
+    if (options.family) await c.route(fixedRepo, route => {
+      const headers = { "access-control-allow-origin": origin,
+        "access-control-allow-headers": "authorization,accept", "access-control-allow-methods": "GET,OPTIONS" };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      assert.equal(route.request().method(), "GET");
+      assert.equal(route.request().headers().authorization, "Bearer SHARE_CANARY_TOKEN");
+      familyReads.push(route.request().url());
+      return route.fulfill({ status: 404, headers });
+    });
     const p = await c.newPage(), errors = [];
     p.on("pageerror", error => errors.push(error.message));
     p.setDefaultTimeout(12000);
@@ -33,16 +43,28 @@ async function stage(options, work) {
       await p.locator(".heat").waitFor();
     };
     await work({ p, origin, io, reads, enterHeat });
+    assert.ok(familyReads.every(url => url === fixedRepo));
+    assert.ok(familyReads.length <= (options.family ? 1 : 0));
     assert.deepEqual(errors, []);
     assert.deepEqual(io.unexpected, []);
     assert.ok(io.seen.every(r => ["GET", "OPTIONS"].includes(r.method)));
   } finally { await browser.close(); await server.close(); }
 }
 const indexGroup = p => p.getByRole("group", { name: "지수 선택", exact: true });
-async function settled(p) { await p.waitForLoadState("networkidle"); }
+const choose = (p, label) => indexGroup(p).getByRole("button", {name:label,exact:true}).click();
+const state = (p, phase) => p.locator(`.heat-index-canvas[data-state="${phase}"]`).waitFor();
+const settled = p => p.waitForLoadState("networkidle");
+
+async function noData(p) {
+  assert.equal(await p.getByRole("heading",{name:"시장 히트맵",exact:true}).count(),1);
+  assert.deepEqual(await indexGroup(p).locator("button").allTextContents(),["코스피 200","코스닥 150","S&P 500","나스닥 100"]);
+  assert.equal(await p.locator(".heat").getByRole("button",{name:/주요 종목|종목별|섹터별/}).count(),0);
+  assert.deepEqual(await p.locator(".heat-counts b").allTextContents(),["—","—","—"]);
+  assert.equal(await p.locator(".nested-stock, .heat-rail i, .market-heat-summary time").count(),0);
+}
 
 test("자산과 시장 첫 화면에는 지수 파일 요청 없음; 히트맵을 연 지역만 사설 파일을 읽는다", { timeout: 60000 }, () =>
-  stage({ pref: profile }, async ({ p, origin, reads, enterHeat }) => {
+  stage({ pref: profile }, async ({ p, origin, io, reads, enterHeat }) => {
     await p.goto(origin + "/log.html#/assets");
     await p.locator(".period-dock .slider").waitFor();
     await settled(p);
@@ -52,20 +74,21 @@ test("자산과 시장 첫 화면에는 지수 파일 요청 없음; 히트맵�
     await settled(p);
     assert.deepEqual(reads(), []);
     await enterHeat();
-    const group = indexGroup(p);
-    await group.waitFor();
-    assert.equal(reads().length, 2, "one private repo check and one US blob");
-    await group.getByRole("button", { name: "S&P 500", exact: true }).click();
-    assert.equal(reads().length, 2);
-    await group.getByRole("button", { name: "코스피 200", exact: true }).click();
-    await p.getByText("정규장 장중 관측", { exact: true }).waitFor();
-    assert.equal(reads().length, 3, "one KR blob only after selection");
+    const [us, kr]=io.feedBlobs, repo="/repos/synthetic/synthetic";
+    await state(p,"ready");
+    assert.deepEqual(reads(),[repo,"git/blobs/"+kr],"private repo check and selected KR blob only");
+    await choose(p,"코스닥 150");
+    await state(p,"ready");
+    assert.deepEqual(reads(),[repo,"git/blobs/"+kr],"other KR index reuses its market file");
+    await choose(p,"S&P 500");
+    await state(p,"ready");
+    assert.deepEqual(reads(),[repo,"git/blobs/"+kr,"git/blobs/"+us],"only the newly chosen US blob");
     await p.locator('#tabbar a[data-tab="assets"]').click();
     await p.locator(".period-dock .slider").waitFor();
-    assert.equal(reads().length, 3);
+    assert.equal(reads().length,3);
   }));
 
-test("비활성·다른 저장소·인라인 삽입·공개 저장소·가족·손상 파일은 기존 표본 유지", { timeout: 90000 }, async () => {
+test("비활성·다른 저장소·인라인 삽입·공개 저장소·가족·손상 파일은 같은 화면에 집계를 보류", { timeout: 90000 }, async () => {
   for (const [options, expected] of [
     [{}, 0],
     [{ pref: { ...profile, repo: "another" } }, 0],
@@ -80,12 +103,11 @@ test("비활성·다른 저장소·인라인 삽입·공개 저장소·가족·�
         && (options.badFile ? io.feedBlobs.some(sha => r.url().endsWith("/git/blobs/" + sha))
           : r.url() === "https://api.github.com/repos/synthetic/synthetic")) : null;
       await enterHeat();
+      if (options.badFile) await choose(p,"S&P 500");
       await done;
       await settled(p);
-      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      // The inactive candidate must continue to show the separately labelled stock sample.
-      assert.equal(await indexGroup(p).count(), 0);
-      assert.equal(await p.getByRole("button", { name: "코스피 주요 종목" }).count(), 1);
+      await p.locator(".heat-map-empty").waitFor();
+      await noData(p);
       assert.equal(reads().length, expected);
     });
   }
@@ -96,21 +118,25 @@ test("만료 시 성공했던 집계도 숨기고 동일 파일을 자동 재요
     async ({ p, origin, reads, enterHeat }) => {
       await p.goto(origin + "/log.html#/market");
       await enterHeat();
-      await indexGroup(p).waitFor();
+      await choose(p,"S&P 500");
+      await state(p,"ready");
       const before = reads();
       assert.equal(before.length, 2);
       await p.clock.fastForward(61_000);
-      await indexGroup(p).waitFor({ state: "hidden" });
-      await p.getByRole("button", { name: "코스피 주요 종목" }).waitFor();
+      await state(p,"expired");
+      await noData(p);
+      assert.equal(await indexGroup(p).getByRole("button",{name:"S&P 500",exact:true}).getAttribute("aria-pressed"),"true");
       assert.deepEqual(reads(), before);
     }));
-
 
 test("다른 보드 커밋의 늦은 관측을 새 시세로 승격하거나 예전 집계를 그대로 두지 않는다", { timeout: 60000 }, () =>
   stage({ pref: profile, onlyUS: true }, async ({ p, origin, io, reads, enterHeat }) => {
     await p.goto(origin + "/log.html#/market");
     await enterHeat();
-    await indexGroup(p).waitFor();
+    await choose(p,"S&P 500");
+    await state(p,"ready");
+    const info=p.locator(".heat").getByRole("button",{name:"히트맵 정보"});
+    await info.click();
     assert.match(await p.locator(".heat-index-basis").innerText(), /2026-12-15 16:00 ET/);
     assert.equal(reads().length, 2);
     await p.locator('#tabbar a[data-tab="assets"]').click();
@@ -126,8 +152,9 @@ test("다른 보드 커밋의 늦은 관측을 새 시세로 승격하거나 예
     const response = p.waitForResponse(r => r.request().method() === "GET" && r.url().endsWith("/git/blobs/" + newSha));
     await p.locator('#tabbar a[data-tab="sise"]').click();
     await response;
-    await indexGroup(p).waitFor({ state: "hidden" });
-    await p.getByRole("button", { name: "코스피 주요 종목" }).waitFor();
+    await p.locator(".heat-map-empty").waitFor();
+    await noData(p);
     assert.equal(reads().length, 4);
-    assert.equal(await p.locator(".heat-index-basis").count(), 0);
+    if (await info.getAttribute("aria-expanded") === "false") await info.click();
+    assert.doesNotMatch(await p.locator(".heat-index-basis").innerText(), /2026-12-1[45]|정규장 마감 검증/);
   }));
