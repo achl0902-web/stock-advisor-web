@@ -159,3 +159,35 @@ test("7테마와 iPhone 320·390·430·가로에서 시각·분모·누락 표�
       }
     }
   }, { width:320 }));
+
+test("명시된 상위 지도는 중복 없이 분모를 합치고 원 업종과 차트의 복귀점을 보존한다", {timeout:90_000}, () =>
+  setup(async (p,h) => {
+    await group(h, "코스피 200").click();
+    await h.getByRole("group", {name:"코스피 200 구성종목의 상위 분류 지도"}).waitFor();
+    assert.deepEqual(await breadth(h), [0,1,1]);
+    const tech=h.locator(".heat-list button[data-sector='정보기술']");
+    assert.match(await tech.innerText(),/2\/2.*\+0\.63%/s);
+    await tech.focus();
+    await p.keyboard.press("Enter");
+    await focused(p,h.getByRole("button",{name:/전체 상위 분류/}));
+    assert.match(await h.locator(".heat-index-list").innerText(),/9SYN01 · 반도체 장비/s);
+    assert.match(await h.locator(".heat-index-list").innerText(),/9SYN03 · 정밀 계측/s);
+    const chart=h.locator(".heat-index-list li button").filter({hasText:"9SYN01"});
+    await chart.focus(); await p.keyboard.press("Enter");
+    await focused(p,p.locator(".heat-return"));
+    await p.locator(".chart-host canvas").first().waitFor();
+    await p.locator(".heat-return").click(); await focused(p,chart);
+    await p.keyboard.press("Escape"); await focused(p,tech);
+    await h.locator(".heat-index-basis summary").click();
+    assert.match(await h.locator(".heat-index-basis details").innerText(),/상위 분류.*합성 분류 출처.*세부 업종/s);
+  }, {mutate(f) {
+    const raw=ko(f);
+    raw.grouping={provider:"합성 분류 출처",source_url:"https://example.invalid/hierarchy",
+      taxonomy:"합성 상위 산업",effective_date:"2026-12-10"};
+    raw.rows[2].sector=raw.sector_summary[2].sector="정밀 계측";
+    raw.rows[2].sector_group=raw.sector_summary[2].sector_group="정보기술";
+    raw.group_summary=[
+      {sector_group:"정보기술",eligible:2,excluded:0,counts:{down:0,flat:1,up:1},change_pct:0.625},
+      {sector_group:"금융",eligible:0,excluded:2,counts:{down:0,flat:0,up:0},change_pct:null},
+    ];
+  }}));

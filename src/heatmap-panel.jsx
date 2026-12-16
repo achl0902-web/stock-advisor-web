@@ -126,10 +126,10 @@ function SectorMap({ sectors, open, label = "섹터별 시가총액과 등락률
   </div>;
 }
 
-function SectorList({ sectors, open, roster = false }) {
+function SectorList({ sectors, open, roster = false, grouping = false }) {
   return <div className="heat-list">
-    <h3 className="heat-columns"><span>섹터</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
-    <ol aria-label={roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
+    <h3 className="heat-columns"><span>{grouping ? "상위 분류" : "섹터"}</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
+    <ol aria-label={grouping ? "전체 상위 분류, 평균이 확인된 그룹 먼저" : roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
       {sectors.map((s, i) => <li key={s.name}>
         <button type="button" data-sector={s.name} disabled={!roster && !s.rows.length} onClick={event => open(s, event.currentTarget)}>
           <span className="heat-name"><small>{roster ? (s.change === null ? "·" : i + 1) : s.rows.length ? i + 1 : "·"}</small>{s.name}</span>
@@ -346,6 +346,8 @@ function CohortBasis({ point, now }) {
       <p>수신 구간은 앱의 수집 시간으로, 제공사가 거래 가격을 관측한 시각이 아닙니다. 누락은 보합이 아니며 지도·평균·분포에 넣지 않습니다. 섹터 면적은 평균이 확인된 섹터만 비교합니다.</p>
       <p>구성 효력일 {point.effective} · <a href={point.rosterSource} target="_blank" rel="noopener noreferrer">{point.rosterProvider}</a>
         {point.source && <>{" · "}시세: <a href={point.source} target="_blank" rel="noopener noreferrer">{point.provider}</a></>}</p>
+      {point.grouping && <p>상위 분류: <a href={point.grouping.source} target="_blank" rel="noopener noreferrer">{point.grouping.provider}</a>
+        {" · "}{point.grouping.taxonomy} · {point.grouping.effective}. 종목 목록에는 원래 세부 업종을 표시합니다.</p>}
       <p>섹터 분류: {point.classification
         ? <><a href={point.classification.source} target="_blank" rel="noopener noreferrer">{point.classification.provider}</a> · {point.classification.taxonomy} · {point.classification.effective}</>
         : "검증된 분류 없음"}. 개별 업종을 확인하지 못한 종목은 미분류입니다.</p>
@@ -418,16 +420,16 @@ function IndexSectorPane({ point, ...stock }) {
       <div className={showMap ? "heat-body" : undefined}>
         {showMap && <div>
           {mapSectors.length > 0
-            ? <SectorMap sectors={mapSectors} open={open} label={point.label + " 구성종목의 섹터 지도"} />
+            ? <SectorMap sectors={mapSectors} open={open} label={point.label + (point.grouping ? " 구성종목의 상위 분류 지도" : " 구성종목의 섹터 지도")} />
             : <p className="heat-guide">평균을 표시할 수 있는 섹터가 없습니다.</p>}
           <Breadth label={point.label} counts={point.counts} localized coverage={point.measured ? point.total : undefined} />
         </div>}
-        <SectorList sectors={point.sectors} open={open} roster={point.measured} />
+        <SectorList sectors={point.sectors} open={open} roster={point.measured} grouping={!!point.grouping} />
       </div>
     </div>
     {selected && <>
       <div className="heat-detail">
-        <button ref={back} type="button" onClick={() => choose(null)}>‹ 전체 섹터</button>
+        <button ref={back} type="button" onClick={() => choose(null)}>{point.grouping ? "‹ 전체 상위 분류" : "‹ 전체 섹터"}</button>
         <h3>{selected.name} <b className={point.measured && selected.change === null ? "heat-missing" : tone(selected.change)}>{heatChange(selected.change)}</b></h3>
       </div>
       {point.measured && <p className="heat-guide">유효 {shareNumber(selected.rows.length)}/{shareNumber(selected.total)}

@@ -183,3 +183,73 @@ test("v2 공식 업종·그룹의 긴 명칭은 80자까지 허용하며 시세�
   old.indexes.kospi200.rows[0].sector = industry;
   assert.equal(indexPoint({ index_heatmap:old }, "kospi200", now).rows.find(r => r.sym === old.indexes.kospi200.rows[0].sym).sector, "미분류");
 });
+
+function applyGroupPolicy(raw) {
+  raw.quote_status = "observed_cohort";
+  raw.grouping = {
+    provider:"합성 상위 분류",
+    source_url:"https://example.invalid/grouping",
+    taxonomy:"합성 상위 산업 + 검증된 하위 분리",
+    effective_date:"2026-12-10",
+  };
+  raw.rows[2].sector = raw.sector_summary[2].sector = "정밀 계측";
+  raw.rows[2].sector_group = raw.sector_summary[2].sector_group = "정보기술";
+  raw.sector_summary[0].change_pct = 1.25;
+  raw.sector_summary[2].change_pct = 0;
+  raw.group_summary = [
+    {sector_group:"정보기술",eligible:2,excluded:0,counts:{down:0,flat:1,up:1},change_pct:0.625},
+    {sector_group:"금융",eligible:0,excluded:2,counts:{down:0,flat:0,up:0},change_pct:null},
+  ];
+  return raw;
+}
+
+test("명시적인 검증 상위 요약이 있을 때만 서로 겹치지 않는 상위 지도에 원 업종을 연결한다", () => {
+  const f = fresh(), raw = applyGroupPolicy(item(f));
+  let point = cohortPoint(f, "kospi200", now);
+  assert.equal(point.grouping.taxonomy, raw.grouping.taxonomy);
+  assert.deepEqual(point.sectors.map(s => [s.name,s.rows.length,s.total,s.change]), [
+    ["정보기술",2,2,0.625],["금융",0,2,null],
+  ]);
+  assert.deepEqual(new Set(point.sectors.flatMap(s => s.members.map(r => r.id))), new Set(raw.rows.map(r=>r.id)));
+  assert.equal(point.sectors.flatMap(s => s.members).length, raw.membership.instrument_count);
+  assert.deepEqual(point.sectors[0].members.map(r=>r.sector).sort(), ["반도체 장비","정밀 계측"]);
+  assert.deepEqual(point.counts, {down:0,flat:1,up:1});
+  delete raw.group_summary;
+  assert.equal(cohortPoint(f, "kospi200", now), null, "an incomplete upper-policy response cannot claim a grouped map");
+  delete raw.grouping;
+  point = cohortPoint(f, "kospi200", now);
+  assert.equal(point.grouping, null);
+  assert.deepEqual(point.sectors.map(s=>s.name).sort(), ["반도체 장비","손해보험","정밀 계측"]);
+});
+
+test("상위 분류 출처·중복·분모·누락·수익률을 검산하고 미확인 상위 분류는 색칠하지 않는다", () => {
+  for (const mutate of [
+    raw => raw.grouping = null,
+    raw => raw.grouping.source_url = "http://example.invalid/",
+    raw => raw.grouping.effective_date = "2026-12-17",
+    raw => raw.group_summary[0].change_pct = 1.25,
+    raw => raw.group_summary[0].eligible = 1,
+    raw => raw.group_summary[0].counts.up = 2,
+    raw => raw.group_summary[1].sector_group = raw.group_summary[0].sector_group,
+    raw => raw.group_summary.push({ ...raw.group_summary[0] }),
+    raw => raw.group_summary[1].change_pct = 0,
+    raw => { raw.rows[0].sector_group = null; raw.sector_summary[0].sector_group = null; },
+    raw => raw.group_summary[1].sector_group = null,
+    raw => { raw.quote_status = "insufficient_coverage"; raw.sector_summary[0].change_pct = raw.sector_summary[2].change_pct = null; },
+    raw => {
+      raw.rows[2].quote = null; raw.eligible--; raw.excluded++; raw.counts.flat--;
+      Object.assign(raw.sector_summary[2], {eligible:0,excluded:1,counts:{down:0,flat:0,up:0},change_pct:null});
+      Object.assign(raw.group_summary[0], {eligible:1,excluded:1,counts:{down:0,flat:0,up:1},change_pct:1.25});
+    },
+  ]) {
+    const f=fresh();
+    mutate(applyGroupPolicy(item(f)));
+    assert.equal(cohortPoint(f, "kospi200", now), null, String(mutate));
+  }
+  const f = fresh(), raw = applyGroupPolicy(item(f));
+  raw.rows[1].sector_group = raw.rows[3].sector_group = "상위 분류 미확인";
+  raw.group_summary[1].sector_group = raw.sector_summary[1].sector_group = "상위 분류 미확인";
+  const ungrouped = cohortPoint(f, "kospi200", now).sectors.find(s=>s.name==="상위 분류 미확인");
+  assert.equal(ungrouped.members.length, 2);
+  assert.equal(ungrouped.change, null);
+});

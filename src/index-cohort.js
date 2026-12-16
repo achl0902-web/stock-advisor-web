@@ -51,6 +51,47 @@ function safeMean(values) {
   return Math.abs(sum) <= Number.EPSILON * magnitude * values.length ? 0 : sum / values.length;
 }
 
+const UNKNOWN_ROOT = "상위 분류 미확인";
+const broadKey = group => group === UNKNOWN_ROOT ? null : group;
+const sortedSectors = (a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity)
+  || b.cap - a.cap || korean.compare(a.name, b.name);
+
+// The producer must explicitly attest a separately published broad
+// partition. Partial sector_group tags alone never change the current UI.
+function upperSectors(raw, grouping, members, observed) {
+  if (!grouping || !Array.isArray(raw.group_summary)) return null;
+  const groups = new Map(), checked = new Set();
+  for (const row of members) {
+    const key = broadKey(row.broad);
+    if (!groups.has(key)) groups.set(key, { name: key ?? UNKNOWN_ROOT,
+      rows: [], members: [], cap: 0, total: 0, counts: zero(), change: null });
+    const group = groups.get(key);
+    group.members.push(row);
+    group.total++;
+    if (row.change === null) continue;
+    group.rows.push(row);
+    group.cap += row.cap;
+    sign(group.counts, row.change);
+  }
+  if (raw.group_summary.length !== groups.size) return null;
+  for (const summary of raw.group_summary) {
+    const label = industryLabel(summary?.sector_group);
+    if (!summary || !label) return null;
+    const key = broadKey(label), group = groups.get(key);
+    if (!group || checked.has(key) || summary.eligible !== group.rows.length
+      || summary.excluded !== group.total - group.rows.length || !matches(group.counts, summary.counts)) return null;
+    checked.add(key);
+    if (summary.change_pct !== null) {
+      if (!key || !observed || !group.total || group.rows.length !== group.total || !validReturn(summary.change_pct)
+        || Math.abs(summary.change_pct - safeMean(group.rows)) > 1e-9) return null;
+      group.change = safeMean(group.rows);
+    }
+    group.rows.sort(bySize);
+    group.members.sort(bySize);
+  }
+  return [...groups.values()].sort(sortedSectors);
+}
+
 // Receipt cohorts never run through indexPoint() or the verified v1
 // price calendar. Receipt time and provider market time have different meanings.
 export function cohortPoint(wire, id, now = Date.now()) {
@@ -60,6 +101,8 @@ export function cohortPoint(wire, id, now = Date.now()) {
   const roster = provenance(m, raw?.trade_date);
   const classification = provenance(raw?.classification, raw?.trade_date, true);
   const capitalization = provenance(raw?.capitalization, raw?.trade_date);
+  const hasUpper = present(raw?.group_summary) || present(raw?.grouping);
+  const grouping = provenance(raw?.grouping, raw?.trade_date, true);
   const provider = plain(raw?.provider, 80), source = href(raw?.source_url);
   if (!raw || raw.id !== id || raw.market !== market || !statuses.has(status)
     || !day(raw.trade_date) || raw.trade_date > dateAt(now, market)
@@ -71,6 +114,7 @@ export function cohortPoint(wire, id, now = Date.now()) {
     || raw.return_basis === "verified_previous_close" && (!day(raw.previous_trade_date) || raw.previous_trade_date >= raw.trade_date)
     || raw.return_basis !== "verified_previous_close" && raw.previous_trade_date !== null
     || raw.classification !== null && !classification || raw.capitalization !== null && !capitalization
+    || hasUpper && (!classification || !grouping)
     || raw.weight_basis === "reference_cap" && !capitalization) return null;
   const timing = readTiming(raw, market, now);
   if (!timing) return null;
@@ -82,7 +126,7 @@ export function cohortPoint(wire, id, now = Date.now()) {
     const granular = industryLabel(input?.sector), broad = industryLabel(input?.sector_group);
     if (!row || ids.has(row.id) || listings.has(row.listing + ":" + row.sym)
       || input.sector !== null && (!classification || !granular)
-      || present(input.sector_group) && (!classification || !broad)
+      || present(input.sector_group) && (!classification || !broad) || hasUpper && !broad
       || q !== null && (!q || !available || !validReturn(q.change_pct)
         || !Number.isFinite(q.weight) || q.weight <= 0 || raw.weight_basis === "equal_cell" && q.weight !== 1)) return null;
     ids.add(row.id);
@@ -129,16 +173,18 @@ export function cohortPoint(wire, id, now = Date.now()) {
         || Math.abs(s.change_pct - safeMean(known.rows)) > 1e-9)) return null;
     summaries.set(key, s);
   }
-  const sectors = [...groups.values()].map(({ policyKeys, ...s }) => {
+  const industries = [...groups.values()].map(({ policyKeys, ...s }) => {
     const reliable = status === "observed_cohort" && s.rows.length > 0 && (present(published)
       ? [...policyKeys].every(key => summaries.get(key)?.change_pct !== null)
       : s.rows.length === s.total);
     return { ...s, rows: s.rows.sort(bySize), members: s.members.sort(bySize), change: reliable ? safeMean(s.rows) : null };
-  }).sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity) || b.cap - a.cap || korean.compare(a.name, b.name));
+  }).sort(sortedSectors);
+  const sectors = hasUpper ? upperSectors(raw, grouping, members, status === "observed_cohort") : industries;
+  if (!sectors) return null;
 
   return { label, id, market, measured: true, at: timing.to, ...timing,
     date: raw.trade_date, previous: raw.previous_trade_date, session: "cohort", quoteStatus: status,
-    returnBasis: raw.return_basis, basis: raw.weight_basis, provider, source, classification, capitalization,
+    returnBasis: raw.return_basis, basis: raw.weight_basis, provider, source, classification, capitalization, grouping,
     rosterProvider: roster.provider, rosterSource: roster.source, effective: roster.effective,
     total: m.instrument_count, eligible: raw.eligible, excluded: raw.excluded, counts,
     rows: rows.sort(bySize), members: members.sort(bySize), sectors };
