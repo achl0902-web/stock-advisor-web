@@ -33,15 +33,17 @@ function shard(observed) {
   return copy;
 }
 
-async function setup(run, { width = 390, allow = true, observed = true, mutate = () => {} } = {}) {
+async function setup(run, { width = 390, allow = true, observed = true, mutate = () => {},
+  koreaOnly = false, noCloseSample = false } = {}) {
   const srv = await serveDemo(), base = new URL(srv.url).origin, browser = await launchBrowser();
   try {
     const c = await browser.newContext({ viewport:{ width, height:844 }, isMobile:true, hasTouch:true, reducedMotion:"reduce" });
-    await c.addInitScript(cohort => localStorage.setItem("sa:index-heatmap:v1", JSON.stringify({
-      owner:"synthetic", repo:"synthetic", enabled:true, cohort,
-    })), allow);
+    await c.addInitScript(({cohort,koreaOnly}) => localStorage.setItem("sa:index-heatmap:v1", JSON.stringify({
+      owner:"synthetic", repo:"synthetic", enabled:true, cohort, ...(koreaOnly ? {region:"KR"} : {}),
+    })), {cohort:allow,koreaOnly});
     const io = await mockProduction(c, base, { expanded:true, f3History:true, fixedTime:indexDemoTime, configureBoard(board) {
-      addIndexPreview(board, verified);
+      const snap = addIndexPreview(board, verified);
+      if (noCloseSample) delete snap.heat_meta;
       indexBoardFiles(board);
       const raw = shard(observed);
       mutate(raw);
@@ -54,9 +56,12 @@ async function setup(run, { width = 390, allow = true, observed = true, mutate =
     await page.locator(".period-dock .slider").waitFor();
     assert.equal(io.seen.filter(r => io.feedBlobs.includes(r.path.slice("git/blobs/".length))).length, 0);
     await page.locator('#tabbar a[data-tab="sise"]').click();
+    await page.locator(".stage").waitFor();
+    assert.equal(io.seen.filter(r => io.feedBlobs.includes(r.path.slice("git/blobs/".length))).length, 0);
     await page.getByRole("tab", { name:"히트맵" }).click();
     const heat = page.locator(".heat");
-    await heat.getByRole("group", { name:"지수 선택" }).waitFor();
+    await heat.getByRole("group", { name:koreaOnly ? "히트맵 시장" : "지수 선택" })
+      .getByRole("button", { name:"코스피 200",exact:true }).waitFor();
     await run(page, heat, io);
     assert.deepEqual(io.unexpected, []);
     assert.deepEqual(errors, []);
@@ -120,6 +125,34 @@ test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모
     await h.getByText("코스피 200 시세의 유효 기간이 지났습니다.", { exact:true }).waitFor();
     assert.equal(await h.locator(".heat-rail:visible").count(), 0);
   }));
+
+test("국내 한정 진입은 US 파일이 있어도 읽지 않고 기존 미국 주요 종목과 차트 경로를 유지한다", {timeout:90000}, () =>
+  setup(async (p,h,io) => {
+    const [us,kr] = io.feedBlobs, paths = () => io.seen.filter(r => r.method === "GET").map(r => r.path);
+    const picker = h.getByRole("group",{name:"히트맵 시장"});
+    assert.deepEqual(await picker.getByRole("button").allTextContents(), ["코스피 200","코스닥 150","미국 주요 종목"]);
+    await h.getByText("원천 시각 미확인",{exact:true}).waitFor();
+    assert.deepEqual(await breadth(h), [0,1,1]);
+    assert.equal(paths().filter(path => path === "git/blobs/" + kr).length,1);
+    assert.ok(!paths().includes("git/blobs/" + us));
+    assert.match(await h.locator(".heat-index-basis").innerText(), /수신 구간.*KST.*원천 시각 미확인.*제공 지연 미확인/s);
+    await picker.getByRole("button",{name:"미국 주요 종목",exact:true}).click();
+    await h.getByRole("heading",{name:"시장 히트맵",exact:true}).waitFor();
+    assert.equal(await h.getByRole("button",{name:"종목별",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await h.locator(".heat-index-basis").count(),0);
+    assert.equal(await h.getByRole("button",{name:/나스닥 100|S&P 500/}).count(),0);
+    const legacy = h.locator(".heat-list button").first();
+    await legacy.focus(); await p.keyboard.press("Enter");
+    await focused(p,p.locator(".heat-return"));
+    await p.locator(".chart-host canvas").first().waitFor();
+    await p.locator(".heat-return").click();
+    await focused(p,legacy);
+    await picker.getByRole("button",{name:"코스닥 150",exact:true}).click();
+    await h.getByText("시세를 확인할 수 없습니다.",{exact:true}).waitFor();
+    assert.equal(await h.locator(".heat-rail:visible").count(),0);
+    assert.ok(!paths().includes("git/blobs/" + us));
+    assert.equal(paths().filter(path => path === "git/blobs/" + kr).length,1);
+  }, {koreaOnly:true,noCloseSample:true}));
 
 test("부족한 시세는 측정된 구성만 남기고 지도·분포는 숨긴다", { timeout:90_000 }, () =>
   setup(async (p,h) => {

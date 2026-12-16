@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { GithubBoard } from "../src/github-board.js";
-import { indexBlobSha, stagingRepository, verifiedIndexRows, INDEX_FEED_SETTING, INDEX_VIEW_BYTES } from "../src/index-board-wire.js";
+import { indexBlobSha, stagingRepository, stagingRegion, verifiedIndexRows, INDEX_FEED_SETTING, INDEX_VIEW_BYTES } from "../src/index-board-wire.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/index-heat-wire.json", import.meta.url)));
 const now = Date.parse("2026-12-16T03:00:00Z");
@@ -19,7 +19,11 @@ function us() {
 test("private index staging requires explicit exact repository opt-in, not a family or missing token", () => {
   const allow = { owner: "staging-user", repo: "private-review", enabled: true };
   assert.equal(stagingRepository(cfg, setting(allow)), "staging-user/private-review");
-  for (const invalid of [null, {}, { ...allow, enabled: "true" }, { ...allow, repo: "another" }])
+  assert.equal(stagingRegion(cfg, setting(allow)), null);
+  assert.equal(stagingRegion(cfg, setting({ ...allow, region: "KR" })), "KR");
+  assert.equal(stagingRepository(cfg, setting({ ...allow, region: "KR" })), "staging-user/private-review");
+  for (const invalid of [null, {}, { ...allow, enabled: "true" }, { ...allow, repo: "another" },
+    ...["US", "kr", "*", null, []].map(region => ({ ...allow, region }))])
     assert.equal(stagingRepository(cfg, setting(invalid)), null);
   assert.equal(stagingRepository({ ...cfg, share: true }, setting(allow)), null);
   assert.equal(stagingRepository({ ...cfg, token: "" }, setting(allow)), null);
@@ -109,6 +113,35 @@ test("reader uses fixed private repo metadata and the selected manifest blob onl
     globalThis.fetch = originalFetch;
     if (auth === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = auth;
+  }
+});
+
+test("한국 한정 선택은 두 파일이 있어도 US 직접 읽기를 네트워크 전에 차단한다", async () => {
+  const kr = "b".repeat(40), us = "a".repeat(40);
+  const previousFetch = globalThis.fetch, previousStorage = globalThis.localStorage;
+  const calls = [];
+  try {
+    globalThis.localStorage = setting({ owner:cfg.owner, repo:cfg.repo, enabled:true, cohort:true, region:"KR" });
+    globalThis.fetch = async uri => {
+      calls.push(uri);
+      return new Response(JSON.stringify(uri.endsWith(kr) ? {schema:2,indexes:{}} : {
+        private:true, visibility:"private", full_name:"staging-user/private-review",
+      }));
+    };
+    const board = new GithubBoard(cfg);
+    board.files = new Map([["index-heatmap-us.json", us], ["index-heatmap-kr.json", kr]]);
+    assert.equal(board.indexFile("US"), null);
+    assert.equal(await board.readIndexHeatmap("US", us), null);
+    assert.equal(await board.readIndexHeatmap("KR", us), null);
+    assert.deepEqual(calls, []);
+    assert.equal(board.indexFile("KR"), kr);
+    assert.deepEqual(await board.readIndexHeatmap("KR", kr), {schema:2,indexes:{}});
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(url => !url.endsWith(us)));
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
   }
 });
 

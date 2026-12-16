@@ -25,7 +25,8 @@ function stagingPreference(cfg, storage) {
   try {
     const preference = JSON.parse((storage ?? globalThis.localStorage)?.getItem(INDEX_FEED_SETTING) || "null");
     return preference?.enabled === true && repository(preference) === configured
-      ? { repo: configured, cohort: preference.cohort === true } : null;
+      && (!Object.hasOwn(preference, "region") || preference.region === "KR")
+      ? { repo: configured, cohort: preference.cohort === true, region: preference.region ?? null } : null;
   } catch {
     return null;
   }
@@ -37,6 +38,10 @@ export function stagingRepository(cfg, storage) {
 
 export function stagingCohort(cfg, storage) {
   return stagingPreference(cfg, storage)?.cohort === true;
+}
+
+export function stagingRegion(cfg, storage) {
+  return stagingPreference(cfg, storage)?.region ?? null;
 }
 
 export function indexBlobSha(files, region) {

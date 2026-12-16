@@ -2,6 +2,8 @@ import * as React from "react";
 import { indexNames } from "./index-heat.js";
 import { INDEX_FEED_SETTING, indexRegions, rememberIndexObservation, verifiedIndexRows } from "./index-board-wire.js";
 
+export const SAMPLE_US = "sample-us";
+
 const active = () => !window.saFamily && !window.saShell?.hidden && document.visibilityState === "visible";
 
 // Keep the optional wire outside the market snapshot, account models, price
@@ -14,7 +16,7 @@ export function useIndexBoard(board) {
   const history = React.useRef({ board: null, repo: null, latest: new Map() });
   const repo = board?.indexStagingRepository?.(), enabled = !!repo;
   const refs = Object.fromEntries(indexRegions.map(m => [m, enabled ? board.indexFile(m) : null]));
-  const allowCohort = !!board?.indexStagingCohort?.();
+  const allowCohort = !!board?.indexStagingCohort?.(), koreaOnly = board?.indexStagingRegion?.() === "KR";
   const now = Date.now(), values = {}, deadlines = [], expired = [];
   for (const region of indexRegions) {
     const slot = slots[region];
@@ -27,8 +29,9 @@ export function useIndexBoard(board) {
     }
   }
   const initial = Object.keys(indexNames).find(id => Object.hasOwn(values, id));
-  const chosen = choice ?? initial;
-  const region = chosen ? indexNames[chosen][1] : indexRegions.find(m => refs[m]
+  const allowed = choice === SAMPLE_US ? koreaOnly : (!koreaOnly || indexNames[choice]?.[1] === "KR");
+  const chosen = (allowed ? choice : null) ?? initial;
+  const region = chosen ? indexNames[chosen]?.[1] : indexRegions.find(m => refs[m]
     && (slots[m]?.board !== board || slots[m].repo !== repo || slots[m].sha !== refs[m] || slots[m].allowCohort !== allowCohort || slots[m].visit !== visit));
   const sha = refs[region];
   const stamp = slots[region];
@@ -73,5 +76,5 @@ export function useIndexBoard(board) {
     return () => clearTimeout(timeout);
   }, [deadline]);
 
-  return { points: initial ? values : null, choice: chosen, choose, expired };
+  return { points: initial ? values : null, choice: chosen, choose, expired, koreaOnly };
 }

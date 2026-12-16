@@ -4,7 +4,7 @@ import { treemap } from "@funnest/charts-viz";
 import { heatChange, heatSample, heatStocks } from "./heatmap.js";
 import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
 import { cohortObservation, cohortPoint } from "./index-cohort.js";
-import { useIndexBoard } from "./use-index-board.js";
+import { SAMPLE_US, useIndexBoard } from "./use-index-board.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const markets = [["us", "미국 주요 종목"], ["kr", "코스피 주요 종목"]];
@@ -283,6 +283,20 @@ function StockPane({ rows, sample, ...stock }) {
 function SampleHeatmapPanel({ snap, indexExpired, ...stock }) {
   const [market, chooseMarket] = React.useState("us");
   const [mode, chooseMode] = React.useState(() => snap.heat_meta ? "sector" : "stock");
+  return <section className="heat" aria-labelledby="heat-h">
+    <div className="heat-toolbar">
+      <header className="heat-head">
+        <h2 id="heat-h" className="panel-h">시장 히트맵</h2>
+        <Switch label="히트맵 보기" className="heat-mode" current={mode} choose={chooseMode} options={modes} />
+      </header>
+      <Switch label="히트맵 시장" className="heat-market" current={market} choose={chooseMarket} options={markets} />
+    </div>
+    {indexExpired && <p className="heat-warning heat-guide" role="status">지수 시세의 유효 기간이 지나 기존 표본을 표시합니다.</p>}
+    <SampleHeatmapContent {...stock} snap={snap} market={market} mode={mode} />
+  </section>;
+}
+
+function SampleHeatmapContent({ snap, market, mode, ...stock }) {
   const [, refreshClock] = React.useReducer(n => n + 1, 0);
   const sample = heatSample(snap, market);
   const rows = heatStocks(snap, market);
@@ -293,21 +307,12 @@ function SampleHeatmapPanel({ snap, indexExpired, ...stock }) {
       return () => clearTimeout(id);
     }
   }, [sample?.deadline]);
-  return <section className="heat" aria-labelledby="heat-h">
-    <div className="heat-toolbar">
-      <header className="heat-head">
-        <h2 id="heat-h" className="panel-h">시장 히트맵</h2>
-        <Switch label="히트맵 보기" className="heat-mode" current={mode} choose={chooseMode} options={modes} />
-      </header>
-      <Switch label="히트맵 시장" className="heat-market" current={market} choose={chooseMarket} options={markets} />
-    </div>
-    {indexExpired && <p className="heat-warning heat-guide" role="status">지수 시세의 유효 기간이 지나 기존 표본을 표시합니다.</p>}
-    {mode === "sector" ? <SectorPane key={market} {...stock} market={market} sample={sample} />
-      : <StockPane key={market} {...stock} market={market} rows={rows} sample={sample} />}
-  </section>;
+  return mode === "sector" ? <SectorPane key={market} {...stock} market={market} sample={sample} />
+    : <StockPane key={market} {...stock} market={market} rows={rows} sample={sample} />;
 }
 
 const indexOptions = Object.entries(indexNames).map(([id, [label]]) => [id, label]);
+const koreaOptions = [...indexOptions.filter(([id]) => indexNames[id][1] === "KR"), [SAMPLE_US, markets[0][1]]];
 const shareNumber = n => n.toLocaleString("ko-KR");
 
 function IndexBasis({ point, now }) {
@@ -484,11 +489,13 @@ function IndexStockPane({ point, ...stock }) {
   </div>;
 }
 
-function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardExpired, ...stock }) {
+function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardExpired, koreaOnly, ...stock }) {
   const [localId, localChoose] = React.useState("nasdaq100");
   const id = boardChoice ?? localId;
   const chooseIndex = boardChoose ?? localChoose;
   const [mode, chooseMode] = React.useState("sector");
+  const [sampleMode, chooseSampleMode] = React.useState(() => snap.heat_meta ? "sector" : "stock");
+  const showSample = koreaOnly && id === SAMPLE_US;
   const [, tick] = React.useReducer(n => n + 1, 0);
   const now = Date.now();
   const inline = snap?.index_heatmap;
@@ -501,11 +508,13 @@ function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardE
   }, []);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">
     <header className="heat-head">
-      <h2 id="heat-h" className="panel-h">지수 히트맵</h2>
-      <Switch label="히트맵 보기" className="heat-mode" current={mode} choose={chooseMode} options={modes} />
+      <h2 id="heat-h" className="panel-h">{showSample ? "시장 히트맵" : "지수 히트맵"}</h2>
+      <Switch label="히트맵 보기" className="heat-mode" current={showSample ? sampleMode : mode}
+        choose={showSample ? chooseSampleMode : chooseMode} options={modes} />
     </header>
-    <Switch label="지수 선택" className="heat-market heat-index-picker" current={id} choose={chooseIndex} options={indexOptions} />
-    {point ? <>
+    <Switch label={koreaOnly ? "히트맵 시장" : "지수 선택"} className="heat-market heat-index-picker"
+      current={id} choose={chooseIndex} options={koreaOnly ? koreaOptions : indexOptions} />
+    {showSample ? <SampleHeatmapContent {...stock} snap={snap} market="us" mode={sampleMode} /> : point ? <>
       {point.measured ? <CohortBasis point={point} now={now} /> : <IndexBasis point={point} now={now} />}
       {!point.measured && !point.eligible ? <p className="heat-empty" role="status">이 거래일의 지수 구성증권 중 비교할 수 있는 시세가 없습니다.</p>
         : mode === "sector" ? <IndexSectorPane key={id + (point.investmentTaxonomy ? ":investment" : "")} point={point} {...stock} />
@@ -521,7 +530,7 @@ export function HeatmapPanel({ indexBoard, ...props }) {
   const indexFeed = useIndexBoard(live && !window.saFamily ? indexBoard : null);
   if (!window.saFamily && live && indexFeed.points)
     return <IndexHeatmapPanel {...props} boardPoints={indexFeed.points}
-      boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} boardExpired={indexFeed.expired} />;
+      boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} boardExpired={indexFeed.expired} koreaOnly={indexFeed.koreaOnly} />;
   // The synthetic comparison provides the inline wire without a live board.
   if (!window.saFamily && !live && [1, 2].includes(props.snap.index_heatmap?.schema))
     return <IndexHeatmapPanel {...props} />;
