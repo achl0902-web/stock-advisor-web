@@ -89,12 +89,16 @@ test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모
 
     const insurance = h.locator(".heat-list button[data-sector='손해보험']");
     assert.match(await insurance.innerText(), /0\/2.*미확인/s);
-    assert.equal(await h.locator(".heat-map button[data-sector='손해보험']").count(), 0);
+    assert.equal(await h.locator(".heat-nested .nested-stock").count(), 4);
+    assert.equal(await h.locator(".nested-box[data-group='손해보험'] .nested-stock.is-missing").count(), 2);
+    assert.match(await h.locator(".nested-sector[data-sector='손해보험']").getAttribute("aria-label"), /미확인/);
+    assert.equal(await h.locator(".nested-stock[data-symbol='9SYN03'].is-missing").count(), 0);
+    assert.equal(await h.locator(".heat-nested").getAttribute("data-area"), "equal");
     await insurance.focus(); await p.keyboard.press("Enter");
     await focused(p, h.locator(".heat-detail button"));
     assert.match(await h.locator(".heat-sample").innerText(), /유효 0\/2 · 시세 누락 2/);
     assert.equal(await h.locator(".heat-counts:visible").count(), 0);
-    assert.equal(await h.getByText("시세 없음", { exact:true }).count(), 2);
+    assert.equal(await h.locator(".heat-index-list").getByText("시세 없음", { exact:true }).count(), 2);
     await p.keyboard.press("Escape"); await focused(p, insurance);
 
     const sector = h.locator(".heat-list button[data-sector='반도체 장비']");
@@ -108,7 +112,7 @@ test("실제 진입: v1 미국과 별도 v2 국내, 누락 섹터·구성 분모
     await p.locator(".heat-return").click(); await focused(p,chart);
     await p.keyboard.press("Escape"); await focused(p,sector);
 
-    await group(h, "종목별").click();
+    assert.equal(await h.locator(".heat-mode").count(), 0);
     assert.deepEqual(await breadth(h), [0,1,1]);
     assert.equal(await h.locator(".heat-index-list li").count(), 4);
     assert.match(await h.locator(".heat-index-list li").filter({hasText:"9SYN03"}).innerText(), /미분류.*0\.00%/s);
@@ -160,7 +164,7 @@ test("부족한 시세는 측정된 구성만 남기고 지도·분포는 숨긴
     await h.getByText("시세가 충분하지 않아 지도·분포를 표시하지 않습니다.").waitFor();
     assert.equal(await h.locator(".heat-map").count(), 0);
     assert.equal(await h.locator(".heat-rail:visible").count(), 0);
-    await group(h, "종목별").click();
+    assert.equal(await h.locator(".heat-mode").count(), 0);
     assert.equal(await h.locator(".heat-index-list li").count(), 4);
     assert.equal(await h.locator(".heat-body svg").count(), 0);
   }, { observed:false }));
@@ -178,7 +182,7 @@ test("7테마와 iPhone 320·390·430·가로에서 시각·분모·누락 표�
   setup(async (p,h) => {
     await group(h, "코스피 200").click();
     await h.getByText("원천 시각 미확인").waitFor();
-    await group(h, "종목별").click();
+    assert.equal(await h.locator(".heat-mode").count(), 0);
     for (const [width,height] of [[320,568],[390,844],[430,932],[844,390]]) {
       await p.setViewportSize({width,height});
       for (const theme of palettes) {
@@ -236,6 +240,13 @@ test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분
     await tech.focus(); await p.keyboard.press("Enter");
     await focused(p,h.getByRole("button",{name:/전체 투자 분류/}));
     assert.match(await h.locator(".heat-index-list").innerText(),/광학 장비.*공식 업종: Fictional Official Instruments and Industrial Optical Equipment \(X041\)/s);
+    const optics = h.locator(".nested-sector[data-sector='광학 장비']");
+    await optics.focus(); await p.keyboard.press("Enter");
+    await focused(p, h.locator(".heat-detail button"));
+    assert.equal(await h.locator(".nested-stock").count(), 1);
+    assert.deepEqual(await breadth(h), [0,0,1]);
+    await p.keyboard.press("Escape"); await focused(p, optics);
+    assert.deepEqual(await breadth(h), [0,1,1]);
     await h.getByRole("searchbox").fill("X041");
     assert.equal(await h.locator(".heat-index-list button").count(),1);
     const instrument = h.locator(".heat-index-list li button").filter({hasText:"9SYN01"});
@@ -247,7 +258,7 @@ test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분
     await p.keyboard.press("Escape"); await focused(p,tech);
     await h.locator(".heat-list button[data-sector='보험 서비스']").click();
     assert.match(await h.locator(".heat-sample").innerText(),/유효 0\/2 · 시세 누락 2/);
-    assert.equal(await h.getByText("시세 없음", {exact:true}).count(),2);
+    assert.equal(await h.locator(".heat-index-list").getByText("시세 없음", {exact:true}).count(),2);
     assert.match(await h.locator(".heat-index-list").innerText(),/공식 업종: Fictional Official Property Insurance · 합성 공식 출처/);
     for (const theme of palettes) {
       await p.evaluate(id=>{document.documentElement.dataset.palette=id;},theme);

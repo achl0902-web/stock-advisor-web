@@ -874,7 +874,13 @@ function StockBoardApp() {
               heatOrigin && (!r || c === "heat") && jsx("button", {
                 ref: heatReturn, className: "heat-return", type: "button", children: "‹ 히트맵으로",
                 onClick: () => {
-                  const target = heatOrigin.isConnected ? heatOrigin : document.querySelector('.heat [aria-pressed="true"]');
+                  // Rotating the device can shrink a proportional tile below
+                  // the minimum tap size. Prefer its exact listing in the list.
+                  const chart = heatOrigin.dataset?.chart;
+                  const target = heatOrigin.isConnected ? heatOrigin
+                    : (chart && [...document.querySelectorAll(".heat .heat-index-list button[data-chart]:enabled")]
+                      .find(el => el.dataset.chart === chart && el.getClientRects().length))
+                      || document.querySelector('.heat [aria-pressed="true"]');
                   target?.focus({ preventScroll: true });
                   target?.scrollIntoView({ block: "center" });
                 },

@@ -64,7 +64,9 @@ test("네 지수 각각: 지수 전환·유효 분모와 섹터→차트→복�
       await counts(h, signs);
       assert.match(await h.locator(".heat-index-basis").innerText(), new RegExp(session + ".*" + observation, "s"));
       assert.match(await h.locator(".heat-index-basis").innerText(), /구성 효력일 2026-12-01/);
-      const tile = h.locator(".heat-map button").filter({ hasText: sector }).first();
+      assert.equal(await h.getByRole("group", { name: "히트맵 보기" }).count(), 0);
+      assert.equal(await h.locator(".heat-nested .nested-stock").count(), 2);
+      const tile = h.locator(".heat-map .nested-sector").filter({ hasText: sector }).first();
       assert.match(await tile.getAttribute("aria-label"), new RegExp("^" + sector + " "));
       await tile.focus();
       await p.keyboard.press("Enter");
@@ -88,6 +90,28 @@ test("네 지수 각각: 지수 전환·유효 분모와 섹터→차트→복�
     assert.equal(await h.getByText("거래소별 등락 분포", { exact: true }).count(), 0);
   }));
 
+test("차트에서 회전해 원래 타일이 작아진 경우 같은 종목 목록으로 복귀한다", { timeout: 60000 }, () =>
+  market(320, async (p, h, io) => {
+    await choose(h, "코스피 200");
+    await p.setViewportSize({ width: 1280, height: 780 });
+    const tile = h.locator('.nested-stock button[data-chart="9SYN01.KS"]');
+    await tile.waitFor();
+    const before = io.seen.length;
+    await h.locator('.nested-stock[data-symbol="9SYN02"] button').click();
+    assert.match(await h.getByRole("status").innerText(), /연결된 차트가 없습니다/);
+    assert.equal(io.seen.length, before, "no request for an unregistered chart");
+    await tile.focus(); await p.keyboard.press("Enter");
+    const back = p.locator(".heat-return");
+    await focus(p, back);
+    await p.setViewportSize({ width: 320, height: 568 });
+    await tile.waitFor({ state: "detached" });
+    await back.focus(); await p.keyboard.press("Enter");
+    await focus(p, h.locator('.heat-index-list button[data-chart="9SYN01.KS"]'));
+  }, { adjust(snap) {
+    const [first, second] = snap.index_heatmap.indexes.kospi200.rows;
+    first.weight = 10; second.weight = 90;
+  } }));
+
 test("503개 구성증권을 지수 범위 그대로 탐색하고 이력을 선조회하지 않는다", { timeout: 90000 }, () =>
   market(320, async (p, h, io) => {
     const before = io.seen.length;
@@ -102,17 +126,20 @@ test("503개 구성증권을 지수 범위 그대로 탐색하고 이력을 선�
         resolve(performance.now() - globalThis.indexPaintStart)))));
     }
     const sectorMs = await renderAfter("S&P 500", h.locator(".heat-map button").first());
-    assert.ok(await h.locator(".heat-map span.heat-tile[aria-hidden=true]").count(), "tiny sectors use full-size list buttons");
+    const small = h.locator(".nested-box[data-group='초소형 섹터']");
+    assert.equal(await small.locator(".nested-stock").count(), 1, "preserve tiny areas without inflating them to buttons");
+    assert.equal(await small.locator("button").count(), 0);
     const tiny = h.locator(".heat-list button").filter({ hasText: "초소형 섹터" });
     await tiny.focus(); await p.keyboard.press("Enter");
     await focus(p, h.locator(".heat-detail button"));
     await counts(h, [0, 0, 1]);
     await p.keyboard.press("Escape"); await focus(p, tiny);
-    const stockMs = await renderAfter("종목별", h.locator(".heat-body svg g rect").first());
-    const rects = await h.locator(".heat-body svg g rect").count();
-    assert.ok(rects > 0);
-    console.log("synthetic 503, 320px · click-to-render probe:", {
-      sectorMs: Math.round(sectorMs), stockMs: Math.round(stockMs), stockRects: rects,
+    const ids = await h.locator(".nested-box .nested-stock").evaluateAll(a => a.map(x => x.dataset.symbol));
+    assert.equal(ids.length, 502);
+    assert.equal(new Set(ids).size, 502);
+    assert.equal(await h.locator(".heat-mode").count(), 0);
+    console.log("synthetic 503, 320px · combined click-to-render probe:", {
+      nestedMs: Math.round(sectorMs), stockRects: ids.length,
     });
     assert.match(await h.locator(".heat-index-basis").innerText(), /구성증권 503개.*시세 집계 502개.*제외 1개/s);
     await counts(h, [0, 1, 501]);
@@ -151,7 +178,7 @@ test("320px 7테마에서도 무자료는 숫자 대신 보류하고, 다른 지
     assert.equal(await h.locator(".heat-counts").count(), 0);
     await choose(h, "코스닥 150");
     await counts(h, [0, 1, 1]);
-    assert.match(await h.locator(".heat-guide").first().innerText(), /면적: 집계 종목 수 비례/);
+    assert.match(await h.locator(".heat-guide").first().innerText(), /면적: 종목별 동일/);
     const summary = h.getByText("구성·시세 출처", { exact: true });
     await summary.focus(); await p.keyboard.press("Enter");
     assert.match(await h.locator(".heat-index-basis details").innerText(), /다른 주식 클래스.*누락은 보합이 아닙니다/s);

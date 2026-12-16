@@ -79,7 +79,9 @@ test("same KR-only feed is explicit, lazy and read-only in personal and family m
     assert.deepEqual(await heat.locator(".heat-counts:visible b").allTextContents(),["67","67","66"]);
     assert.deepEqual(calls,[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD]);
     assert.equal(await heat.getByRole("button",{name:/나스닥 100|S&P 500/}).count(),0);
-    await heat.getByRole("button",{name:"종목별",exact:true}).click();
+    assert.equal(await heat.locator(".heat-mode").count(),0);
+    assert.equal(await heat.locator(".heat-nested .nested-stock").count(),200);
+    assert.equal(await heat.locator(".heat-nested").getAttribute("data-area"),"cap");
     await heat.getByRole("searchbox").fill("9SYN01");
     const chart=heat.locator(".heat-index-list li button").first();
     await chart.focus(); await p.keyboard.press("Enter");
@@ -89,6 +91,7 @@ test("same KR-only feed is explicit, lazy and read-only in personal and family m
     assert.equal(await chart.evaluate(el=>el===document.activeElement),true);
     await heat.getByRole("button",{name:"코스닥 150",exact:true}).click();
     assert.match(await heat.locator(".heat-index-basis").innerText(),/구성증권 150개.*시세 집계 150개/s);
+    assert.equal(await heat.locator(".heat-nested .nested-stock").count(),150);
     for(const [width,height] of [[320,568],[390,844],[430,932],[844,390]]) {
       await p.setViewportSize({width,height});
       // A visible chart above the heatmap resizes on the browser's next frame.
@@ -154,8 +157,9 @@ test("KR reference capitalization with unknown date is labelled in sector and st
     assert.match(await heat.locator(".heat-index-basis").innerText(),/비교 거래일 미확인/);
     await heat.getByText("구성·분류·시세 출처",{exact:true}).click();
     assert.match(await heat.locator(".heat-index-basis details").innerText(),/참고 시총: KIS · 기준일 미확인/);
-    await heat.getByRole("button",{name:"종목별",exact:true}).click();
-    await heat.getByText(/색: 개별 등락률 · 면적: 참고 시총 비례 \(기준일 미확인\)/).waitFor();
+    await heat.locator(".nested-sector[data-sector='반도체 장비']").click();
+    assert.equal(await heat.locator(".nested-stock").count(),100);
+    await heat.getByText(/면적: 참고 시총 비례 \(기준일 미확인\) · 색: 개별 등락률/).waitFor();
     assert.equal(calls.length,3);
   }));
 
@@ -172,8 +176,15 @@ test("after-close capture is visible from the existing family and personal entry
     assert.match(basis,/원천 시각 미확인/);
     assert.doesNotMatch(basis,/정규장 마감 검증|정규장 마감 구분/);
     assert.match(basis,/구성증권 200개.*시세 집계 200개/s);
+    assert.equal(await heat.locator(".heat-nested .nested-stock").count(),200);
+    assert.equal(await heat.locator(".heat-mode").count(),0);
+    await heat.locator(".nested-sector[data-sector='반도체 장비']").click();
+    assert.equal(await heat.locator(".nested-stock").count(),100);
+    await heat.getByText("최신 시세 아님 · 확정 종가 미확인",{exact:true}).waitFor();
     await heat.getByRole("button",{name:"코스닥 150",exact:true}).click();
     assert.match(await heat.locator(".heat-index-basis").innerText(),/구성증권 150개.*시세 집계 150개/s);
+    assert.equal(await heat.locator(".heat-nested .nested-stock").count(),150);
+    await heat.getByText("장 마감 후 조회 시세",{exact:true}).waitFor();
     assert.equal(calls.length,3);
   });
 });
