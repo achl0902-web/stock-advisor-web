@@ -7,9 +7,10 @@ import {addIndexPreview,indexBoardFiles} from "../test/fixtures/index-preview.mj
 import {palettes} from "../test/fixtures/palettes.mjs";
 import {REGION,MOCK_HEAD,WHEN,krMarketFixture,markUndatedReferenceCapitalization,markAfterRegularClose,AFTER_VIEW_TIME} from "../test/fixtures/kr-market-feed.mjs";
 
+import {usMarketFixture,US_WHEN} from "../test/fixtures/us-market-feed.mjs";
 const review=JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json",import.meta.url)));
 const BRANCH=REGION+"/branches/market-index-kr", CONTENT=REGION+"/contents/index-heatmap-kr.json";
-const US_BRANCH=REGION+"/branches/market-index-us";
+const US_BRANCH=REGION+"/branches/market-index-us", US_CONTENT=REGION+"/contents/index-heatmap-us.json";
 const ORIGIN="https://api.github.com";
 async function setup(options, run) {
   const srv=await serveDemo(), origin=new URL(srv.url).origin, browser=await launchBrowser();
@@ -19,7 +20,7 @@ async function setup(options, run) {
       localStorage.setItem("sa:settings",JSON.stringify({owner:"achl0902-web",repo:"stock-advisor",token:"PRIVATE_CANARY_TOKEN"}));
       localStorage.setItem("sa:index-heatmap:v1",JSON.stringify({owner:"achl0902-web",repo:"stock-advisor",enabled:true,cohort:true}));
     });
-    const io=await mockProduction(c,origin,{expanded:true,f3History:true,fixedTime:WHEN,connected:false,share:options.family,repoPath:REGION+"/",
+    const io=await mockProduction(c,origin,{expanded:true,f3History:true,fixedTime:options.us?US_WHEN:WHEN,connected:false,share:options.family,repoPath:REGION+"/",
       configureBoard(board){
         const snap=addIndexPreview(board,review); indexBoardFiles(board);
         if (!options.linkFallback) return;
@@ -39,10 +40,10 @@ async function setup(options, run) {
     p.on("pageerror",error=>errors.push(error.message));
     p.setDefaultTimeout(8000);
     if (options.expire) await p.clock.install({time:new Date(WHEN)});
-    else await p.clock.setFixedTime(new Date(options.afterClose ? AFTER_VIEW_TIME : WHEN));
+    else await p.clock.setFixedTime(new Date(options.us ? US_WHEN : options.afterClose ? AFTER_VIEW_TIME : WHEN));
     await p.route("https://api.github.com/**",async route=>{
       const u=new URL(route.request().url());
-      if (![REGION,BRANCH,CONTENT,US_BRANCH].includes(u.pathname)) return route.fallback();
+      if (![REGION,BRANCH,CONTENT,US_BRANCH,US_CONTENT].includes(u.pathname)) return route.fallback();
       const headers={"access-control-allow-origin":origin,"access-control-allow-headers":"authorization,accept","access-control-allow-methods":"GET,OPTIONS"};
       if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers});
       assert.equal(u.origin,ORIGIN);
@@ -51,7 +52,8 @@ async function setup(options, run) {
       calls.push(u.pathname+u.search);
       const json=(value,status=200)=>route.fulfill({status,json:value,headers});
       if(u.pathname===REGION) return json({private:!options.public,visibility:options.public?"public":"private",full_name:REGION.slice(7)});
-      if(u.pathname===US_BRANCH) return json({message:"Not found"},404);
+      if(u.pathname===US_BRANCH) return options.us ? json({name:"market-index-us",commit:{sha:MOCK_HEAD}}) : json({message:"Not found"},404);
+      if(u.pathname===US_CONTENT) { assert.equal(u.search,"?ref="+MOCK_HEAD); return json(usMarketFixture()); }
       if(u.pathname===BRANCH) return options.noBranch ? json({message:"Not found"},404) : json({name:"market-index-kr",commit:{sha:MOCK_HEAD}});
       assert.equal(u.search,"?ref="+MOCK_HEAD);
       assert.equal(route.request().headers().accept,"application/vnd.github.raw+json");
@@ -257,5 +259,21 @@ test("운영 국내 원본에 참조가 없어도 기존 허용 차트 문서만
       await p.waitForFunction(el=>el===document.activeElement,await button.elementHandle());
     }
     assert.equal(calls.length,3,"existing market-only brief, no repeat fixture read for chart navigation");
+  });
+});
+
+test("미국 실제 운영 reader가 독립 US wire를 두 탭에 표시하고 가족 보기에서는 조회하지 않음",{timeout:60_000},async()=>{
+  for(const family of [false,true]) await setup({family,us:true},async({heat,enter,calls})=>{
+    await enter(); await status(heat,"unavailable");
+    await select(heat,"S&P 500").click();
+    await status(heat,family?"pending_verification":"ready");
+    if(!family){
+      assert.match(await heat.locator(".market-heat-summary").innerText(),/수집 503\/503종목/);
+      assert.equal(await heat.locator(".nested-stock").count(),503);
+      await select(heat,"나스닥 100").click(); await status(heat,"ready");
+      assert.match(await heat.locator(".market-heat-summary").innerText(),/수집 101\/101종목/);
+      assert.equal(await heat.locator(".nested-stock").count(),101);
+      assert.ok(calls.includes(US_CONTENT+"?ref="+MOCK_HEAD));
+    } else assert.ok(!calls.some(x=>x.includes("market-index-us")||x.includes("index-heatmap-us")));
   });
 });

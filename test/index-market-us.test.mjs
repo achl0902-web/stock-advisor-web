@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readUsMarketIndex, verifiedUsMarketRows } from "../src/index-market-kr.js";
+import { usMarketFixture, US_WHEN } from "./fixtures/us-market-feed.mjs";
 const cfg={owner:"achl0902-web",repo:"stock-advisor",token:"CANARY"};
 test("US uses only fixed private ref and rejects shared mode",async()=>{
   const calls=[],signal=new AbortController().signal;
@@ -16,4 +17,13 @@ test("US uses only fixed private ref and rejects shared mode",async()=>{
   assert.deepEqual(await readUsMarketIndex(cfg,()=>true,signal,fetcher),{schema:2,indexes:{}});
   assert.equal(calls.length,3);
   assert.deepEqual(verifiedUsMarketRows({schema:2,indexes:{}},Date.now(),new Map()),[]);
+});
+
+test("complete 518-listing US wire is accepted, overlap disagreement and expiry are rejected",()=>{
+  const w=usMarketFixture(), now=Date.parse(US_WHEN);
+  const rows=verifiedUsMarketRows(w,now,new Map());
+  assert.deepEqual(rows.map(r=>r.point.total),[503,101]);
+  assert.deepEqual(verifiedUsMarketRows(w,Date.parse("2026-12-16T15:05:00Z"),new Map()),[]);
+  w.indexes.nasdaq100.rows[0].quote.change_pct=9;
+  assert.deepEqual(verifiedUsMarketRows(w,now,new Map()),[]);
 });
