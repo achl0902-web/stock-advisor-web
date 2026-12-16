@@ -36,11 +36,11 @@ async function readBoundedMarketText(response) {
   } finally { reader.releaseLock(); }
 }
 
-function isMarketData(wire) {
+function isMarketData(wire, market="KR", expected=size) {
   if (wire?.schema!==2 || Object.keys(wire).length!==2 || !wire.indexes || Object.keys(wire.indexes).length!==2
-      || !Object.keys(size).every(id=>Object.hasOwn(wire.indexes,id))) return false;
-  if (!Object.entries(wire.indexes).every(([id,row])=>row?.market==="KR" && row.id===id &&
-      row.membership?.instrument_count===size[id] && row.eligible===size[id] && row.excluded===0
+      || !Object.keys(expected).every(id=>Object.hasOwn(wire.indexes,id))) return false;
+  if (!Object.entries(wire.indexes).every(([id,row])=>row?.market===market && row.id===id &&
+      row.membership?.instrument_count===expected[id] && row.eligible===expected[id] && row.excluded===0
       && row.quote_status==="observed_cohort" && Object.keys(row).every(k=>fixedFields.has(k)))) return false;
   const todo=[wire];
   while (todo.length) {
@@ -89,8 +89,38 @@ export function verifiedKrMarketRows(wire, now, history) {
 
 // The only network path is read-only on the existing authenticated GitHub
 // origin. Neither the regular board branch nor its refresh workflow is used.
+export const US_MARKET_BRANCH = "market-index-us";
+const usSize = {sp500:503,nasdaq100:101};
+export function usMarketConfig(cfg) {
+  return krMarketConfig(cfg) && !cfg.share && !globalThis.window?.saFamily;
+}
+export function verifiedUsMarketRows(wire, now, history) {
+  if (!Number.isFinite(now) || !isMarketData(wire,"US",usSize)) return [];
+  const rows=verifiedIndexRows(wire,"US",now,history,true);
+  if (rows.length!==2 || rows.some(r=>r.point.market!=="US" || r.point.total!==usSize[r.id])) return [];
+  const [a,b]=rows.map(r=>r.point);
+  if (a.returnBasis!=="undated_provider_reference" || a.previous!==null || a.sourceAt!==null
+      || a.sourceSession!==null || a.delay!==null || a.to-a.from>900_000 || a.until-a.from>1_800_000) return [];
+  const shared=["date","previous","from","to","until","returnBasis","sourceAt","sourceSession","delay"];
+  if (!shared.every(k=>a[k]===b[k])) return [];
+  const x=wire.indexes.sp500.rows, y=wire.indexes.nasdaq100.rows;
+  const map=new Map(x.map(r=>[r.id,r]));
+  const overlap=y.filter(r=>map.has(r.id));
+  if (overlap.length!==86 || overlap.some(r=>r.quote?.change_pct!==map.get(r.id).quote?.change_pct
+      || r.sym!==map.get(r.id).sym || r.listing!==map.get(r.id).listing)) return [];
+  return rows;
+}
+
 export async function readKrMarketIndex(cfg, active, signal, fetcher=globalThis.fetch) {
-  const check=()=>krMarketConfig(cfg) && !signal.aborted && active();
+  return readMarketIndex(cfg,active,signal,fetcher,"KR");
+}
+export async function readUsMarketIndex(cfg, active, signal, fetcher=globalThis.fetch) {
+  return readMarketIndex(cfg,active,signal,fetcher,"US");
+}
+async function readMarketIndex(cfg, active, signal, fetcher, market) {
+  const branch=market==="US"?US_MARKET_BRANCH:KR_MARKET_BRANCH;
+  const file=market==="US"?"index-heatmap-us.json":"index-heatmap-kr.json";
+  const check=()=>(market==="US"?usMarketConfig(cfg):krMarketConfig(cfg)) && !signal.aborted && active();
   if (!check()) return null;
   async function read(path, raw=false) {
     if (!check()) return null;
@@ -105,10 +135,10 @@ export async function readKrMarketIndex(cfg, active, signal, fetcher=globalThis.
   try {
     const repo=await read("");
     if (repo?.private!==true || repo.visibility!=="private" || repo.full_name?.toLowerCase?.()!==KR_MARKET_REPO) return null;
-    const head=await read("/branches/"+KR_MARKET_BRANCH);
+    const head=await read("/branches/"+branch);
     const sha=head?.commit?.sha;
-    if (head?.name!==KR_MARKET_BRANCH || !isText(sha) || !/^[a-f0-9]{40}$/.test(sha)) return null;
-    const wire=await read("/contents/index-heatmap-kr.json?ref="+sha,true);
+    if (head?.name!==branch || !isText(sha) || !/^[a-f0-9]{40}$/.test(sha)) return null;
+    const wire=await read("/contents/"+file+"?ref="+sha,true);
     return wire===null ? null : JSON.parse(wire);
   } catch { return null; }
 }

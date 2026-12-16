@@ -403,7 +403,8 @@ export function HeatmapPanel({ indexBoard, snap, ...stock }) {
   const [, tick] = React.useReducer(n => n + 1, 0);
   const live = typeof indexBoard?.readIndexHeatmap === "function";
   const krMarket = useKrMarketIndex(live ? indexBoard : null);
-  const staged = useIndexBoard(live && !window.saFamily && !krMarket.supported ? indexBoard : null, id);
+  const usMarket = useKrMarketIndex(live ? indexBoard : null, "US");
+  const staged = useIndexBoard(live && !window.saFamily && !krMarket.supported && !usMarket.supported ? indexBoard : null, id);
   const isKr = indexNames[id][1] === "KR";
   const readKr = React.useRef(null);
   readKr.current = () => !krMarket.result && krMarket.open();
@@ -418,8 +419,22 @@ export function HeatmapPanel({ indexBoard, snap, ...stock }) {
       document.removeEventListener("visibilitychange", get);
     };
   }, [krMarket.supported, isKr]);
+  const readUs = React.useRef(null);
+  readUs.current = () => !usMarket.result && usMarket.open();
+  React.useEffect(() => {
+    if (!usMarket.supported || isKr) return;
+    const get = () => readUs.current();
+    get();
+    window.addEventListener("sa:market-shown", get);
+    document.addEventListener("visibilitychange", get);
+    return () => {
+      window.removeEventListener("sa:market-shown", get);
+      document.removeEventListener("visibilitychange", get);
+    };
+  }, [usMarket.supported, isKr]);
   const select = next => {
     if (next === id && isKr && krMarket.supported) readKr.current();
+    if (next === id && !isKr && usMarket.supported) readUs.current();
     choose(next);
   };
   React.useEffect(() => {
@@ -430,13 +445,14 @@ export function HeatmapPanel({ indexBoard, snap, ...stock }) {
   const inline = !window.saFamily && !live ? snap?.index_heatmap : null;
   const demo = React.useMemo(() => inline?.schema === 2 ? cohortPoint(inline, id)
     : inline?.schema === 1 ? indexPoint({ index_heatmap: inline }, id) : null, [inline, id, Math.floor(now/60_000)]);
-  const point = krMarket.supported ? (krMarket.result?.points[id] ?? null)
-    : (staged.points?.[id] ?? demo);
-  const input = krMarket.supported && isKr ? krMarket.phase : staged.expired.includes(id) ? "expired" : staged.loading ? "loading" : null;
+  const market = isKr ? krMarket : usMarket;
+  const point = market.supported ? (market.result?.points[id] ?? null)
+    : krMarket.supported ? null : (staged.points?.[id] ?? demo);
+  const input = market.supported ? market.phase : staged.expired.includes(id) ? "expired" : staged.loading ? "loading" : null;
   const phase = pricePhase(point, input ?? (isKr ? "unavailable" : "pending_verification"));
   const showMap = (phase === "ready" || phase === "retained") && !!point;
   // A staging wire cannot opt itself into these production chart links.
-  const chartFiles = krMarket.supported && krMarket.result?.points[id] === point && indexBoard?.files instanceof Map
+  const chartFiles = market.supported && market.result?.points[id] === point && indexBoard?.files instanceof Map
     ? indexBoard.files : null;
   const area = React.useMemo(() => point ? indexArea(point.sectors, point.basis) : "equal", [point]);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">

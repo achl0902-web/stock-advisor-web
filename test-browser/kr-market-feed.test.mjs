@@ -9,6 +9,7 @@ import {REGION,MOCK_HEAD,WHEN,krMarketFixture,markUndatedReferenceCapitalization
 
 const review=JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json",import.meta.url)));
 const BRANCH=REGION+"/branches/market-index-kr", CONTENT=REGION+"/contents/index-heatmap-kr.json";
+const US_BRANCH=REGION+"/branches/market-index-us";
 const ORIGIN="https://api.github.com";
 async function setup(options, run) {
   const srv=await serveDemo(), origin=new URL(srv.url).origin, browser=await launchBrowser();
@@ -41,7 +42,7 @@ async function setup(options, run) {
     else await p.clock.setFixedTime(new Date(options.afterClose ? AFTER_VIEW_TIME : WHEN));
     await p.route("https://api.github.com/**",async route=>{
       const u=new URL(route.request().url());
-      if (![REGION,BRANCH,CONTENT].includes(u.pathname)) return route.fallback();
+      if (![REGION,BRANCH,CONTENT,US_BRANCH].includes(u.pathname)) return route.fallback();
       const headers={"access-control-allow-origin":origin,"access-control-allow-headers":"authorization,accept","access-control-allow-methods":"GET,OPTIONS"};
       if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers});
       assert.equal(u.origin,ORIGIN);
@@ -50,6 +51,7 @@ async function setup(options, run) {
       calls.push(u.pathname+u.search);
       const json=(value,status=200)=>route.fulfill({status,json:value,headers});
       if(u.pathname===REGION) return json({private:!options.public,visibility:options.public?"public":"private",full_name:REGION.slice(7)});
+      if(u.pathname===US_BRANCH) return json({message:"Not found"},404);
       if(u.pathname===BRANCH) return options.noBranch ? json({message:"Not found"},404) : json({name:"market-index-kr",commit:{sha:MOCK_HEAD}});
       assert.equal(u.search,"?ref="+MOCK_HEAD);
       assert.equal(route.request().headers().accept,"application/vnd.github.raw+json");
@@ -99,7 +101,7 @@ async function fixedPicker(heat) {
   assert.equal(await heat.getByRole("button",{name:/주요 종목|종목별|섹터별|^국내 지수$/}).count(),0);
 }
 
-test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, 차트 복귀, 미국 무요청", {timeout:90_000}, async()=>{
+test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, 차트 복귀, 미국 소유자 전용 조회", {timeout:90_000}, async()=>{
   for(const family of [false,true]) await setup({family},async({p,heat,enter,calls})=>{
     await enter(); await status(heat,"ready");
     await fixedPicker(heat);
@@ -137,12 +139,12 @@ test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, �
     }
     await p.setViewportSize({width:390,height:844});
     for (const label of ["S&P 500","나스닥 100"]) {
-      await select(heat,label).click(); await status(heat,"pending_verification");
+      await select(heat,label).click(); await status(heat,family?"pending_verification":"unavailable");
       await fixedPicker(heat);
       assert.deepEqual(await whole(heat),["—","—","—"]);
       assert.equal(await heat.locator(".nested-stock").count(),0);
     }
-    assert.equal(calls.length,3);
+    assert.deepEqual(calls,family?[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD]:[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD,REGION,US_BRANCH]);
   });
 });
 
