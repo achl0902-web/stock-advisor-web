@@ -54,17 +54,37 @@ function isMarketData(wire) {
   return true;
 }
 
+// One authorized Dec 16 after-close capture, not an exchange closing mark.
+const afterContext = "after_regular_close";
+const afterDay = "2026-12-16";
+const regularCloseAt = "2026-12-16T06:30:00Z";
+const afterCaptureEnd = Date.parse("2026-12-16T11:00:00Z");
+const historicalViewEnd = "2026-12-17T00:00:00Z";
+const closeMs = Date.parse(regularCloseAt), viewMs = Date.parse(historicalViewEnd);
+
 export function verifiedKrMarketRows(wire, now, history) {
-  if (!isMarketData(wire)) return [];
-  const rows=verifiedIndexRows(wire,"KR",now,history,true);
+  if (!Number.isFinite(now) || !isMarketData(wire)) return [];
+  const cohorts=Object.keys(size).map(id=>wire.indexes[id].cohort);
+  const after=cohorts.some(c=>c && ["receipt_context","regular_close_at","view_until"].some(k=>Object.hasOwn(c,k)));
+  if (after && (now>=viewMs || !cohorts.every(c=>c?.receipt_context===afterContext
+      && c.regular_close_at===regularCloseAt && c.view_until===historicalViewEnd))) return [];
+
+  // The writer must publish inside the original short validity window.
+  // Validate that unmodified window independently of the later viewing time;
+  // only this explicit snapshot can be displayed historically.
+  const proofNow=after ? Math.min(now,Date.parse(cohorts[0].valid_until)-1) : now;
+  if (!Number.isFinite(proofNow)) return [];
+  const rows=verifiedIndexRows(wire,"KR",proofNow,history,true);
   if (rows.length!==2 || rows.some(r=>r.point.market!=="KR" || r.point.total!==size[r.id])) return [];
   const [a,b]=rows.map(r=>r.point);
-  // Production family/owner delivery is receipt-only. A separately proven
-  // final close is not interchangeable with this short-lived capture profile.
+  // Neither receipt profile gives a confirmed exchange closing price.
   if (a.returnBasis!=="undated_provider_reference" || a.previous!==null || a.sourceAt!==null
       || a.sourceSession!==null || a.delay!==null || a.to-a.from>20_000 || a.until-a.from>120_000) return [];
   const shared=["date","previous","from","to","until","returnBasis","sourceAt","sourceSession","delay"];
-  return shared.every(k=>a[k]===b[k]) ? rows : [];
+  if (!shared.every(k=>a[k]===b[k])) return [];
+  if (!after) return a.date===afterDay && a.to>=closeMs ? [] : rows;
+  if (a.date!==afterDay || a.from<=closeMs || a.until>afterCaptureEnd) return [];
+  return rows.map(row=>({...row,viewUntil:viewMs,point:{...row.point,receiptContext:afterContext}}));
 }
 
 // The only network path is read-only on the existing authenticated GitHub

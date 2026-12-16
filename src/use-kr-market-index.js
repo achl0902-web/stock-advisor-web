@@ -71,7 +71,7 @@ export function useKrMarketIndex(board) {
       const rows=verifiedKrMarketRows(wire,Date.now(),seen.current.latest);
       if (rows.length===2) {
         for (const row of rows) rememberIndexObservation(seen.current.latest,row);
-        setState({cfg,result:{points:Object.fromEntries(rows.map(r=>[r.id,r.point])),until:Math.min(...rows.map(r=>r.until))}});
+        setState({cfg,result:{points:Object.fromEntries(rows.map(r=>[r.id,r.point])),until:Math.min(...rows.map(r=>r.viewUntil ?? r.until))}});
       } else setState({cfg,notice:"국내 지수 시세를 확인하지 못해 기존 주요 종목을 표시합니다."});
     } finally {
       clearTimeout(timer);

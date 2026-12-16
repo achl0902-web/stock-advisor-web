@@ -343,17 +343,19 @@ function IndexBasis({ point, now }) {
 
 function CohortBasis({ point, now }) {
   const info = cohortObservation(point, now);
+  const afterClose = point.receiptContext === "after_regular_close";
   const dataNote = point.quoteStatus === "unavailable" ? "시세를 확인할 수 없습니다."
     : point.quoteStatus === "insufficient_coverage" ? "시세가 충분하지 않아 지도·분포를 표시하지 않습니다." : null;
   return <div className="heat-index-basis">
     <p><strong>구성증권 {shareNumber(point.total)}개</strong><span>시세 집계 {shareNumber(point.eligible)}개</span>
       <span className={point.excluded ? "heat-warning" : undefined}>시세 누락 {shareNumber(point.excluded)}개</span></p>
-    <p><span>{info.prior ? "이전 수신" : "수신 구간"}</span>
+    {afterClose && <p><strong>장 마감 후 조회 시세</strong><span>최신 시세 아님 · 확정 종가 미확인</span></p>}
+    <p><span>{afterClose ? "조회 시각" : info.prior ? "이전 수신" : "수신 구간"}</span>
       {info.receipt ? <span>{info.receipt}</span> : <span>기록 없음</span>}</p>
     <p><span>원천 시각 {info.source ?? "미확인"}</span>
       {info.sourceSession && <span>제공사 {info.sourceSession}</span>}
       <span>{info.delay === "지연 없음" ? "제공 지연 없음" : "제공 지연 " + (info.delay ?? "미확인")}</span></p>
-    <p><span>조회 거래일 {point.date}</span><span>{point.previous ? `비교 기준 ${point.previous} 종가`
+    <p><span>{afterClose ? "조회일" : "조회 거래일"} {point.date}</span><span>{point.previous ? `비교 기준 ${point.previous} 종가`
       : point.returnBasis ? "제공사 기준 대비 · 비교 거래일 미확인" : "비교 기준 미확인"}</span></p>
     {dataNote && <p role="status" className="heat-warning">{dataNote}</p>}
     {point.investmentTaxonomy && <p><strong>투자 분류</strong><span>{point.investmentTaxonomy.taxonomy}</span></p>}
