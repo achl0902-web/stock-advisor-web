@@ -32,8 +32,8 @@ function Co(t, e) {
 export function buildRegistry(t) {
   let e = new Map();
   const familyMode = typeof window !== "undefined" && window.saFamily;
-  for (let n of [...t.heat_us, ...t.heat_kr]) {
-    if (!n.doc) continue;
+  for (let n of [t.heat_us, t.heat_kr].filter(Array.isArray).flat()) {
+    if (!n?.doc) continue;
     e.set(n.sym, {
       sym: n.sym,
       name: n.name,
