@@ -21,3 +21,18 @@ export function addIndexPreview(board, wire, state = "ok") {
   }
   return snap;
 }
+
+// Store the synthetic board artefacts exactly where the gated reader looks.
+export function indexBoardFiles(board, expiry = {}) {
+  const snap = board["market--snapshot.json"];
+  const wire = snap.index_heatmap;
+  delete snap.index_heatmap;
+  if (!wire) return;
+  for (const region of ["US", "KR"]) {
+    const until = expiry[region] ?? (region === "KR" ? "2026-12-16T06:30:00Z" : "2026-12-16T14:30:00Z");
+    const indexes = Object.fromEntries(Object.entries(wire.indexes)
+      .filter(([, row]) => row.market === region)
+      .map(([id, row]) => [id, { ...row, valid_until: expiry[id] ?? until }]));
+    board[`index-heatmap-${region.toLowerCase()}.json`] = { schema: 1, indexes };
+  }
+}

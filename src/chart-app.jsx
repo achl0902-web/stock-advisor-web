@@ -101,6 +101,12 @@ function useBoardData() {
         i("empty");
         return;
       }
+      // Inline experimental data must not bypass the private, opted-in
+      // reader or enter asset/Fast Path publication via the shared snapshot.
+      if (typeof S.readIndexHeatmap === "function" && Object.hasOwn(g, "index_heatmap")) {
+        const { index_heatmap, ...ordinary } = g;
+        g = ordinary;
+      }
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
       const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
@@ -155,7 +161,7 @@ function useBoardData() {
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, error: a, busy: r, pull: () => x(!0) }
+    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, pull: () => x(!0) }
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.
@@ -697,7 +703,7 @@ function SelectedQuote({item, snapshot}) {
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
-  let { snap: t, status: e, feed: n, error: i, busy: a, pull: o } = useBoardData(),
+  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, pull: o } = useBoardData(),
     r = useCompactLayout(),
     [l, s] = React.useState(() => {
       try {
@@ -960,7 +966,7 @@ function StockBoardApp() {
 
         ],
       }),
-      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h }),
+      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard }),
       jsx("footer", {
         className: "foot",
         children:

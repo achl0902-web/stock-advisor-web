@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
-import { addIndexPreview, indexDemoTime } from "../test/fixtures/index-preview.mjs";
+import { addIndexPreview, indexBoardFiles, indexDemoTime } from "../test/fixtures/index-preview.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json", import.meta.url)));
@@ -12,10 +12,13 @@ async function market(width, work, { family = false, wire = true, adjust = () =>
   try {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width < 761,
       hasTouch: width < 761, reducedMotion: "reduce" });
+    if (wire) await context.addInitScript(() => localStorage.setItem("sa:index-heatmap:v1",
+      JSON.stringify({ owner: "synthetic", repo: "synthetic", enabled: true })));
     const io = await mockProduction(context, origin, { expanded: true, f3History: true,
       fixedTime: indexDemoTime, share: family, connected: !family, configureBoard(board) {
         const snap = addIndexPreview(board, wire ? fixture : null);
         adjust(snap);
+        indexBoardFiles(board);
       } });
     const p = await context.newPage(), errors = [];
     p.on("pageerror", error => errors.push(error.message));
@@ -25,6 +28,7 @@ async function market(width, work, { family = false, wire = true, adjust = () =>
     if (width < 761) await p.getByRole("tab", { name: "히트맵" }).click();
     const h = p.locator(".heat");
     await h.waitFor();
+    if (wire && !family) await h.getByRole("group", { name: "지수 선택" }).waitFor();
     await p.waitForLoadState("networkidle");
     await work(p, h, io);
     assert.deepEqual(errors, []);
@@ -65,7 +69,10 @@ test("네 지수 각각: 지수 전환·유효 분모와 섹터→차트→복�
       await tile.focus();
       await p.keyboard.press("Enter");
       await focus(p, h.locator(".heat-detail button"));
-      assert.equal(io.seen.length, before, "index and sector changes don't fetch quotes/history");
+      const reads = io.seen.slice(before).filter(r => r.method === "GET");
+      assert.equal(reads.length, index === "코스피 200" ? 1 : 0);
+      assert.ok(reads.every(r => io.feedBlobs.includes(r.path.slice("git/blobs/".length))),
+        "only the newly opened region's existing board blob is loaded");
       const row = h.locator(".heat-index-list button").first();
       await row.focus();
       await p.keyboard.press("Enter");

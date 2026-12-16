@@ -3,6 +3,7 @@ import { TreemapChart } from "@funnest/charts-react";
 import { treemap } from "@funnest/charts-viz";
 import { heatChange, heatSample, heatStocks } from "./heatmap.js";
 import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
+import { useIndexBoard } from "./use-index-board.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const markets = [["us", "미국 주요 종목"], ["kr", "코스피 주요 종목"]];
@@ -431,8 +432,10 @@ function IndexStockPane({ point, ...stock }) {
   </div>;
 }
 
-function IndexHeatmapPanel({ snap, ...stock }) {
-  const [id, chooseIndex] = React.useState("nasdaq100");
+function IndexHeatmapPanel({ snap, boardChoice, boardChoose, ...stock }) {
+  const [localId, localChoose] = React.useState("nasdaq100");
+  const id = boardChoice ?? localId;
+  const chooseIndex = boardChoose ?? localChoose;
   const [mode, chooseMode] = React.useState("sector");
   const [, tick] = React.useReducer(n => n + 1, 0);
   const now = Date.now();
@@ -456,7 +459,14 @@ function IndexHeatmapPanel({ snap, ...stock }) {
   </section>;
 }
 
-export function HeatmapPanel(props) {
-  return !window.saFamily && props.snap.index_heatmap?.schema === 1
-    ? <IndexHeatmapPanel {...props} /> : <SampleHeatmapPanel {...props} />;
+export function HeatmapPanel({ indexBoard, ...props }) {
+  const live = typeof indexBoard?.readIndexHeatmap === "function";
+  const indexFeed = useIndexBoard(live && !window.saFamily ? indexBoard : null);
+  if (!window.saFamily && live && indexFeed.wire)
+    return <IndexHeatmapPanel {...props} snap={{ index_heatmap: indexFeed.wire }}
+      boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} />;
+  // The synthetic comparison provides the inline wire without a live board.
+  if (!window.saFamily && !live && props.snap.index_heatmap?.schema === 1)
+    return <IndexHeatmapPanel {...props} />;
+  return <SampleHeatmapPanel {...props} />;
 }
