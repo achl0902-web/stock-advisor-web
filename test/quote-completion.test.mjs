@@ -117,3 +117,65 @@ test("초기 수집 시각이 손상돼도 첫 유효 시세가 오면 복구한
     assert.equal(calls.branches, 3);
   }
 });
+
+// 합성 실행 번호와 주입된 시계만 사용한다. 실행 완료는 게시 증거가 아니다.
+function joined(heads, probe, count = 1) {
+  const { board, calls } = stagedBoard(heads);
+  delete board.collecting;
+  const original = board.req;
+  calls.status = 0;
+  board.req = async path => {
+    if (path.includes("/runs?status=queued")) return {total_count:0};
+    if (path.includes("/runs?status=in_progress")) return {total_count:count, workflow_runs:[{id:17}]};
+    if (path.endsWith("/actions/runs/17")) return probe(++calls.status);
+    return original(path);
+  };
+  return { board, calls };
+}
+
+test("이미 게시한 작업의 정리 단계에 합류: 종료 후 재확인하되 이력뿐이면 새 시세로 표시하지 않는다", async () => {
+  for (const conclusion of ["success", "failure", "cancelled"]) {
+    const { board, calls } = joined(["first", "history"], () => ({id:17, status:"completed", conclusion}));
+    await assert.rejects(board.collect(()=>{}), /새 시세는 확인되지/);
+    assert.equal(calls.status, 1);
+    assert.equal(calls.branches, 2);
+    assert.equal(calls.dispatch, 0);
+    assert.equal(board.now(), 6000);
+    assert.equal((await board.json("market","snapshot")).asof, "2026-12-15T23:00:00Z");
+  }
+});
+
+test("종료 후 마지막 관측에 새 시세가 오면 인식하고, 보조 조회 실패·다른 실행은 기존 게시 확인을 막지 않는다", async () => {
+  for (const [heads, probe, expected] of [
+    [["first", "new"], () => ({id:17, status:"completed"}), 1],
+    [["history", "first", "first", "new"], () => { throw Error("timeout"); }, 1],
+    [["first", "first", "first", "new"], () => ({id:18, status:"completed"}), 2],
+    [["first", "first", "first", "new"], n => ({id:17,status:n===1?"in_progress":"completed"}), 2],
+  ]) {
+    const { board, calls } = joined(heads,probe);
+    assert.equal(await board.collect(()=>{}), true);
+    assert.equal(board.head, "new");
+    assert.equal(calls.status, expected);
+    assert.equal(calls.branches, heads.length);
+    assert.equal(calls.dispatch, 0);
+  }
+  const { board, calls } = joined(["first","history","new"], () => ({id:17,status:"completed"}), 2);
+  assert.equal(await board.collect(()=>{}), true);
+  assert.equal(calls.status, 0);
+  assert.equal(calls.dispatch, 0);
+});
+
+test("실행 조회가 모호하거나 공유 보기면 새 수집을 요청하지 않는다", async () => {
+  for (const malformed of [{}, {total_count: -1}, {total_count:0,workflow_runs:[{id:17}]}]) {
+    const board = new GithubBoard({owner:"fixture",repo:"fixture",token:"synthetic"});
+    const requests=[];
+    board.req=async path=> {requests.push(path);return malformed;};
+    await assert.rejects(board.collect(()=>{}), /상태를 확인/);
+    assert.ok(requests.every(path=>path.includes("/runs?status=")));
+  }
+  const shared = new GithubBoard({owner:"fixture",repo:"fixture",token:"synthetic",share:true});
+  let reads=0;
+  shared.req=async()=>{reads++;};
+  await assert.rejects(shared.collect(()=>{}), /공유용 수집 차단/);
+  assert.equal(reads,0);
+});
