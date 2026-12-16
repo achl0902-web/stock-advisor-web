@@ -98,7 +98,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     raw[dir+"account.json"]={id:"main",holdings:holdings("SYN-A")};
     raw[dir+"report.md"]="**결론**\n\n합성 판단 본문입니다.";
     raw[dir+"checks.json"]=[{item:"합성 점검",ok:true}];
-    raw["reports/scorecard.json"]=[{run:id,symbol:"SYN-A",name:"Synthetic A",at:dates[0],decision:"buy",h:{now:{date:dates[1],days:1,ret:.2,bench:.1,excess:.1,hit:true}}}];
+    raw["reports/scorecard.json"]=[{run:id,symbol:"SYN-A",name:"Synthetic A",basis:"collection_next_full_open",at:dates[0],decision:"buy",h:{now:{start:dates[1],date:dates[1],days:1,ret:.2,bench:.1,excess:.1,hit:true}}}];
     raw["etfwatch/reports/426020.md"]="# 합성 ETF 구성 변경 이력\n- 데이터: 2026-12-02\n## 리밸런싱 일지\n### 2026-12-02 회전율 5.0% 종목 수 2→3 지수 노출 20→25%\n- **신규 편입** (1): 합성 종목 (SYN-A KS) 0.0% → 5.0%\n";
     raw["etfwatch/reports/426020_eval.md"]="## 기간별 결과\n- 리밸런싱 1회 합성 평가\n\n합성 사후 평가";
   }
@@ -112,7 +112,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
       raw[dir+"brief.json"].meta = {symbol,name:symbol==="SYN-OLD"?"Synthetic old judgment":symbol==="SYN-B"?"Synthetic B":"Synthetic A",market:"KR",currency:"KRW",collected_at:day+"T12:00:00+09:00"};
       raw[dir+"account.json"] = {id:symbol==="SYN-B"?"pension":"main",holdings:holdings(symbol)};
     }
-    raw["reports/scorecard.json"][0].h["5"] = {date:dates[1],days:5,ret:.08,bench:.03,excess:.05,hit:true};
+    raw["reports/scorecard.json"][0].h["5"] = {start:dates[0],date:dates[1],days:5,ret:.08,bench:.03,excess:.05,hit:true};
   }
   const board = {
     "market--snapshot.json": { asof: "2026-12-02T16:00:00+09:00",
