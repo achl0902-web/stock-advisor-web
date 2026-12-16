@@ -112,12 +112,12 @@ test("자산 기간 조작은 하단 도크 하나로 단일화하고 기존 날
 test("시세와 차트 색상이 팔레트에 반응하고 작은 화면에서 정보가 줄바꿈된다", () => {
   assert.match(quotes, /UP_COLOR = "var\(--up\)"/);
   assert.match(quotes, /DOWN_COLOR = "var\(--down\)"/);
-  assert.match(heatmap, /getColor=\{item => tileFill\(item.change\)\}/);
+  assert.match(heatmap, /backgroundColor: missing \? "var\(--panel\)" : tileFill\(row.change\)/);
   assert.match(heatmap, /var\(--up\)/);
   assert.match(heatmap, /var\(--down\)/);
   assert.match(quotes, /up: e\("--up"\)/); // canvas용 실제 색상
   assert.match(quotes, /down: e\("--down"\)/);
-  assert.match(page, /\.heat-body svg > g > text tspan\s*\{\s*fill:\s*var\(--ink\)\s*!important/);
+  assert.match(page, /\.nested-title, \.nested-label \{[^}]*color: var\(--ink\);/);
   assert.match(page, /\.extended-note\s*\{[^}]*-webkit-line-clamp:\s*2/);
   assert.match(page, /max-width:\s*380px/);
 });

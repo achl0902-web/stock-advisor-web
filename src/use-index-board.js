@@ -2,14 +2,11 @@ import * as React from "react";
 import { indexNames } from "./index-heat.js";
 import { INDEX_FEED_SETTING, indexRegions, rememberIndexObservation, verifiedIndexRows } from "./index-board-wire.js";
 
-export const SAMPLE_US = "sample-us";
-
 const active = () => !window.saFamily && !window.saShell?.hidden && document.visibilityState === "visible";
 
 // Keep the optional wire outside the market snapshot, account models, price
 // refresh, and chart registry. Only the mounted heatmap consumes this hook.
-export function useIndexBoard(board) {
-  const [choice, choose] = React.useState(null);
+export function useIndexBoard(board, id) {
   const [slots, setSlots] = React.useState({});
   const [visit, recheck] = React.useReducer(n => n + 1, 0);
   const [, refreshClock] = React.useReducer(n => n + 1, 0);
@@ -25,14 +22,11 @@ export function useIndexBoard(board) {
       if ((row.at === null || row.at <= now) && now < row.until) {
         values[row.id] = row.point;
         deadlines.push(row.until);
-      } else if (row.version === 2 && now >= row.until) expired.push(row.id);
+      } else if (now >= row.until) expired.push(row.id);
     }
   }
-  const initial = Object.keys(indexNames).find(id => Object.hasOwn(values, id));
-  const allowed = choice === SAMPLE_US ? koreaOnly : (!koreaOnly || indexNames[choice]?.[1] === "KR");
-  const chosen = (allowed ? choice : null) ?? initial;
-  const region = chosen ? indexNames[chosen]?.[1] : indexRegions.find(m => refs[m]
-    && (slots[m]?.board !== board || slots[m].repo !== repo || slots[m].sha !== refs[m] || slots[m].allowCohort !== allowCohort || slots[m].visit !== visit));
+  const market = indexNames[id]?.[1];
+  const region = koreaOnly && market !== "KR" ? null : market;
   const sha = refs[region];
   const stamp = slots[region];
   const needsRead = enabled && !!sha && (stamp?.board !== board || stamp.repo !== repo || stamp.sha !== sha
@@ -76,5 +70,5 @@ export function useIndexBoard(board) {
     return () => clearTimeout(timeout);
   }, [deadline]);
 
-  return { points: initial ? values : null, choice: chosen, choose, expired, koreaOnly };
+  return { points: values, expired, loading: needsRead };
 }

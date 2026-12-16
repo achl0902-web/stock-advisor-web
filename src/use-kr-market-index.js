@@ -45,7 +45,7 @@ export function useKrMarketIndex(board) {
   React.useEffect(()=>{
     if (!result) return;
     const timer=setTimeout(()=>{
-      if (sameMarketSession(cfg)) setState({cfg,notice:"국내 지수 시세의 유효 기간이 지나 기존 주요 종목을 표시합니다."});
+      if (sameMarketSession(cfg)) setState({cfg,phase:"expired"});
       else clear();
     },Math.max(1,Math.min(2_147_483_647,result.until-Date.now())));
     return ()=>clearTimeout(timer);
@@ -60,10 +60,10 @@ export function useKrMarketIndex(board) {
       if (active()) {
         controller.abort();
         inflight.current=null;
-        setState({cfg,notice:"국내 지수 시세를 확인하지 못해 기존 주요 종목을 표시합니다."});
+        setState({cfg,phase:"unavailable"});
       }
     },8000);
-    setState({cfg,busy:true,notice:"국내 지수 시세를 확인하는 중입니다."});
+    setState({cfg,phase:"loading"});
     try {
       const wire=await readKrMarketIndex(cfg,active,controller.signal);
       if (!active()) return;
@@ -72,11 +72,11 @@ export function useKrMarketIndex(board) {
       if (rows.length===2) {
         for (const row of rows) rememberIndexObservation(seen.current.latest,row);
         setState({cfg,result:{points:Object.fromEntries(rows.map(r=>[r.id,r.point])),until:Math.min(...rows.map(r=>r.viewUntil ?? r.until))}});
-      } else setState({cfg,notice:"국내 지수 시세를 확인하지 못해 기존 주요 종목을 표시합니다."});
+      } else setState({cfg,phase:"unavailable"});
     } finally {
       clearTimeout(timer);
       if (inflight.current===controller) inflight.current=null;
     }
   }
-  return {supported,result,notice:usable?state.notice:null,open,clear};
+  return {supported,result,phase:usable ? state.phase : supported ? "loading" : "unavailable",open};
 }
