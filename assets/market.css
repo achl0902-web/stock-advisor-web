@@ -395,3 +395,4 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
     #root .fnc-avatar-initial { -webkit-text-fill-color: var(--ink); }
   }
 }
+.heat-index-picker.heat-kr-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }

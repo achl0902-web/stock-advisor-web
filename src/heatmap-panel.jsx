@@ -5,9 +5,11 @@ import { heatChange, heatSample, heatStocks } from "./heatmap.js";
 import { indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
 import { cohortObservation, cohortPoint } from "./index-cohort.js";
 import { SAMPLE_US, useIndexBoard } from "./use-index-board.js";
+import { useKrMarketIndex } from "./use-kr-market-index.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const markets = [["us", "미국 주요 종목"], ["kr", "코스피 주요 종목"]];
+const marketChoices = [...markets, ["kr-index", "국내 지수"]];
 const modes = [["sector", "섹터별"], ["stock", "종목별"]];
 const directions = [["down", "하락"], ["flat", "보합"], ["up", "상승"]];
 
@@ -280,7 +282,7 @@ function StockPane({ rows, sample, ...stock }) {
   </div>;
 }
 
-function SampleHeatmapPanel({ snap, indexExpired, ...stock }) {
+function SampleHeatmapPanel({ snap, indexExpired, krMarket, ...stock }) {
   const [market, chooseMarket] = React.useState("us");
   const [mode, chooseMode] = React.useState(() => snap.heat_meta ? "sector" : "stock");
   return <section className="heat" aria-labelledby="heat-h">
@@ -289,9 +291,12 @@ function SampleHeatmapPanel({ snap, indexExpired, ...stock }) {
         <h2 id="heat-h" className="panel-h">시장 히트맵</h2>
         <Switch label="히트맵 보기" className="heat-mode" current={mode} choose={chooseMode} options={modes} />
       </header>
-      <Switch label="히트맵 시장" className="heat-market" current={market} choose={chooseMarket} options={markets} />
+      <Switch label="히트맵 시장" className={krMarket ? "heat-market heat-index-picker heat-kr-picker" : "heat-market"}
+        current={market} choose={next=>{ if(next==="kr-index") krMarket.open(); else { krMarket?.clear(); chooseMarket(next); } }}
+        options={krMarket ? marketChoices : markets} />
     </div>
     {indexExpired && <p className="heat-warning heat-guide" role="status">지수 시세의 유효 기간이 지나 기존 표본을 표시합니다.</p>}
+    {krMarket?.notice && <p className="heat-guide" role="status">{krMarket.notice}</p>}
     <SampleHeatmapContent {...stock} snap={snap} market={market} mode={mode} />
   </section>;
 }
@@ -489,7 +494,7 @@ function IndexStockPane({ point, ...stock }) {
   </div>;
 }
 
-function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardExpired, koreaOnly, ...stock }) {
+function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardExpired, koreaOnly, familyMarket, ...stock }) {
   const [localId, localChoose] = React.useState("nasdaq100");
   const id = boardChoice ?? localId;
   const chooseIndex = boardChoose ?? localChoose;
@@ -512,7 +517,7 @@ function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardE
       <Switch label="히트맵 보기" className="heat-mode" current={showSample ? sampleMode : mode}
         choose={showSample ? chooseSampleMode : chooseMode} options={modes} />
     </header>
-    <Switch label={koreaOnly ? "히트맵 시장" : "지수 선택"} className="heat-market heat-index-picker"
+    <Switch label={koreaOnly ? "히트맵 시장" : "지수 선택"} className={"heat-market heat-index-picker" + (familyMarket ? " heat-kr-picker" : "")}
       current={id} choose={chooseIndex} options={koreaOnly ? koreaOptions : indexOptions} />
     {showSample ? <SampleHeatmapContent {...stock} snap={snap} market="us" mode={sampleMode} /> : point ? <>
       {point.measured ? <CohortBasis point={point} now={now} /> : <IndexBasis point={point} now={now} />}
@@ -527,7 +532,25 @@ function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardE
 
 export function HeatmapPanel({ indexBoard, ...props }) {
   const live = typeof indexBoard?.readIndexHeatmap === "function";
-  const indexFeed = useIndexBoard(live && !window.saFamily ? indexBoard : null);
+  const krMarket=useKrMarketIndex(live ? indexBoard : null);
+  const indexFeed = useIndexBoard(live && !window.saFamily && !krMarket.supported ? indexBoard : null);
+  const [chosen,choose]=React.useState("kospi200");
+  const source=React.useRef(null), panel=React.useRef(null);
+  React.useLayoutEffect(()=>{
+    if (krMarket.result && source.current && !source.current.isConnected && document.activeElement===document.body)
+      panel.current?.querySelector(".heat-index-picker [aria-pressed='true']")?.focus({preventScroll:true});
+    if (krMarket.result) source.current=null;
+  },[krMarket.result]);
+  if (krMarket.supported) return <div ref={panel}>
+    {krMarket.result
+      ? <IndexHeatmapPanel {...props} boardPoints={krMarket.result.points} boardChoice={chosen} koreaOnly familyMarket
+        boardChoose={id=>{ if(id===SAMPLE_US) { krMarket.clear(); choose("kospi200"); } else choose(id); }} />
+      : <SampleHeatmapPanel {...props} krMarket={{...krMarket,open:()=>{
+        source.current=document.activeElement;
+        choose("kospi200");
+        krMarket.open();
+      }}} />}
+  </div>;
   if (!window.saFamily && live && indexFeed.points)
     return <IndexHeatmapPanel {...props} boardPoints={indexFeed.points}
       boardChoice={indexFeed.choice} boardChoose={indexFeed.choose} boardExpired={indexFeed.expired} koreaOnly={indexFeed.koreaOnly} />;
