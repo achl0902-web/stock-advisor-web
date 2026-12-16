@@ -58,11 +58,11 @@ const sortedSectors = (a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity
 
 // The producer must explicitly attest a separately published broad
 // partition. Partial sector_group tags alone never change the current UI.
-function upperSectors(raw, grouping, members, observed) {
+function upperSectors(raw, grouping, members, observed, groupName = row => row.broad) {
   if (!grouping || !Array.isArray(raw.group_summary)) return null;
   const groups = new Map(), checked = new Set();
   for (const row of members) {
-    const key = broadKey(row.broad);
+    const key = broadKey(groupName(row));
     if (!groups.has(key)) groups.set(key, { name: key ?? UNKNOWN_ROOT,
       rows: [], members: [], cap: 0, total: 0, counts: zero(), change: null });
     const group = groups.get(key);
@@ -90,6 +90,60 @@ function upperSectors(raw, grouping, members, observed) {
     group.members.sort(bySize);
   }
   return [...groups.values()].sort(sortedSectors);
+}
+
+function officialSector(raw) {
+  const name = plain(raw?.name, 240), provider = plain(raw?.provider, 80), source = href(raw?.source_url);
+  const code = raw?.code === null ? null : plain(raw?.code, 40);
+  if (!name || !provider || !source || raw.code !== null && !code) return null;
+  return { name, code, provider, source };
+}
+
+function verifyInvestmentIndustries(summary, members, observed) {
+  if (!Array.isArray(summary)) return false;
+  const groups = new Map(), keyFor = (industry, group) => JSON.stringify([industry, group]);
+  for (const row of members) {
+    const key = keyFor(row.investment.industry, row.investment.group);
+    if (!groups.has(key)) groups.set(key, { total:0, rows:[], counts:zero() });
+    const sector = groups.get(key);
+    sector.total++;
+    if (row.change === null) continue;
+    sector.rows.push(row);
+    sign(sector.counts, row.change);
+  }
+  if (summary.length !== groups.size) return false;
+  for (const entry of summary) {
+    const industry = industryLabel(entry?.industry), group = industryLabel(entry?.group);
+    const id = keyFor(industry, group), sector = groups.get(id);
+    if (!industry || !group || !sector || entry.eligible !== sector.rows.length
+      || entry.excluded !== sector.total - sector.rows.length || !matches(sector.counts, entry.counts)) return false;
+    if (entry.change_pct !== null && (!observed || !broadKey(group) || industry === "미분류" || !sector.total
+      || sector.rows.length !== sector.total || !validReturn(entry.change_pct)
+      || Math.abs(entry.change_pct - safeMean(sector.rows)) > 1e-9)) return false;
+    groups.delete(id);
+  }
+  return groups.size === 0;
+}
+
+// Investment sectors are optional annotations, never replacements for the
+// wire's original industries, source records, chart identities or quotes.
+function investmentView(raw, classification, members, observed) {
+  const taxonomy = provenance(raw.investment_taxonomy, raw.trade_date, true);
+  if (!taxonomy || !classification) return null;
+  const annotations = new Map(raw.rows.map(r => [r.id, r]));
+  const annotated = [];
+  for (const row of members) {
+    const meta = annotations.get(row.id);
+    const official = officialSector(meta?.official_sector);
+    const industry = industryLabel(meta?.investment_sector?.industry);
+    const group = industryLabel(meta?.investment_sector?.group);
+    if (!official || !industry || !group) return null;
+    annotated.push({ ...row, official, investment: { industry, group } });
+  }
+  const sectors = upperSectors({ group_summary: raw.investment_group_summary }, taxonomy,
+    annotated, observed, r => r.investment.group);
+  if (!sectors || !verifyInvestmentIndustries(raw.investment_industry_summary, annotated, observed)) return null;
+  return { taxonomy, sectors, members: annotated, rows: annotated.filter(row => row.change !== null) };
 }
 
 // Receipt cohorts never run through indexPoint() or the verified v1
@@ -179,15 +233,20 @@ export function cohortPoint(wire, id, now = Date.now()) {
       : s.rows.length === s.total);
     return { ...s, rows: s.rows.sort(bySize), members: s.members.sort(bySize), change: reliable ? safeMean(s.rows) : null };
   }).sort(sortedSectors);
-  const sectors = hasUpper ? upperSectors(raw, grouping, members, status === "observed_cohort") : industries;
-  if (!sectors) return null;
+  const originalSectors = hasUpper ? upperSectors(raw, grouping, members, status === "observed_cohort") : industries;
+  if (!originalSectors) return null;
+  const wantsInvestment = present(raw.investment_taxonomy) || present(raw.investment_group_summary)
+    || present(raw.investment_industry_summary);
+  const investment = wantsInvestment ? investmentView(raw, classification, members, status === "observed_cohort") : null;
 
   return { label, id, market, measured: true, at: timing.to, ...timing,
     date: raw.trade_date, previous: raw.previous_trade_date, session: "cohort", quoteStatus: status,
     returnBasis: raw.return_basis, basis: raw.weight_basis, provider, source, classification, capitalization, grouping,
+    investmentTaxonomy: investment?.taxonomy ?? null, investmentUnverified: wantsInvestment && !investment,
     rosterProvider: roster.provider, rosterSource: roster.source, effective: roster.effective,
     total: m.instrument_count, eligible: raw.eligible, excluded: raw.excluded, counts,
-    rows: rows.sort(bySize), members: members.sort(bySize), sectors };
+    rows: (investment?.rows ?? rows).sort(bySize), members: (investment?.members ?? members).sort(bySize),
+    sectors: investment?.sectors ?? originalSectors };
 }
 
 function stamp(at, market, full = true) {

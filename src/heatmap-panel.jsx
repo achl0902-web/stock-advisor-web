@@ -126,10 +126,10 @@ function SectorMap({ sectors, open, label = "섹터별 시가총액과 등락률
   </div>;
 }
 
-function SectorList({ sectors, open, roster = false, grouping = false }) {
+function SectorList({ sectors, open, roster = false, grouping = false, investment = false }) {
   return <div className="heat-list">
-    <h3 className="heat-columns"><span>{grouping ? "상위 분류" : "섹터"}</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
-    <ol aria-label={grouping ? "전체 상위 분류, 평균이 확인된 그룹 먼저" : roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
+    <h3 className="heat-columns"><span>{investment ? "투자 분류" : grouping ? "상위 분류" : "섹터"}</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
+    <ol aria-label={investment ? "전체 투자 분류, 평균이 확인된 그룹 먼저" : grouping ? "전체 상위 분류, 평균이 확인된 그룹 먼저" : roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
       {sectors.map((s, i) => <li key={s.name}>
         <button type="button" data-sector={s.name} disabled={!roster && !s.rows.length} onClick={event => open(s, event.currentTarget)}>
           <span className="heat-name"><small>{roster ? (s.change === null ? "·" : i + 1) : s.rows.length ? i + 1 : "·"}</small>{s.name}</span>
@@ -341,14 +341,19 @@ function CohortBasis({ point, now }) {
     <p><span>조회 거래일 {point.date}</span><span>{point.previous ? `비교 기준 ${point.previous} 종가`
       : point.returnBasis ? "제공사 기준 대비 · 비교 거래일 미확인" : "비교 기준 미확인"}</span></p>
     {dataNote && <p role="status" className="heat-warning">{dataNote}</p>}
+    {point.investmentTaxonomy && <p><strong>투자 분류</strong><span>{point.investmentTaxonomy.taxonomy}</span></p>}
+    {point.investmentUnverified && <p role="status" className="heat-warning">투자 분류 근거가 불완전해 기존 분류를 표시합니다.</p>}
     <details>
       <summary>구성·분류·시세 출처</summary>
       <p>수신 구간은 앱의 수집 시간으로, 제공사가 거래 가격을 관측한 시각이 아닙니다. 누락은 보합이 아니며 지도·평균·분포에 넣지 않습니다. 섹터 면적은 평균이 확인된 섹터만 비교합니다.</p>
       <p>구성 효력일 {point.effective} · <a href={point.rosterSource} target="_blank" rel="noopener noreferrer">{point.rosterProvider}</a>
         {point.source && <>{" · "}시세: <a href={point.source} target="_blank" rel="noopener noreferrer">{point.provider}</a></>}</p>
-      {point.grouping && <p>상위 분류: <a href={point.grouping.source} target="_blank" rel="noopener noreferrer">{point.grouping.provider}</a>
+      {point.investmentTaxonomy && <p>투자 분류: <a href={point.investmentTaxonomy.source}
+        target="_blank" rel="noopener noreferrer">{point.investmentTaxonomy.provider}</a>
+        {" · "}{point.investmentTaxonomy.effective}. 공식 업종과는 별개입니다. 공식 원명·코드·제공처는 종목 목록에서 확인할 수 있습니다.</p>}
+      {point.grouping && <p>{point.investmentTaxonomy ? "공식 기준 상위 분류" : "상위 분류"}: <a href={point.grouping.source} target="_blank" rel="noopener noreferrer">{point.grouping.provider}</a>
         {" · "}{point.grouping.taxonomy} · {point.grouping.effective}. 종목 목록에는 원래 세부 업종을 표시합니다.</p>}
-      <p>섹터 분류: {point.classification
+      <p>{point.investmentTaxonomy ? "공식 업종 분류" : "섹터 분류"}: {point.classification
         ? <><a href={point.classification.source} target="_blank" rel="noopener noreferrer">{point.classification.provider}</a> · {point.classification.taxonomy} · {point.classification.effective}</>
         : "검증된 분류 없음"}. 개별 업종을 확인하지 못한 종목은 미분류입니다.</p>
       {point.capitalization && point.basis === "reference_cap" && <p>참고 시총: <a href={point.capitalization.source}
@@ -366,8 +371,9 @@ function IndexMemberList({ rows, country, registry, pick, active, roster = false
   const [query, changeQuery] = React.useState("");
   const [limit, extend] = React.useState(24);
   const key = query.trim().toLowerCase();
-  const matches = key ? rows.filter(row => [row.name, row.sym, ...(roster ? [row.sector, row.broad || ""] : [])]
-    .some(value => value.toLowerCase().includes(key))) : rows;
+  const matches = key ? rows.filter(row => [row.name, row.sym, ...(roster ? [row.sector, row.broad, row.investment?.industry, row.investment?.group,
+    row.official?.name, row.official?.code, row.official?.provider] : [])]
+    .some(value => value?.toLowerCase().includes(key))) : rows;
   return <div className="heat-list heat-index-list">
     <label className="heat-index-search">
       <span>구성증권 {shareNumber(rows.length)}개</span>
@@ -381,8 +387,10 @@ function IndexMemberList({ rows, country, registry, pick, active, roster = false
         return <li key={row.id}>
           <button type="button" disabled={!chart} aria-current={active === chart ? "true" : undefined}
             onClick={event => pick(chart, event.currentTarget)}>
-            <span>{row.name}<small className="heat-code">{row.sym}{roster && " · " + row.sector}{!chart ? " · 차트 미확인"
-              : row.change === null ? " · 기존 차트" : ""}</small></span>
+            <span>{row.name}<small className="heat-code">{row.sym}{roster && " · " + (row.investment?.industry ?? row.sector)}{!chart ? " · 차트 미확인"
+              : row.change === null ? " · 기존 차트" : ""}</small>
+              {row.official && <small className="heat-code">공식 업종: {row.official.name}
+                {row.official.code && " (" + row.official.code + ")"} · {row.official.provider}</small>}</span>
             <b className={row.change === null ? "heat-missing" : tone(row.change)}>{row.change === null ? "시세 없음" : heatChange(row.change)}</b>
             {chart && <span className="heat-arrow" aria-hidden="true">›</span>}
           </button>
@@ -412,6 +420,7 @@ function IndexSectorPane({ point, ...stock }) {
   const area = point.basis === "equal_cell" ? "집계 종목 수 비례" : indexWeight[point.basis];
   const showMap = !point.measured || point.quoteStatus === "observed_cohort";
   const mapSectors = point.measured ? point.sectors.filter(s => s.change !== null) : point.sectors;
+  const groupingLabel = point.investmentTaxonomy ? "투자 분류" : point.grouping ? "상위 분류" : "섹터";
   return <div className="heat-sample" ref={host} tabIndex={-1} onKeyDown={event => {
     if (selected && event.key === "Escape") { event.preventDefault(); choose(null); }
   }}>
@@ -420,16 +429,16 @@ function IndexSectorPane({ point, ...stock }) {
       <div className={showMap ? "heat-body" : undefined}>
         {showMap && <div>
           {mapSectors.length > 0
-            ? <SectorMap sectors={mapSectors} open={open} label={point.label + (point.grouping ? " 구성종목의 상위 분류 지도" : " 구성종목의 섹터 지도")} />
+            ? <SectorMap sectors={mapSectors} open={open} label={point.label + " 구성종목의 " + groupingLabel + " 지도"} />
             : <p className="heat-guide">평균을 표시할 수 있는 섹터가 없습니다.</p>}
           <Breadth label={point.label} counts={point.counts} localized coverage={point.measured ? point.total : undefined} />
         </div>}
-        <SectorList sectors={point.sectors} open={open} roster={point.measured} grouping={!!point.grouping} />
+        <SectorList sectors={point.sectors} open={open} roster={point.measured} grouping={!!point.grouping} investment={!!point.investmentTaxonomy} />
       </div>
     </div>
     {selected && <>
       <div className="heat-detail">
-        <button ref={back} type="button" onClick={() => choose(null)}>{point.grouping ? "‹ 전체 상위 분류" : "‹ 전체 섹터"}</button>
+        <button ref={back} type="button" onClick={() => choose(null)}>‹ 전체 {groupingLabel}</button>
         <h3>{selected.name} <b className={point.measured && selected.change === null ? "heat-missing" : tone(selected.change)}>{heatChange(selected.change)}</b></h3>
       </div>
       {point.measured && <p className="heat-guide">유효 {shareNumber(selected.rows.length)}/{shareNumber(selected.total)}
@@ -499,7 +508,7 @@ function IndexHeatmapPanel({ snap, boardPoints, boardChoice, boardChoose, boardE
     {point ? <>
       {point.measured ? <CohortBasis point={point} now={now} /> : <IndexBasis point={point} now={now} />}
       {!point.measured && !point.eligible ? <p className="heat-empty" role="status">이 거래일의 지수 구성증권 중 비교할 수 있는 시세가 없습니다.</p>
-        : mode === "sector" ? <IndexSectorPane key={id} point={point} {...stock} />
+        : mode === "sector" ? <IndexSectorPane key={id + (point.investmentTaxonomy ? ":investment" : "")} point={point} {...stock} />
           : <IndexStockPane key={id} point={point} {...stock} />}
     </> : <p className="heat-empty" role="status">{boardExpired?.includes(id)
       ? indexNames[id][0] + " 시세의 유효 기간이 지났습니다."

@@ -5,6 +5,7 @@ import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { addIndexPreview, indexBoardFiles, indexDemoTime } from "../test/fixtures/index-preview.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
+import { addInvestmentExample } from "../test/fixtures/index-investment.mjs";
 
 const verified = JSON.parse(readFileSync(new URL("../test/fixtures/index-heat-wire.json", import.meta.url)));
 const measured = JSON.parse(readFileSync(new URL("../test/fixtures/index-cohort-wire.json", import.meta.url)));
@@ -191,3 +192,43 @@ test("명시된 상위 지도는 중복 없이 분모를 합치고 원 업종과
       {sector_group:"금융",eligible:0,excluded:2,counts:{down:0,flat:0,up:0},change_pct:null},
     ];
   }}));
+
+test("투자 분류는 공식 원명·코드 검색과 종목 차트, 기존 분모 및 키보드 위치를 보존한다", {timeout:90_000}, () =>
+  setup(async (p,h) => {
+    await group(h, "코스피 200").click();
+    await h.getByRole("group", { name:"코스피 200 구성종목의 투자 분류 지도" }).waitFor();
+    assert.deepEqual(await breadth(h), [0,1,1]);
+    assert.match(await h.locator(".heat-index-basis").innerText(),/합성 투자산업 분류.*구성·분류·시세 출처/s);
+    const tech=h.locator(".heat-list button[data-sector='첨단 제조']");
+    await tech.focus(); await p.keyboard.press("Enter");
+    await focused(p,h.getByRole("button",{name:/전체 투자 분류/}));
+    assert.match(await h.locator(".heat-index-list").innerText(),/광학 장비.*공식 업종: Fictional Official Instruments and Industrial Optical Equipment \(X041\)/s);
+    await h.getByRole("searchbox").fill("X041");
+    assert.equal(await h.locator(".heat-index-list button").count(),1);
+    const instrument = h.locator(".heat-index-list li button").filter({hasText:"9SYN01"});
+    await instrument.focus(); await p.keyboard.press("Enter");
+    await focused(p,p.locator(".heat-return"));
+    await p.locator(".chart-host canvas").first().waitFor();
+    assert.match(await p.locator(".stage .selected-quote").innerText(),/9SYN01\.KS/);
+    await p.locator(".heat-return").click(); await focused(p,instrument);
+    await p.keyboard.press("Escape"); await focused(p,tech);
+    await h.locator(".heat-list button[data-sector='보험 서비스']").click();
+    assert.match(await h.locator(".heat-sample").innerText(),/유효 0\/2 · 시세 누락 2/);
+    assert.equal(await h.getByText("시세 없음", {exact:true}).count(),2);
+    assert.match(await h.locator(".heat-index-list").innerText(),/공식 업종: Fictional Official Property Insurance · 합성 공식 출처/);
+    for (const theme of palettes) {
+      await p.evaluate(id=>{document.documentElement.dataset.palette=id;},theme);
+      assert.ok(await h.evaluate(e=>e.scrollWidth<=e.clientWidth+1),theme);
+    }
+  }, {width:320,mutate(wire) { addInvestmentExample(ko(wire)); }}));
+
+test("근거 일부가 빠진 투자 분류는 공식 섹터·시세·전체 분모를 그대로 남긴다", {timeout:90_000}, () =>
+  setup(async (p,h) => {
+    await group(h, "코스피 200").click();
+    await h.getByText("투자 분류 근거가 불완전해 기존 분류를 표시합니다.",{exact:true}).waitFor();
+    assert.equal(await h.getByText("합성 투자산업 분류",{exact:true}).count(),0);
+    assert.match(await h.locator(".heat-index-basis").innerText(),/구성증권 4개.*시세 집계 2개.*시세 누락 2개/s);
+    assert.deepEqual(await breadth(h), [0,1,1]);
+    assert.ok(await h.locator(".heat-list button[data-sector='반도체 장비']").count());
+    assert.equal(await h.locator(".heat-list button[data-sector='첨단 제조']").count(),0);
+  }, {mutate(wire) { const point=addInvestmentExample(ko(wire)); delete point.rows[1].official_sector; }}));
