@@ -12,8 +12,10 @@ import { LineChart, TreemapChart } from "@funnest/charts-react";
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
 import { GithubBoard, readGithubConfig } from "./github-board.js";
-import { shouldAutoCollect } from "./board-refresh-policy.js";
+import { shouldAutoCollect, historyIsPrevious } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
+import { handoff } from "../assets/freshness.js";
+import { startQuickRequest, overlayQuotes, compatible } from "./fast-quotes.js";
 import { activePlanLines } from "../assets/plan-lines.js";
 
 const JOURNAL = window.saShell ? "" : "log.html"; // 같은 문서 안에서는 주소의 해시만 바꾼다
@@ -87,6 +89,10 @@ function usePaletteSync(t) {
   }, [t]);
 }
 function useBoardData() {
+  const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
+  const fast = React.useRef({}), detail = React.useRef(null);
+  const [checking, setChecking] = React.useState(false);
+  const [notice, setNotice] = React.useState("");
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
     [a, o] = React.useState(""),
@@ -96,7 +102,47 @@ function useBoardData() {
     h = React.useRef(null),
     u = React.useRef(null),
     p = React.useRef(!1),
-    y = async (S, known) => {
+    show = (snapshot, quotesOnly = false) => {
+      h.current.update(snapshot, quotesOnly);
+      u.current = snapshot;
+      c(h.current); e(snapshot); i("ready");
+    },
+    expire = () => {
+      const f = fast.current;
+      if (!f.batch || u.current?.quoteReview?.expired || !publish?.review?.(detail.current)) return;
+      clearTimeout(f.timer);
+      const remaining = f.batch.expires - Date.now();
+      if (remaining > 0) { f.timer = setTimeout(expire, remaining); return; }
+      const full = handoff(u.current, detail.current);
+      const snapshot = full || overlayQuotes(detail.current, f.batch);
+      if (full) f.batch = null;
+      publish(snapshot);
+      show(snapshot, true);
+    },
+    quick = (onFailure) => {
+      const f = fast.current;
+      if (f.cancel || !publish?.review?.(u.current)) return false;
+      const current = () => fast.current === f && publish.review(u.current);
+      setChecking(true); setNotice("");
+      f.cancel = startQuickRequest(u.current, current, batch => {
+        const base = detail.current;
+        if (Date.parse(batch.asof) <= Math.max(Date.parse(base.asof),Date.parse(u.current.asof))) return;
+        if (!compatible(base,batch)) throw Error();
+        const overlay = overlayQuotes(base,batch);
+        if (overlay.quoteReview.expired || !publish(overlay)) throw Error();
+        f.batch = batch;
+        show(overlay,true);
+        expire();
+      }, () => {
+        setNotice("빠른 시세 미확인 · 전체 수집 결과와 가격일을 확인해 주세요.");
+        onFailure?.();
+      }, () => {
+        f.cancel = null;
+        if (f === fast.current) setChecking(false);
+      });
+      return true;
+    },
+    y = async (S, known, history) => {
       let g = boardWithoutCrypto(await S.json("market", "snapshot"));
       if (!g) {
         i("empty");
@@ -107,20 +153,68 @@ function useBoardData() {
       const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
-      (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
+      const f = fast.current;
+      if (f.batch) {
+        if (!publish.review(g)) return;
+        const full = handoff(u.current,g);
+        if (full) {
+          g = full;
+          clearTimeout(f.timer);
+          f.batch = null;
+        } else if (!compatible(g,f.batch)) {
+          setNotice("종목 또는 가격 기준이 달라졌습니다. 전체 수집 결과를 다시 확인해 주세요.");
+          return;
+        }
+      }
+      if (detail.current?.dailyOnly && detail.current.asof === g.asof) g.dailyOnly = true;
+      detail.current = g;
+      if (f.batch) g = overlayQuotes(g,f.batch);
+      publish?.(g,history);
+      show(g);
+    },
+    followHistory = async S => {
+      // Never assume a history commit is a quote refresh. Read history only
+      // from the exact same Git tree and only for the matching quote source.
+      const target = Date.parse(detail.current.asof);
+      for (let n = 0; n <= 15 && publish.review(detail.current); n++) {
+        const snap = await S.json("market","snapshot");
+        if (Date.parse(snap?.asof) !== target) return;
+        if (Date.parse(snap.history_source_asof) === target && Date.parse(snap.history_asof) >= target) {
+          const history = await S.json("networth","history");
+          if (publish.review(detail.current)) {
+            await y(S,null,history);
+            if (history && !snap.errors?.length && !snap.stale_quotes?.length) fast.current.cleanAt = Date.now();
+          }
+          return;
+        }
+        if (n === 15) return;
+        await S.sleep(6000);
+        if (!publish.review(detail.current)) return;
+        await S.refresh();
+      }
     },
     x = async (S) => {
       let g = d.current;
-      if (!g || p.current) return;
+      if (!g || fast.current.cancel || (p.current && !publish?.review)) return;
+      // Keep one full refresh per manual request unless a complete, clean
+      // result arrived in this document less than a minute ago. Never suppress
+      // fallback on validation errors or HTTP failure.
+      if (S === true && !p.current && Date.now() - fast.current.cleanAt < 60000 &&
+          quick(()=>x("fallback"))) return;
+      const review = S === "fallback" || (S && quick());
+      if (p.current) return; // a second click may refresh quotes, never dispatch twice
       ((p.current = !0), o(""));
       try {
         l("불러오는 중"); await g.refresh(); await y(g);
-        if (S || shouldAutoCollect(u.current)) {
-          if (
-            (l("새 시세 수집 중"),
-            await g.collect((m) => l(`새 시세 수집 중 · ${m}초`)))
-          )
+        if (S || shouldAutoCollect(detail.current)) {
+          l("새 시세 수집 중");
+          if (await g.collect((m) => l(`새 시세 수집 중 · ${m}초`))) {
             await y(g);
+            if (review && publish.review(detail.current)) {
+              l("자산 이력 확인 중");
+              await followHistory(g);
+            }
+          }
         }
       } catch (m) {
         if ((o(m.message), !u.current)) i("offline");
@@ -136,6 +230,7 @@ function useBoardData() {
         return;
       }
       d.current = new GithubBoard(S);
+      d.current.active = publish?.active;
       // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 수집은 그 위에서 확인한다.
       const seed = window.saShell?.seed();
       if (seed) d.current.seed(seed.board);
@@ -143,19 +238,26 @@ function useBoardData() {
       let g = () =>
         document.visibilityState === "visible" &&
         !window.saShell?.hidden && // 다른 탭을 보는 동안에는 수집을 시작하지 않는다
-        shouldAutoCollect(u.current) &&
+        shouldAutoCollect(detail.current) &&
         x(!1);
       const shown = () => u.current && x(!1); // 탭으로 돌아오면 보던 화면을 둔 채 새 수집만 확인
       return (
+        document.addEventListener("visibilitychange", expire),
         document.addEventListener("visibilitychange", g),
         window.addEventListener("sa:market-shown", shown),
         () => {
+          document.removeEventListener("visibilitychange", expire);
+          clearTimeout(fast.current.timer);
+          fast.current.cancel?.();
+          fast.current = {};
           document.removeEventListener("visibilitychange", g);
           window.removeEventListener("sa:market-shown", shown);
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, error: a, busy: r, pull: () => x(!0) }
+    { snap: t, status: n, feed: s, error: [notice,a].filter(Boolean).join(" "),
+      busy: checking ? "시세·환율 확인 중" : t?.quoteReview || r === "자산 이력 확인 중" ? "" : r,
+      detailStatus:r, pull: () => x(!0) }
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.
@@ -785,6 +887,7 @@ function useCompactLayout() {
 // Selected quote belongs to the chart workspace; collection time is not price time.
 function SelectedQuote({item, snapshot}) {
   const observed = item.watch?.date ?? item.macro?.date ?? item.heat?.date;
+  const observation = item.watch || item.macro;
   const stale = (snapshot.stale_quotes || []).some(x => x.sym === item.sym || x.sym === item.watch?.code);
   const valid = Number.isFinite(item.last);
   const unit = quoteUnit(item);
@@ -794,7 +897,11 @@ function SelectedQuote({item, snapshot}) {
       jsxs("div", {className:"selected-identity",children:[
         jsx("h2",{children:item.name}),
         jsx("p",{className:"sub",children:[item.watch?.code || item.sym," · ",observed || "가격일 미확인"]}),
-        stale && jsx("p",{className:"selected-stale",role:"status",children:"최신 종가 미확인 · 이전 가격"}),
+        observation?.market_asof && jsx("p",{className:"sub",children:[
+          item.sym === "KRW=X" ? "환율" : observation.in_progress ? "장중" : "종가",
+          " · ",formatUpdateTime(observation.market_asof)," KST"
+        ]}),
+        stale && jsx("p",{className:"selected-stale",role:"status",children:snapshot.quoteReview ? "시세 미확인 · 이전 가격" : "최신 종가 미확인 · 이전 가격"}),
       ]}),
       jsxs("div",{className:"selected-price",children:[
         jsx("b",{children:valid?(unit==="$"?"$":"")+formatQuotePrice(item,item.last)+(unit==="원"?"원":item.macro?.unit||""):"가격 미확인"}),
@@ -806,7 +913,7 @@ function SelectedQuote({item, snapshot}) {
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
-  let { snap: t, status: e, feed: n, error: i, busy: a, pull: o } = useBoardData(),
+  let { snap: t, status: e, feed: n, error: i, busy: a, detailStatus, pull: o } = useBoardData(),
     r = useCompactLayout(),
     [l, s] = React.useState(() => {
       try {
@@ -921,13 +1028,22 @@ function StockBoardApp() {
                       jsx("span", {
                         children: a
                           ? `시세 ${formatUpdateTime(t.asof)} · ${a}`
+                          : t.quoteReview
+                            ? (t.quoteReview.expired ? "시세·환율 확인 기한 만료" : `시세·환율 ${formatUpdateTime(t.asof)} 수신`)
+                          : t.dailyOnly ? `상세 ${formatUpdateTime(t.asof)} · 장중 시각 미확인`
                           : t.stale_quotes?.length
                             ? `시세 ${formatUpdateTime(t.asof)} 수집 · ${t.stale_quotes.length}종목 지연`
-                            : `시세 ${formatUpdateTime(t.asof)} 완료`,
+                            : t.errors?.length
+                              ? `시세 ${formatUpdateTime(t.asof)} 수집 · 일부 실패 ${t.errors.length}건`
+                              : `시세 ${formatUpdateTime(t.asof)} 완료`,
                       }),
+                      t.quoteReview && jsx("span", {children: [
+                        "차트·상세 ",formatUpdateTime(t.quoteReview.detailAt),
+                        detailStatus && detailStatus !== "자산 이력 확인 중" ? " · 갱신 중" : ""
+                      ]}),
                       jsx("span", {
-                        children: t.history_asof
-                          ? `자산 이력 ${formatUpdateTime(t.history_asof)} 완료${new Date(t.history_asof) < new Date(t.asof) ? " · 이전 수집분" : ""}`
+                        children: Number.isFinite(Date.parse(t.history_asof))
+                          ? `자산 이력 ${formatUpdateTime(t.history_asof)} 완료${historyIsPrevious(t) ? " · 이전 수집분" : ""}`
                           : "자산 이력 갱신 대기",
                       }),
                     ],
@@ -954,6 +1070,7 @@ function StockBoardApp() {
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
+          : t.quoteReview ? `시세 지연 또는 기한 만료 ${t.stale_quotes.length}건 · 이전 가격입니다.`
           : `최신 거래일의 종가를 받지 못한 종목 ${t.stale_quotes.length}건: ${t.stale_quotes.map(x => `${x.sym} ${x.date || "미확인"} (필요 ${x.expected || "미확인"})`).join(" · ")}. 기존 가격은 최신 시세가 아닙니다.`,
       }),
       jsxs("div", {

@@ -1,12 +1,13 @@
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
-import { state, loadModel, loadAssetModel, FIRST_PAGE } from "./store.js";
+import { applyQuoteExpiry, handoff } from "./freshness.js";
+import { state, loadModel, loadAssetModel, adoptMarketSnapshot, FIRST_PAGE } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
-import { homeOf, arrive, play, remember, goBackTo, bindNavigation, restoreSource } from "./navigate.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource } from "./navigate.js";
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
@@ -155,6 +156,7 @@ function renderSetup(message) {
     const token = String(f.get("token")).trim();
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
+    marketSnapshot = null;
     Object.assign(state,{repo:null,model:null,strategy:null});
     lastPath = null; kept.clear();
     const start = "#/assets";
@@ -164,6 +166,7 @@ function renderSetup(message) {
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
+    marketSnapshot = null;
     if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });
     setSync("연결 안 됨", "off");
@@ -175,6 +178,97 @@ function renderSetup(message) {
 // 상태 점: busy는 깜빡임, off는 연결 안 됨·실패(회색)
 function setSync(text, dot = "") {
   syncEl.innerHTML = `<i class="${dot}"></i>${esc(text)}`;
+}
+
+function syncModel(model) {
+  const at = new Date(model.head.date);
+  const delayed = model.boardStale || [];
+  setSync(delayed.length ? (FAMILY ? "일부 시세 지연" : `시세 ${delayed.length}건 지연`) : `${ago(at)} 기록 갱신`);
+  syncEl.title = delayed.length
+    ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
+      : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
+    : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+}
+
+// 시장에서 확인한 새 수집분은 같은 연결의 느린 첫 읽기·백그라운드 읽기보다 우선한다.
+// 수집 완료는 자산 이력이나 판단 기록까지 다시 받았다는 뜻이 아니다.
+let marketSnapshot = null;
+const sameConnection = (a, b) => a && b && ["owner", "repo", "token"].every(k => a[k] === b[k]);
+function applyPublication(model, repo, atStart) {
+  // 새 시세 읽기에 실패했다면 예전 수집분을 복원하지 않는다. 그 사이 시장에서 새로 확인한 경우만 허용.
+  if (!model.boardAt && atStart === marketSnapshot) return;
+  if (!sameConnection(marketSnapshot?.cfg, repo)) return;
+  const {snapshot,history} = marketSnapshot;
+  const full = applyQuoteExpiry(repo.boardSeed?.snapshot);
+  const next = snapshot.quoteReview && handoff(snapshot,full);
+  if (next?.dailyOnly || (snapshot.dailyOnly && Date.parse(snapshot.asof) === +model.boardAt)) model.dailyOnly = true;
+  if (history && history.at > (+model.historyAt || 0)) {
+    model.worth = history.doc;
+    model.historyAt = history.at;
+  }
+  if (next) return;
+  return adoptMarketSnapshot(model,snapshot,{keepVerified:!!snapshot.quoteReview});
+}
+if (window.saShell) window.saShell.publisher = () => {
+  const cfg = settings.load();
+  const current = () => !window.saFamily && !cfg?.share && sameConnection(state.repo,cfg) &&
+    sameConnection(settings.load(),cfg);
+  const send = (snapshot,history) => current() && publishBoard(cfg,snapshot,history);
+  // Only the authenticated owner gateway inserts the opt-in. Static Pages,
+  // arbitrary query strings, family documents and unrelated repositories cannot.
+  const gateway = document.head.querySelector('meta[name="sa-quote-review"]')?.content;
+  if (gateway && gateway === cfg?.owner+"/"+cfg?.repo && window.isSecureContext &&
+      !/(^|\.)github\.io$/i.test(location.hostname)) {
+    send.active = current;
+    send.review = snapshot => {
+      if (!current() || !state.repo.personal || !state.model || !snapshot) return false;
+      try { if (localStorage.getItem("sa:view")==="family") return false; } catch { return false; }
+      const covered = new Map(snapshot.watch.map(w=>[w.code,w.market === "US" ? "USD":"KRW"]));
+      return Object.values(state.model.accounts).every(a=>!Array.isArray(a?.holdings) ||
+        a.holdings.every(h=>!h.qty || covered.get(h.symbol) === h.currency));
+    };
+  }
+  return send;
+};
+function publishBoard(cfg,snapshot,history) {
+  const prev = marketSnapshot?.snapshot;
+  const at = Date.parse(snapshot.asof);
+  const expires = prev?.quoteReview && !prev.quoteReview.expired && snapshot.quoteReview?.expired &&
+    at === Date.parse(prev.asof);
+  const newer = at > (prev ? Date.parse(prev.asof) : 0);
+  if (!newer && !expires && !history) return false;
+  if (snapshot.quoteReview && !expires && newer && at <= +state.model?.boardAt) return false;
+  if (newer || expires) marketSnapshot = {cfg,snapshot,history:marketSnapshot?.history};
+  const changed = (newer || expires) && adoptMarketSnapshot(state.model,snapshot);
+  // Only an authenticated board-data tree can supply history, never the quote service.
+  const hasHistory = history && state.model && at === +state.model.boardAt &&
+    Date.parse(snapshot.history_asof) > (+state.model.historyAt || 0) &&
+    Date.parse(snapshot.history_source_asof) === Date.parse(snapshot.quoteReview?.detailAt || snapshot.asof) &&
+    Date.parse(snapshot.history_asof) >= Date.parse(snapshot.history_source_asof) &&
+    Array.isArray(history.t) && history.t.length &&
+    history.t.every((d,i)=>typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && (!i || history.t[i-1] < d)) &&
+    history.t.at(-1) >= (state.model.worth?.t?.at(-1) || "") && history.v && history.f &&
+    Object.keys(history.v).length && Object.values(history.v).every(v=>Array.isArray(v) &&
+      v.length === history.t.length && v.every(x=>x === null || Number.isFinite(x)));
+  if (hasHistory) {
+    state.model.historyAt = Date.parse(snapshot.history_asof);
+    marketSnapshot.history = {at:state.model.historyAt,doc:history};
+    state.model.worth = history;
+  }
+  if (!changed && !hasHistory) return false;
+  kept.clear();
+  if (!booting) syncModel(state.model);
+  if (lastPath !== currentPath() || !KEEP.has(lastPath)) return true;
+  // 수집 도중 돌아와 연 상세 창을 닫지 않는다.
+  const redraw = () => {
+    if (!KEEP.has(currentPath()) || lastPath !== currentPath() || document.querySelector(".sheet")) return;
+    const source = sourceOf(document.activeElement?.closest("[data-peek]"));
+    route({ keep: true });
+    restoreSource(source);
+  };
+  const sheet = document.querySelector(".sheet");
+  if (sheet) sheet.addEventListener("close", redraw, { once: true }); else redraw();
+  return true;
 }
 
 let booting = null;
@@ -207,7 +301,7 @@ async function boot() {
   document.body.classList.toggle("no-token", !cfg?.token);
   if (FAMILY && !cfg) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
-  const repo = new Repo(cfg);
+  const repo = new Repo(cfg, state.repo), atStart = marketSnapshot;
   state.repo = repo;
   const first = !state.model;
   if (first) view.innerHTML = loadingView("저장소를 읽는 중…");
@@ -227,14 +321,9 @@ async function boot() {
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
       // 가족 자산의 계좌 허용 목록은 loadAssetModel에서 적용한다.
+      applyPublication(model, repo, atStart);
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
-      const at = new Date(model.head.date);
-      const delayed = model.boardStale || [];
-      setSync(delayed.length ? (FAMILY ? "일부 시세 지연" : `시세 ${delayed.length}건 지연`) : `${ago(at)} 기록 갱신`);
-      syncEl.title = delayed.length
-        ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
-          : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
-        : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+      syncModel(model);
       kept.clear();
       if (first || lastPath !== "settings") route({ keep: !first });
       if (model.light || model.summaryOnly) whenIdle(() => { if (state.model === model) completeModel().catch(() => {}); });
@@ -274,12 +363,14 @@ function completeModel() {
   if (completing) return completing;
   const old = state.model, cfg = settings.load();
   if (!cfg?.token) return Promise.resolve();
-  const repo = new Repo(cfg);
+  const repo = new Repo(cfg, state.repo), atStart = marketSnapshot;
   const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
   completing = Promise.all([loadModel(repo, onProgress, FIRST_PAGE), state.strategy ?? fetchStrategyStatus()]).then(([model, strategy]) => {
     if (state.model !== old || window.saFamily) return; // 그사이 새로 불러왔거나 연결이 바뀌었다
+    applyPublication(model, repo, atStart);
     const same = model.head.sha === old.head.sha && +model.boardAt === +old.boardAt && model.worth?.t?.at(-1) === old.worth?.t?.at(-1);
     Object.assign(state, { repo, model, strategy });
+    if (!booting) syncModel(model);
     if (same) kept.forEach(k => { k.model = model; }); else kept.clear();
     if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
   }).catch(e => {

@@ -78,7 +78,7 @@ function limiter(n) {
 }
 
 export class Repo {
-  constructor(cfg) {
+  constructor(cfg, previous) {
     const { owner, repo, token } = cfg;
     // 가족 보기에서는 공유 저장소만 읽는다. 원본 저장소 요청은 계속 차단한다.
     this.blocked = !!globalThis.window?.saFamily && !isShare(cfg);
@@ -89,6 +89,10 @@ export class Repo {
     this.head = null;
     this.limit = limiter(12);
     this.inflight = new Map();
+    // 한 문서, 같은 개인 연결에서만 마지막 이력 파일 하나를 넘긴다. 토큰 변경·가족 모드에서는 폐기.
+    this.personal = !globalThis.window?.saFamily && !cfg.share;
+    if (this.personal && previous && previous.owner === owner &&
+        previous.repo === repo && previous.token === token) this.lastWorth = previous.lastWorth;
   }
 
   async req(path, accept = "application/vnd.github+json") {
@@ -186,7 +190,7 @@ export class Repo {
 
   // 시세판 수집(board-data 브랜치)의 파일 하나: 관심종목 현재가·환율(market--snapshot.json), 평가액 추이(networth--history.json).
   // 브랜치 목록은 index() 한 번에 한 번만 받는다. 브랜치가 없거나 못 읽으면 null.
-  // 캐시하지 않는다: 수집할 때마다 내용이 바뀌어 다시 쓸 일이 없고, 쌓이면 localStorage가 차서 판단 캐시까지 통째로 비워진다.
+  // 시세와 이력을 localStorage에 남기지 않는다. 이력은 새 트리의 blob SHA가 같을 때만 메모리에서 재사용한다.
   async board(file, pick = x => x) {
     if (this.blocked) return null;
     try {
@@ -194,7 +198,10 @@ export class Repo {
       this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => { this.boardHead = br.commit.sha; return this.req(`${base}/git/trees/${br.commit.sha}`); });
       const f = (await this.boardTree).tree.find(e => e.path === file);
       if (!f) return null;
-      const doc = JSON.parse(await this.blob(f.sha));
+      const history = this.personal && file === "networth--history.json" && !globalThis.window?.saFamily && !!f.sha;
+      const text = history && this.lastWorth?.sha === f.sha ? this.lastWorth.text : await this.blob(f.sha);
+      const doc = JSON.parse(text);
+      if (history) this.lastWorth = {sha: f.sha, text};
       // 시장 탭이 같은 문서 안에서 열릴 때 방금 읽은 수집분으로 먼저 그린다(다시 받지 않는다).
       if (file === "market--snapshot.json") this.boardSeed = { head: this.boardHead, files: (await this.boardTree).tree, snapshot: doc };
       return pick(file === "market--snapshot.json" ? applyQuoteExpiry(doc) : doc);

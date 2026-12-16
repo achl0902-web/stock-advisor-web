@@ -338,3 +338,31 @@ test("화면이 좁아져 옆 칸이 사라지면 마지막으로 선택한 행�
   await p.locator(".hold-open").first().click();
   assert.equal(await p.locator(".sheet.is-side").count(), 0);
 }, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }));
+
+test("새로 불러오기: 같은 문서의 자산·오늘이 시장의 새 가격을 한 번만 반영한다", {timeout:60000}, () =>
+  stage({onPublish: snapshot => {
+    snapshot.watch[0].last=171;
+    snapshot.macro[0].last=1321;
+  }}, async ({page:p,origin,mock}) => {
+    await p.goto(origin+"/log.html#/assets");
+    const amount=()=>p.locator(".asset-header [data-actual-total] [data-krw]").getAttribute("data-krw");
+    assert.equal(await amount(),"180");
+    await tab(p,"today"); await p.locator(".today-actions").first().waitFor();
+    await tab(p,"sise");
+    const refresh=p.getByRole("button",{name:"새로 불러오기",exact:true});
+    await refresh.click();
+    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor();
+    await refresh.waitFor();
+    assert.equal(mock.seen.filter(r=>r.method==="POST").length,1);
+    const requests=mock.seen.length;
+    await tab(p,"assets");
+    assert.equal(await amount(),"231");
+    const result=await p.evaluate(async()=>{
+      const {model}=(await import("/assets/store.js")).state;
+      return [model.fx,model.quotes["SYN-A"].price,model.runs.length,model.openOrders.length];
+    });
+    assert.deepEqual(result,[1321,171,20,4]);
+    assert.ok(!mock.seen.slice(requests).some(r=>r.path==="commits"||r.path.startsWith("git/trees/")));
+    await tab(p,"today");
+    await p.locator('.today-actions .today-quote b',{hasText:"171원"}).first().waitFor();
+  }));

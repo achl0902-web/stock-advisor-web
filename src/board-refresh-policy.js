@@ -28,3 +28,11 @@ export function shouldAutoCollect(snapshot, now = new Date()) {
   // 장이 열려 있을 때 10분, 코인은 1시간. 휴장일 일반 시세 자동 수집은 생략.
   return ((krOpen || usOpen) && age >= 10 * 60 * 1000) || (crypto && age >= HOUR);
 }
+
+// 이력의 완료는 늦어도 원본 시세는 더 오래됐을 수 있다. 구 버전에는 완료시각만 있다.
+export function historyIsPrevious(snapshot) {
+  const asof = Date.parse(snapshot.quoteReview?.detailAt || snapshot.asof);
+  return Object.hasOwn(snapshot, "history_source_asof")
+    ? Date.parse(snapshot.history_source_asof) !== asof
+    : !(Date.parse(snapshot.history_asof) >= asof);
+}

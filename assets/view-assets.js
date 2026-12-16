@@ -147,8 +147,9 @@ function priceStatusBar() {
   const errors = failed.length ? (window.saFamily
     ? `<span>시세 수집 실패 ${failed.length}건</span>`
     : `<details><summary>시세 수집 실패 ${failed.length}건</summary><p>${esc(failed.join(", "))}</p></details>`) : "";
-  const fx = state.model.fxStale ? `<span>환율 종가가 지연되어 달러 자산의 현재 원화 환산을 보류했습니다.</span>` : "";
-  return `<aside class="price-status ${status.level}" role="status"><span>시세판 ${at}${age} </span>${stale}${errors}${fx}</aside>`;
+  const fxAt = state.model.quoteReview?.fxAt;
+  const fx = state.model.fxStale ? `<span>환율 종가가 지연되어 달러 자산의 현재 원화 환산을 보류했습니다.</span>` : fxAt ? `<span>환율 관측 ${esc(dateLabel(new Date(fxAt)))} KST</span>` : "";
+  return `<aside class="price-status ${status.level}" role="status"><span>${state.model.quoteReview ? (state.model.quoteReview.expired ? "시세·환율 확인 필요" : "시세·환율") : state.model.dailyOnly ? "상세 수집분 · 장중 시각 미확인" : "시세판"} ${at}${age} </span>${stale}${errors}${fx}</aside>`;
 }
 
 const TOP = 64; // 위 막대 높이(56) + 여유
@@ -529,7 +530,7 @@ function holdBlock(v) {
   const negativeComposition = Number.isFinite(v.cash) && v.cash < 0 || v.rows.some(r=>Number.isFinite(r.value) && r.value<0);
   const rows = v.rows.map(({ h, q, value, pl, weight }, i) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
-    const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
+    const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 시세" : m.dailyOnly ? "가격일" : q.inProgress ? "장중" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
     return `<li class="hold"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
       <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${pct(pl)}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
@@ -562,7 +563,7 @@ function assetHeader(v, keys) {
   const scope=keys.map(accountShort).join(" · ");
   const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
-  const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
+  const liveBasis=dated ? (state.model.dailyOnly ? "가격일 " : v.rows.some(r=>r.q?.inProgress) ? "장중 포함 " : "종가 ")+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
   const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
   const expanded = view.querySelector("[data-dock-more]")?.getAttribute("aria-expanded") === "true";
   const selector = !window.saFamily && state.model.worth?.t?.length
