@@ -7,6 +7,9 @@ const bases = new Set(["verified_previous_close", "undated_provider_reference"])
 const sessions = new Set(["regular_open", "regular_close"]);
 const weights = new Set(["reference_cap", "equal_cell"]);
 const keys = ["down", "flat", "up"];
+// Match the v2 publisher's official industry classification label limit.
+// The separate legacy schema keeps its existing sector label validation.
+const industryLabel = value => plain(value, 80);
 const matches = (counts, supplied) => keys.every(k => counts[k] === supplied?.[k]);
 const validReturn = n => Number.isFinite(n) && n > -100 && n <= 10_000;
 const blankTime = value => value === null;
@@ -76,7 +79,7 @@ export function cohortPoint(wire, id, now = Date.now()) {
   const policyGroups = new Map(), policyKey = (sector, broad) => JSON.stringify([sector, broad]);
   for (const input of raw.rows) {
     const row = indexMember(input, id), q = input?.quote;
-    const granular = plain(input?.sector, 50), broad = plain(input?.sector_group, 50);
+    const granular = industryLabel(input?.sector), broad = industryLabel(input?.sector_group);
     if (!row || ids.has(row.id) || listings.has(row.listing + ":" + row.sym)
       || input.sector !== null && (!classification || !granular)
       || present(input.sector_group) && (!classification || !broad)
@@ -116,8 +119,8 @@ export function cohortPoint(wire, id, now = Date.now()) {
   if (present(published) && (!Array.isArray(published) || published.length !== policyGroups.size)) return null;
   const summaries = new Map();
   for (const s of published ?? []) {
-    if (!s || s.sector !== null && !plain(s.sector, 50)
-      || present(s.sector_group) && !plain(s.sector_group, 50)) return null;
+    if (!s || s.sector !== null && !industryLabel(s.sector)
+      || present(s.sector_group) && !industryLabel(s.sector_group)) return null;
     const key = policyKey(s.sector, s.sector_group ?? null);
     const known = policyGroups.get(key);
     if (!known || summaries.has(key)

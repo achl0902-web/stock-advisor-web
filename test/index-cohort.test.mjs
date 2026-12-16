@@ -155,3 +155,31 @@ test("수신 시각이 전진해도 알고 있던 원천 시각과 수신 시계
   raw.cohort.received_to = "2026-12-16T02:59:29Z";
   assert.deepEqual(accept(), []);
 });
+
+test("v2 공식 업종·그룹의 긴 명칭은 80자까지 허용하며 시세·누락 분모는 그대로 유지한다", () => {
+  const industry = "Industrial Instruments for Measurement, Display, and Control";
+  const broad = "Electrical Equipment, Components, Instruments, and Related Manufacturing";
+  assert.ok(industry.length > 50 && broad.length > 50);
+  const f = fresh(), raw = item(f), row = raw.rows[0], summary = raw.sector_summary[0];
+  const assign = (sector, group) => {
+    row.sector = summary.sector = sector;
+    row.sector_group = summary.sector_group = group;
+  };
+  assign(industry, broad);
+  let point = cohortPoint(f, "kospi200", now);
+  assert.equal(point.members.find(r => r.id === row.id).sector, industry);
+  assert.equal(point.members.find(r => r.id === row.id).broad, broad);
+  assert.deepEqual(point.sectors.find(s => s.name === industry).counts, { down:0, flat:0, up:1 });
+  assert.deepEqual([point.total, point.eligible, point.excluded], [4,2,2]);
+  const atLimit = industry.padEnd(80, "X"), groupAtLimit = broad.padEnd(80, "X");
+  assign(atLimit, groupAtLimit);
+  assert.ok(cohortPoint(f, "kospi200", now), "exactly 80 ASCII characters are supported");
+  assign(atLimit + "X", groupAtLimit);
+  assert.equal(cohortPoint(f, "kospi200", now), null, "industry at 81 characters");
+  assign(atLimit, groupAtLimit + "X");
+  assert.equal(cohortPoint(f, "kospi200", now), null, "broad group at 81 characters");
+
+  const old = JSON.parse(readFileSync(new URL("./fixtures/index-heat-wire.json", import.meta.url)));
+  old.indexes.kospi200.rows[0].sector = industry;
+  assert.equal(indexPoint({ index_heatmap:old }, "kospi200", now).rows.find(r => r.sym === old.indexes.kospi200.rows[0].sym).sector, "미분류");
+});
