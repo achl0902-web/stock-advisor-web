@@ -1,0 +1,64 @@
+import * as React from "react";
+import { MARKET_FILES, readWire, shouldRequest } from "./market-heatmap.js";
+
+const POLL = 60_000, REQUEST_GAP = 10 * 60_000;
+const cacheKey = market => "sa:market-heatmap:v3:" + market;
+const requestKey = market => "sa:market-heatmap:requested:" + market;
+const visible = () => !window.saShell?.hidden && document.visibilityState === "visible";
+
+function cached(market) {
+  try { return readWire(localStorage.getItem(cacheKey(market))); } catch { return null; }
+}
+function remember(market, wire) {
+  try { localStorage.setItem(cacheKey(market), JSON.stringify(wire)); } catch { /* 저장 공간 부족: 화면 표시는 계속 */ }
+}
+
+// 두 시장 파일을 읽어 마지막 정상 자료를 유지한다. 읽기 실패는 기존 자료를 지우지 않는다.
+// 개인 보기에서만, 장중인데 자료가 10분 넘게 지났으면 수집 작업을 한 번 요청한다(10분 간격 제한).
+export function useMarketHeatmap(board) {
+  const [wires, setWires] = React.useState(() => ({ KR: cached("KR"), US: cached("US") }));
+  const [phase, setPhase] = React.useState({ KR: "loading", US: "loading" });
+  const busy = React.useRef(false);
+
+  const load = React.useCallback(async () => {
+    if (!board?.readMarketHeatmap || busy.current || !visible()) return;
+    busy.current = true;
+    try {
+      await Promise.all(Object.keys(MARKET_FILES).map(async market => {
+        const wire = readWire(await board.readMarketHeatmap(market).catch(() => null));
+        if (wire) {
+          setWires(old => {
+            const prev = old[market];
+            if (prev && Date.parse(prev.collected_at) > Date.parse(wire.collected_at)) return old;
+            remember(market, wire);
+            return { ...old, [market]: wire };
+          });
+        }
+        setPhase(old => ({ ...old, [market]: wire ? "ready" : "unavailable" }));
+        const now = Date.now();
+        let last = 0;
+        try { last = +localStorage.getItem(requestKey(market)) || 0; } catch { /* ignore */ }
+        if (board.requestMarketHeatmap && shouldRequest(wire ?? cached(market), now) && now - last > REQUEST_GAP) {
+          try { localStorage.setItem(requestKey(market), String(now)); } catch { /* ignore */ }
+          board.requestMarketHeatmap(market).catch(() => {});
+        }
+      }));
+    } finally { busy.current = false; }
+  }, [board]);
+
+  React.useEffect(() => {
+    if (!board) return;
+    load();
+    const again = () => { if (visible()) load(); };
+    const timer = setInterval(again, POLL);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("sa:market-shown", again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("sa:market-shown", again);
+    };
+  }, [board, load]);
+
+  return { wires, phase };
+}

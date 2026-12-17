@@ -1,5 +1,5 @@
 import { applyQuoteExpiry } from "../assets/freshness.js";
-import { INDEX_VIEW_BYTES, indexBlobSha, indexRegions, stagingCohort, stagingRegion, stagingRepository } from "./index-board-wire.js";
+import { MARKET_BRANCH, MARKET_FILES } from "./market-heatmap.js";
 // 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
 const SHARE = { owner: "achl0902-web", repo: "stock-advisor" };
 const isShare = c => !!c?.share && c.owner === SHARE.owner && c.repo === SHARE.repo;
@@ -29,9 +29,6 @@ export class GithubBoard {
   head = null;
   files = new Map();
   blobs = new Map();
-  indexBlobs = new Map();
-  indexRepoCheck = null;
-  indexScope = null;
   constructor(config, { now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
     this.cfg = config;
     this.now = now;
@@ -80,63 +77,20 @@ export class GithubBoard {
     if (i.status === 204) return null;
     return e.includes("raw") ? i.text() : i.json();
   }
-  indexStagingRepository() { return stagingRepository(this.cfg); }
-  indexStagingCohort() { return stagingCohort(this.cfg); }
-  indexStagingRegion() { return stagingRegion(this.cfg); }
-  indexFile(region) {
-    return this.indexStagingRegion() === "KR" && region !== "KR" ? null : indexBlobSha(this.files, region);
+  // 시장 히트맵: market-heatmap 브랜치의 시장별 파일(개인·가족 보기 공통, 읽기 전용).
+  readMarketHeatmap(market) {
+    const file = MARKET_FILES[market];
+    if (!file) return Promise.resolve(null);
+    return this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/contents/${file}?ref=${MARKET_BRANCH}`,
+      "application/vnd.github.raw+json", { signal: AbortSignal.timeout(10_000) });
   }
-  async readIndexHeatmap(region, sha) {
-    const repo = this.indexStagingRepository(), credential = this.cfg.token;
-    const active = () => repo && this.indexStagingRepository() === repo && this.cfg.token === credential
-      && this.indexFile(region) === sha && !globalThis.window?.saShell?.hidden
-      && (!globalThis.document || document.visibilityState === "visible");
-    if (!sha || !active()) return null;
-    if (this.indexScope?.repo !== repo || this.indexScope?.credential !== credential) {
-      this.indexScope = { repo, credential };
-      this.indexRepoCheck = null;
-      this.indexBlobs.clear();
-    }
-    const current = new Set(indexRegions.map(m => this.indexFile(m)));
-    for (const cached of this.indexBlobs.keys()) if (!current.has(cached)) this.indexBlobs.delete(cached);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
-    const options = { redirect: "error", signal: controller.signal };
-    const path = "/repos/" + repo;
-
-    try {
-      // Same existing auth and GitHub origin; never follow redirects or use a
-      // provider's URL as an ingestion endpoint. Private is necessary, not a licence.
-      if (this.indexRepoCheck?.head !== this.head || !this.indexRepoCheck) {
-        const check = { head: this.head };
-        this.indexRepoCheck = check;
-        check.result = this.req(path, "application/vnd.github+json", options)
-          .then(meta => meta?.private === true && meta.visibility === "private"
-            && typeof meta.full_name === "string" && meta.full_name.toLowerCase() === repo)
-          .catch(error => {
-            if (this.indexRepoCheck === check) this.indexRepoCheck = null;
-            throw error;
-          });
-      }
-      if (!await this.indexRepoCheck.result || !active()) return null;
-      let pending = this.indexBlobs.get(sha);
-      if (!pending) {
-        pending = this.req(path + "/git/blobs/" + sha, "application/vnd.github.raw+json", options)
-          .then(text => typeof text === "string" && text.length <= INDEX_VIEW_BYTES
-            && new TextEncoder().encode(text).byteLength <= INDEX_VIEW_BYTES ? JSON.parse(text) : null)
-          .catch(error => {
-            if (this.indexBlobs.get(sha) === pending) this.indexBlobs.delete(sha);
-            throw error;
-          });
-        this.indexBlobs.set(sha, pending);
-      }
-      const wire = await pending;
-      return active() ? wire : null;
-    } catch {
-      return null; // Optional view. Never delay or replace the existing board on errors.
-    } finally {
-      clearTimeout(timeout);
-    }
+  // 장중 자료가 오래됐을 때 개인 보기에서만 수집 작업을 요청한다(가족 보기는 읽기만).
+  async requestMarketHeatmap(market) {
+    if (globalThis.window?.saFamily || this.cfg.share || !MARKET_FILES[market]) return false;
+    await this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/market-heatmap.yml/dispatches`,
+      "application/vnd.github+json",
+      { method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: market.toLowerCase() } }) });
+    return true;
   }
   async planConfig() {
     if (globalThis.window?.saFamily) return null;

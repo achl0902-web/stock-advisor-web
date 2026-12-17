@@ -22,7 +22,7 @@ export async function mockProduction(context, origin, options = {}) {
   }
   const mainTree = tree(raw, "main");
   let boardHead = "board-head", boardTree = tree(board, "board");
-  const seen = [], unexpected = [];
+  const seen = [], unexpected = [], dispatched = [];
   const feedBlobs = [...bySha.keys()].filter(sha => /^[0-9a-f]{40}$/.test(sha));
   let boardRevision = 0;
   let fail = null;
@@ -61,6 +61,16 @@ export async function mockProduction(context, origin, options = {}) {
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
     if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
     if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
+    const marketFile = /^contents\/heatmap-(kr|us)\.json$/.exec(path);
+    if (marketFile && u.searchParams.get("ref") === "market-heatmap") {
+      const wire = options.marketHeatmap?.[marketFile[1].toUpperCase()];
+      return wire ? route.fulfill({status:200,body:JSON.stringify(wire),headers:{...headers,"content-type":"text/plain"}})
+        : reply(404,{message:"Not Found"});
+    }
+    if (path === "actions/workflows/market-heatmap.yml/dispatches" && route.request().method()==="POST") {
+      dispatched.push(JSON.parse(route.request().postData() || "{}"));
+      return route.fulfill({status:204,headers});
+    }
     if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
     if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) {
       const value=bySha.get(path.slice(10));
@@ -79,7 +89,7 @@ export async function mockProduction(context, origin, options = {}) {
     unexpected.push(path);
     return reply(404,{message:"synthetic missing"});
   });
-  return {seen,unexpected,feedBlobs,failNext: value => {fail=value;},
+  return {seen,unexpected,feedBlobs,dispatched,failNext: value => {fail=value;},
     reviseBoard(mutate) {
       mutate(board);
       boardHead = "board-revision-" + ++boardRevision;
