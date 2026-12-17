@@ -28,3 +28,17 @@ test("complete 518-listing US wire is accepted, overlap disagreement and expiry 
   w.indexes.nasdaq100.rows[0].quote.change_pct=9;
   assert.deepEqual(verifiedUsMarketRows(w,now,new Map()),[]);
 });
+
+test("family US reader keeps the existing repository and private visibility boundary",async()=>{
+  const calls=[],signal=new AbortController().signal;
+  const fetcher=async(url,init)=>{
+    calls.push(url);
+    assert.equal(init.method,"GET");
+    assert.equal(init.credentials,"omit");
+    return Response.json({private:false,visibility:"public",full_name:"achl0902-web/stock-advisor"});
+  };
+  assert.equal(await readUsMarketIndex({...cfg,share:true,repo:"unrelated"},()=>true,signal,fetcher),null);
+  assert.deepEqual(calls,[]);
+  assert.equal(await readUsMarketIndex({...cfg,share:true},()=>true,signal,fetcher),null);
+  assert.deepEqual(calls,["https://api.github.com/repos/achl0902-web/stock-advisor"]);
+});
