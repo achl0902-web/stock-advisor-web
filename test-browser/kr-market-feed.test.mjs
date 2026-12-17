@@ -103,7 +103,7 @@ async function fixedPicker(heat) {
   assert.equal(await heat.getByRole("button",{name:/주요 종목|종목별|섹터별|^국내 지수$/}).count(),0);
 }
 
-test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, 차트 복귀, 미국 소유자 전용 조회", {timeout:90_000}, async()=>{
+test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, 차트 복귀, 미국 독립 조회", {timeout:90_000}, async()=>{
   for(const family of [false,true]) await setup({family},async({p,heat,enter,calls})=>{
     await enter(); await status(heat,"ready");
     await fixedPicker(heat);
@@ -141,12 +141,12 @@ test("개인·가족 동일 시장 경로: 국내 둘, 네 탭, 일곱 테마, �
     }
     await p.setViewportSize({width:390,height:844});
     for (const label of ["S&P 500","나스닥 100"]) {
-      await select(heat,label).click(); await status(heat,family?"pending_verification":"unavailable");
+      await select(heat,label).click(); await status(heat,"unavailable");
       await fixedPicker(heat);
       assert.deepEqual(await whole(heat),["—","—","—"]);
       assert.equal(await heat.locator(".nested-stock").count(),0);
     }
-    assert.deepEqual(calls,family?[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD]:[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD,REGION,US_BRANCH]);
+    assert.deepEqual(calls,[REGION,BRANCH,CONTENT+"?ref="+MOCK_HEAD,REGION,US_BRANCH]);
   });
 });
 
@@ -262,18 +262,18 @@ test("운영 국내 원본에 참조가 없어도 기존 허용 차트 문서만
   });
 });
 
-test("미국 실제 운영 reader가 독립 US wire를 두 탭에 표시하고 가족 보기에서는 조회하지 않음",{timeout:60_000},async()=>{
+test("미국 운영 reader가 개인·가족 보기에서 동일한 두 지수를 표시",{timeout:60_000},async()=>{
   for(const family of [false,true]) await setup({family,us:true},async({heat,enter,calls})=>{
     await enter(); await status(heat,"unavailable");
     await select(heat,"S&P 500").click();
-    await status(heat,family?"pending_verification":"ready");
-    if(!family){
+    await status(heat,"ready");
+    {
       assert.match(await heat.locator(".market-heat-summary").innerText(),/수집 503\/503종목/);
       assert.equal(await heat.locator(".nested-stock").count(),503);
       await select(heat,"나스닥 100").click(); await status(heat,"ready");
       assert.match(await heat.locator(".market-heat-summary").innerText(),/수집 101\/101종목/);
       assert.equal(await heat.locator(".nested-stock").count(),101);
       assert.ok(calls.includes(US_CONTENT+"?ref="+MOCK_HEAD));
-    } else assert.ok(!calls.some(x=>x.includes("market-index-us")||x.includes("index-heatmap-us")));
+    }
   });
 });

@@ -92,7 +92,7 @@ export function verifiedKrMarketRows(wire, now, history) {
 export const US_MARKET_BRANCH = "market-index-us";
 const usSize = {sp500:503,nasdaq100:101};
 export function usMarketConfig(cfg) {
-  return krMarketConfig(cfg) && !cfg.share && !globalThis.window?.saFamily;
+  return krMarketConfig(cfg);
 }
 export function verifiedUsMarketRows(wire, now, history) {
   if (!Number.isFinite(now) || !isMarketData(wire,"US",usSize)) return [];
