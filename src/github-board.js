@@ -1,3 +1,4 @@
+import { dispatchId, inspectRun } from "./collection-status.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
 import { MARKET_BRANCH, MARKET_FILES } from "./market-heatmap.js";
 // 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
@@ -19,9 +20,10 @@ export function readGithubConfig() {
 }
 export class GithubBoardError extends Error {
   status;
-  constructor(t, e) {
+  constructor(t, e, collectionKind) {
     super(e);
     this.status = t;
+    if (collectionKind) this.collectionKind = collectionKind;
   }
 }
 export class GithubBoard {
@@ -45,6 +47,7 @@ export class GithubBoard {
         headers: {
           Authorization: `Bearer ${this.cfg.token}`,
           Accept: e,
+          ...(n.method === "POST" && t.endsWith("/dispatches") ? { "X-GitHub-Api-Version": "2026-03-10" } : {}),
           ...(n.body ? { "Content-Type": "application/json" } : {}),
         },
         cache: "no-store",
@@ -60,12 +63,12 @@ export class GithubBoard {
         401,
         "토큰이 맞지 않거나 만료됐어요. 판단 일지 설정에서 새 토큰을 넣어 주세요.",
       );
-    if (i.status === 403 && i.headers.get("x-ratelimit-remaining") === "0")
+    if (i.status === 429 || (i.status === 403 && i.headers.get("x-ratelimit-remaining") === "0"))
       throw new GithubBoardError(
-        403,
+        i.status,
         "GitHub 요청 한도에 걸렸어요. 잠시 뒤 다시 열어 주세요.",
       );
-    if ((i.status === 403 || i.status === 404) && t.includes("/actions/workflows/board.yml/"))
+    if ((i.status === 403 || i.status === 404) && t.includes("/actions/workflows/"))
       throw new GithubBoardError(i.status, "시세 수집 작업에 접근하지 못했어요. GitHub 토큰의 Actions: Read and write 권한을 확인해 주세요.");
     if (i.status === 404 || i.status === 403)
       throw new GithubBoardError(
@@ -79,17 +82,26 @@ export class GithubBoard {
   }
   // 시장 히트맵: market-heatmap 브랜치의 시장별 파일(개인·가족 보기 공통, 읽기 전용).
   readMarketHeatmap(market) {
-    const file = MARKET_FILES[market];
+    const file = Object.hasOwn(MARKET_FILES, market) && MARKET_FILES[market];
     if (!file) return Promise.resolve(null);
     return this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/contents/${file}?ref=${MARKET_BRANCH}`,
       "application/vnd.github.raw+json", { signal: AbortSignal.timeout(10_000) });
   }
   // 장중 자료가 오래됐을 때 개인 보기에서만 수집 작업을 요청한다(가족 보기는 읽기만).
   async requestMarketHeatmap(market) {
-    if (globalThis.window?.saFamily || this.cfg.share || !MARKET_FILES[market]) return false;
-    await this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/market-heatmap.yml/dispatches`,
+    if (globalThis.window?.saFamily || this.cfg.share || !Object.hasOwn(MARKET_FILES, market)) return false;
+    const receipt = await this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/market-heatmap.yml/dispatches`,
       "application/vnd.github+json",
       { method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: market.toLowerCase() } }) });
+    // 화면의 기존 1분 읽기는 계속된다. 시작 단계만 짧게 점검하며 204이면 추측하지 않는다.
+    const id = dispatchId(receipt);
+    if (id) for (const delay of [3000, 6000, 12000]) {
+      await this.sleep(delay);
+      if (globalThis.window?.saFamily || this.cfg.share) return false;
+      const run = await inspectRun(this, id, { market });
+      if (run?.collectionKind) throw new GithubBoardError(0, run.message, run.collectionKind);
+      if (!run || run.done) break;
+    }
     return true;
   }
   async planConfig() {
@@ -151,18 +163,31 @@ export class GithubBoard {
     const startAt = Number.isFinite(previousAt) ? previousAt : -Infinity;
     // 조회 실패·권한 오류를 '실행 없음'으로 간주해 POST하지 않는다.
     const active = await this.collecting();
+    let runId = active?.runId;
     if (!active) {
-      await this.req(
+      const receipt = await this.req(
         `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/dispatches`,
         "application/vnd.github+json",
         { method: "POST", body: JSON.stringify({ ref: "main" }) },
       );
+      runId = dispatchId(receipt);
     }
     const start = this.now();
-    let finished = false, probes = 0, nextProbe = 1;
+    let finished = null, probes = 0, nextProbe = 1, checking = null;
     while (this.now() - start < timeout) {
       await this.sleep(3000);
       progress(Math.round((this.now() - start) / 1000));
+      // 보조 조회가 느리거나 막혀도 게시 확인을 늦추지 않는다. 이미 끝난 응답만 사용해
+      // 종료를 관측한 뒤에도 아래에서 board-data를 한 번 더 확인한다.
+      if (checking) {
+        const run = await Promise.race([checking, undefined]);
+        if (run !== undefined) {
+          checking = null;
+          if (!run || run.done) nextProbe = Infinity;
+          // 새 요청의 정상 종료 자체는 게시 성공이 아니다. 기존처럼 실제 시세를 기다린다.
+          if (run?.done && (active || run.collectionKind)) finished = run;
+        }
+      }
       const head = await this.boardHead();
       if (head !== seen) {
         seen = head;
@@ -174,14 +199,11 @@ export class GithubBoard {
       }
       // 이미 게시를 끝낸 작업의 정리 단계에 합류했을 수 있다. 작업 종료 후에도 게시를 한 번
       // 더 확인한다. 종료 자체를 새 시세로 간주하거나 다시 실행하지 않는다.
+      if (finished?.collectionKind) throw new GithubBoardError(0, finished.message, finished.collectionKind);
       if (finished) throw new GithubBoardError(0, "기존 수집은 끝났지만 표시된 시각 이후 새 시세는 확인되지 않았어요. 다시 수집하려면 새로 불러오기를 눌러 주세요.");
-      if (active?.runId && ++probes === nextProbe) {
+      if (runId && ++probes >= nextProbe && !checking) {
         nextProbe = nextProbe * 2 + 1; // 1, 3, 7, …번째 게시 확인 뒤에만 보조 조회한다.
-        try {
-          const path = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/runs/${active.runId}`;
-          const run = await this.req(path, undefined, { signal: AbortSignal.timeout(3000) });
-          finished = run.id === active.runId && run.status === "completed";
-        } catch { nextProbe = Infinity; } // 보조 조회가 안 되면 기존 게시 확인만 유지한다.
+        checking = inspectRun(this, runId, { joined: !!active });
       }
     }
     throw new GithubBoardError(

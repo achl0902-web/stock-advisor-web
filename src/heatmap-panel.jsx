@@ -83,7 +83,7 @@ function BasisLink({ value, children }) {
   return <a href={value} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-function MarketBasis({ point, area, note }) {
+function MarketBasis({ point, area, note, failure }) {
   const infoId = React.useId();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef(null);
@@ -108,6 +108,7 @@ function MarketBasis({ point, area, note }) {
         : open && <p>수집된 지수 자료가 있을 때 출처와 기준을 표시합니다. 대표 종목으로 대체하지 않습니다.</p>}
     </section>
     {note && <p className={note.state === "delayed" ? "heat-caption heat-warning" : "heat-caption"} role="status">{note.text}</p>}
+    {failure && <p className="heat-caption heat-warning" role="status">{failure.text} 기존 데이터를 유지합니다.</p>}
   </div>;
 }
 
@@ -356,7 +357,7 @@ export function HeatmapPanel({ indexBoard, snap: _snap, ...stock }) {
   // 네 지수 탭은 항상 같다. 자료 상태에 따라 화면 구조를 바꾸거나 표본 히트맵으로 대체하지 않는다.
   const [id, choose] = React.useState(order[0]);
   const [, tick] = React.useReducer(n => n + 1, 0);
-  const { wires, phase: phases } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null);
+  const { wires, phase: phases, failures } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null);
   React.useEffect(() => {
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
@@ -365,6 +366,7 @@ export function HeatmapPanel({ indexBoard, snap: _snap, ...stock }) {
   const point = React.useMemo(() => marketPoint(wire, id), [wire, id]);
   const phase = point ? "ready" : phases[market] ?? "loading";
   const note = point ? freshness(wire, Date.now()) : null;
+  const failure = failures[market] && point?.at <= failures[market].after ? failures[market] : null;
   const chartFiles = indexBoard?.files instanceof Map ? indexBoard.files : null;
   const area = React.useMemo(() => point ? indexArea(point.sectors, "reference_cap") : "equal", [point]);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">
@@ -373,7 +375,7 @@ export function HeatmapPanel({ indexBoard, snap: _snap, ...stock }) {
     </header>
     <MarketSelector id={id} choose={choose} />
     <Breadth label={indexNames[id][0]} counts={point ? point.counts : null} />
-    <MarketBasis point={point} area={area} note={note} />
+    <MarketBasis point={point} area={area} note={note} failure={failure} />
     <IndexViewport key={id} point={point} id={id} area={area} showMap={!!point} phase={phase} chartFiles={chartFiles} {...stock} />
   </section>;
 }
