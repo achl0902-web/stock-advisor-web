@@ -103,7 +103,7 @@ function useBoardData() {
       }
       // Inline experimental data must not bypass the private, opted-in
       // reader or enter asset/Fast Path publication via the shared snapshot.
-      if (typeof S.readIndexHeatmap === "function" && Object.hasOwn(g, "index_heatmap")) {
+      if (Object.hasOwn(g, "index_heatmap")) {
         const { index_heatmap, ...ordinary } = g;
         g = ordinary;
       }

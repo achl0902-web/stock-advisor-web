@@ -1,10 +1,9 @@
 import * as React from "react";
 import { heatChange } from "./heatmap.js";
-import { indexChart, indexNames, indexObservation, indexPoint, indexWeight } from "./index-heat.js";
-import { cohortObservation, cohortPoint } from "./index-cohort.js";
+import { indexChart, indexNames } from "./index-heat.js";
 import { indexArea, industriesOf, nestedLayout } from "./index-nested.js";
-import { useIndexBoard } from "./use-index-board.js";
-import { useKrMarketIndex } from "./use-kr-market-index.js";
+import { freshness, marketPoint, stamp } from "./market-heatmap.js";
+import { useMarketHeatmap } from "./use-market-heatmap.js";
 
 const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const order = ["kospi200", "kosdaq150", "sp500", "nasdaq100"];
@@ -46,51 +45,37 @@ function focusAtCenter(element) {
   element?.scrollIntoView({ block: "center" });
 }
 
-function areaText(point, area) {
-  if (area === "equal") return point.basis === "equal_cell" ? "종목별 동일" : "시총·비중 일부 미확인 · 종목별 동일";
-  return indexWeight[point.basis] + (point.basis === "reference_cap" && point.capitalization?.effective === null
-    ? " (기준일 미확인)" : "");
-}
-
-const times = {
-  KR: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
-  US: new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
+const money = (value, market) => {
+  if (market === "KR") return value >= 1e12 ? (value / 1e12).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "조원"
+    : Math.round(value / 1e8).toLocaleString("ko-KR") + "억원";
+  return value >= 1e12 ? "$" + (value / 1e12).toFixed(2) + "T" : "$" + (value / 1e9).toFixed(1) + "B";
 };
 
-function DataBasis({ point, now, area }) {
-  const info = point.measured ? cohortObservation(point, now) : indexObservation(point, now);
-  const afterClose = point.receiptContext === "after_regular_close";
+function DataBasis({ point, area }) {
+  const zone = point.market === "KR" ? "KST" : "ET";
+  const c = point.classification;
   return <>
-    <p>각 지수의 구성증권으로만 집계합니다. 같은 회사의 다른 주식 클래스는 별도 증권이며, 여러 지수에 든 종목을 합산하지 않습니다. 누락은 보합이 아닙니다.</p>
     <dl className="heat-source-lines">
       <dt>시세 기준</dt><dd>
-        {point.measured ? <>
-          <span>{afterClose ? "장 마감 후 조회 시세 · 최신 시세 아님 · 확정 종가 미확인" : "조회일 " + point.date}</span>
-          <span>수신 구간 {info.receipt ?? "기록 없음"} · 원천 시각 {info.source ?? "미확인"}</span>
-          <span>{info.sourceSession && "제공사 " + info.sourceSession + " · "}
-            {info.delay === "지연 없음" ? "제공 지연 없음" : "제공 지연 " + (info.delay ?? "미확인")}</span>
-        </> : <span>{info.session} · {info.timestamp} · 제공 {info.delay}</span>}
-        <span>{point.previous ? `비교 기준 ${point.previous} 종가` : point.returnBasis
-          ? "제공사 기준 대비 · 비교 거래일 미확인" : "비교 기준 미확인"}
-          {point.source && <>{" · "}<BasisLink value={point.source}>{point.provider}</BasisLink></>}</span>
+        <span>{point.provider} · {point.priceBasis}</span>
+        <span>수집 {stamp(point.from, point.market)} ~ {stamp(point.at, point.market, false).replace(" " + zone, "")} {zone}
+          {point.duration !== null && ` · ${point.duration}초`}{point.calls !== null && ` · 호출 ${shareNumber(point.calls)}회`}</span>
+        <span>거래일 {point.date} · {point.session === "open" ? "정규장 중 수집" : "장 마감 뒤 수집(종가)"}</span>
       </dd>
-      <dt>구성증권</dt><dd><span>구성 효력일 {point.effective} · <BasisLink value={point.rosterSource}>{point.rosterProvider}</BasisLink></span>
-        <span>구성증권 {shareNumber(point.total)}개 · 시세 집계 {shareNumber(point.eligible)}개 · 시세 누락 {shareNumber(point.excluded)}개</span></dd>
-      <dt>면적과 색</dt><dd><span>면적: {areaText(point, area)} · 색: 개별 등락률 · 섹터: 단순평균</span>
-        {point.capitalization && <span>참고 시총: <BasisLink value={point.capitalization.source}>{point.capitalization.provider}</BasisLink>
-          {" · "}{point.capitalization.effective ?? "기준일 미확인"}</span>}
-        <span>누락 종목은 사선으로 표시합니다. 확인되지 않은 섹터 평균은 표시하지 않습니다.</span></dd>
+      <dt>구성종목</dt><dd>
+        <span>{point.roster.source ?? "출처 미기록"}{point.roster.effective && " · 확인 " + point.roster.effective}</span>
+        <span>구성 {shareNumber(point.total)}종목 · 시세 수집 {shareNumber(point.eligible)} · 시세 없음 {shareNumber(point.excluded)}</span>
+      </dd>
+      <dt>면적과 색</dt><dd>
+        <span>면적: {area === "cap" ? "시가총액 비례" : "동일 면적"} · {point.capBasis}</span>
+        <span>색: 종목 등락률(±4%에서 가장 진함) · 섹터·지수 등락률: 시가총액 가중 평균</span>
+        <span>시세가 없는 종목은 사선으로 표시합니다.</span>
+      </dd>
       <dt>업종 분류</dt><dd>
-        {point.investmentTaxonomy && <span>투자 분류: <BasisLink value={point.investmentTaxonomy.source}>{point.investmentTaxonomy.provider}</BasisLink>
-          {" · "}{point.investmentTaxonomy.taxonomy} · {point.investmentTaxonomy.effective}. 공식 업종과는 별개입니다. 공식 원명·코드·제공처는 종목 목록에서 확인할 수 있습니다.</span>}
-        {point.grouping && <span>{point.investmentTaxonomy ? "공식 기준 상위 분류" : "상위 분류"}: <BasisLink value={point.grouping.source}>{point.grouping.provider}</BasisLink>
-          {" · "}{point.grouping.taxonomy} · {point.grouping.effective}. 종목 목록에는 원래 세부 업종을 표시합니다.</span>}
-        <span>{point.investmentTaxonomy ? "공식 업종 분류" : "섹터 분류"}: {point.classification
-          ? <><BasisLink value={point.classification.source}>{point.classification.provider}</BasisLink> · {point.classification.taxonomy} · {point.classification.effective}</>
-          : "검증된 분류 없음"}. 분류를 확인하지 못한 종목은 미분류입니다.</span>
-        {point.investmentUnverified && <span className="heat-warning">투자 분류 근거가 불완전해 기존 분류를 표시합니다.</span>}</dd>
+        {c ? <span><BasisLink value={c.source_url}>{c.provider}</BasisLink> · {c.taxonomy}</span> : <span>분류 출처 미기록</span>}
+        {point.market === "US" && <span>S&P 500에 없는 나스닥 100 종목은 ICB 산업을 같은 이름의 섹터로 대응합니다.</span>}
+      </dd>
     </dl>
-    {point.measured && <p>수신 구간은 앱에서 조회한 시간이지 제공사가 거래 가격을 관측한 시각이 아닙니다.</p>}
   </>;
 }
 
@@ -98,14 +83,10 @@ function BasisLink({ value, children }) {
   return <a href={value} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-function MarketBasis({ point, now, area, phase, message }) {
+function MarketBasis({ point, area, note }) {
   const infoId = React.useId();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef(null);
-  const availableTime = Number.isFinite(point?.at);
-  const stamp = availableTime
-    ? point.date.slice(5).replace("-", ".") + " " + times[point.market].format(point.at) + (point.market === "KR" ? " KST" : " ET")
-    : null;
   return <div className="heat-basis" onKeyDown={event => {
     if (event.key === "Escape" && open) {
       event.preventDefault(); event.stopPropagation(); setOpen(false);
@@ -114,8 +95,7 @@ function MarketBasis({ point, now, area, phase, message }) {
   }}>
     <div className="market-heat-summary">
       <div>
-        <span>{point && !point.measured ? "관측 " : "조회 "}{stamp
-          ? <time dateTime={new Date(point.at).toISOString()}>{stamp}</time> : "—"}</span>
+        <span>조회 {point ? <time dateTime={new Date(point.at).toISOString()}>{stamp(point.at, point.market)}</time> : "—"}</span>
         <span>수집 {point ? `${shareNumber(point.eligible)}/${shareNumber(point.total)}종목` : "—"}</span>
       </div>
       <button className="market-heat-info" type="button" ref={trigger} aria-label="히트맵 정보"
@@ -124,11 +104,10 @@ function MarketBasis({ point, now, area, phase, message }) {
       </button>
     </div>
     <section id={infoId} className="heat-index-basis" aria-label="히트맵 데이터 기준과 출처" hidden={!open}>
-      {point && open ? <DataBasis point={point} now={now} area={area} />
-        : open && <p>지수의 검증된 구성·시세 자료가 있을 때 출처와 기준을 표시합니다. 대표 종목으로 대체하지 않습니다.</p>}
+      {point && open ? <DataBasis point={point} area={area} />
+        : open && <p>수집된 지수 자료가 있을 때 출처와 기준을 표시합니다. 대표 종목으로 대체하지 않습니다.</p>}
     </section>
-    {message && <p className={phase === "retained" || phase === "expired" || point?.receiptContext === "after_regular_close"
-      ? "heat-caption heat-warning" : "heat-caption"} role="status">{message}</p>}
+    {note && <p className={note.state === "delayed" ? "heat-caption heat-warning" : "heat-caption"} role="status">{note.text}</p>}
   </div>;
 }
 
@@ -312,7 +291,7 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
   const level = !sector ? "sector" : !industry && industries.length > 1 ? "industry" : "stock";
   const groups = React.useMemo(() => !point ? [] : level === "sector" ? point.sectors
     : level === "industry" ? industries : [scope], [level, point?.sectors, industries, scope]);
-  const grouping = point?.investmentTaxonomy ? "투자 분류" : point?.grouping ? "상위 분류" : "섹터";
+  const grouping = "섹터";
   const label = indexNames[id][0];
   const scopeLabel = label + (sector ? " " + scope.name : "");
 
@@ -353,9 +332,8 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
           : <MapUnavailable label={label} phase={phase} />}
       </div>
       {scope && <IndexMemberList key={JSON.stringify(path.map(item => item.name))} {...stock}
-        rows={scope.members ?? scope.rows} country={point.market} roster={point.measured}>
-        {!sector && <SectorList sectors={point.sectors} open={open} roster={point.measured}
-          grouping={!!point.grouping} investment={!!point.investmentTaxonomy} />}
+        rows={scope.members ?? scope.rows} country={point.market} roster>
+        {!sector && <SectorList sectors={point.sectors} open={open} roster />}
         {level === "industry" && <IndustryChoices items={industries} open={open} />}
       </IndexMemberList>}
     </div>
@@ -364,12 +342,9 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
 
 function MapUnavailable({ label, phase }) {
   const message = {
-    loading: ["시세를 확인하고 있어요", "검증된 지수 자료를 불러오는 중입니다."],
-    pending_verification: ["시세 자료 준비 중", "검증을 마치면 이 화면에 표시합니다."],
-    expired: ["이전 조회의 유효 기간이 지났어요", "새로 검증된 시세를 받으면 지도를 표시합니다."],
-    insufficient: ["집계에 필요한 시세가 부족해요", "확인된 구성증권은 아래 목록에서 볼 수 있습니다."],
-    unavailable: ["확인된 시세가 없어요", "검증된 시세를 받으면 이 화면에 표시합니다."],
-  }[phase] ?? ["확인된 시세가 없어요", "검증된 시세를 받으면 이 화면에 표시합니다."];
+    loading: ["시세를 불러오고 있어요", "수집된 지수 자료를 읽는 중입니다."],
+    unavailable: ["시세 자료를 읽지 못했어요", "연결을 확인한 뒤 다시 열어 주세요. 수집되면 이 화면에 표시합니다."],
+  }[phase] ?? ["시세 자료를 읽지 못했어요", "수집되면 이 화면에 표시합니다."];
   return <div className="heat-map heat-nested heat-map-empty" role="status">
     <span className="heat-empty-symbol" aria-hidden="true"><i /><i /> <i /></span>
     <strong>{label} {message[0]}</strong>
@@ -377,75 +352,28 @@ function MapUnavailable({ label, phase }) {
   </div>;
 }
 
-function pricePhase(point, input) {
-  if (point?.measured && point.quoteStatus === "insufficient_coverage") return "insufficient";
-  if (point) {
-    if (point.eligible === 0 || point.quoteStatus === "unavailable") return "unavailable";
-    return input === "retained" ? "retained" : "ready";
-  }
-  return input ?? "unavailable";
-}
-
-function marketNote(point, now, phase) {
-  if (!point) return null;
-  if (point.receiptContext === "after_regular_close") return "장 마감 후 조회 시세 · 최신 시세 아님 · 확정 종가 미확인";
-  if (phase === "retained") return "갱신 확인 지연 · 마지막으로 확인한 시세입니다.";
-  const info = point.measured ? cohortObservation(point, now) : indexObservation(point, now);
-  if (point.measured && point.at !== null && info.prior) return "이전 조회 시세 · 최신 여부 미확인";
-  if (info.session === "이전 장중 관측") return "이전 장중 관측 · 최신 시세 아님";
-  return null;
-}
-
-export function HeatmapPanel({ indexBoard, snap, ...stock }) {
-  // The visible choice belongs to the market shell alone. The two data
-  // adapters cannot replace that choice or silently substitute a sample.
+export function HeatmapPanel({ indexBoard, snap: _snap, ...stock }) {
+  // 네 지수 탭은 항상 같다. 자료 상태에 따라 화면 구조를 바꾸거나 표본 히트맵으로 대체하지 않는다.
   const [id, choose] = React.useState(order[0]);
   const [, tick] = React.useReducer(n => n + 1, 0);
-  const live = typeof indexBoard?.readIndexHeatmap === "function";
-  const krMarket = useKrMarketIndex(live ? indexBoard : null);
-  const staged = useIndexBoard(live && !window.saFamily && !krMarket.supported ? indexBoard : null, id);
-  const isKr = indexNames[id][1] === "KR";
-  const readKr = React.useRef(null);
-  readKr.current = () => !krMarket.result && krMarket.open();
-  React.useEffect(() => {
-    if (!krMarket.supported || !isKr) return;
-    const get = () => readKr.current();
-    get();
-    window.addEventListener("sa:market-shown", get);
-    document.addEventListener("visibilitychange", get);
-    return () => {
-      window.removeEventListener("sa:market-shown", get);
-      document.removeEventListener("visibilitychange", get);
-    };
-  }, [krMarket.supported, isKr]);
-  const select = next => {
-    if (next === id && isKr && krMarket.supported) readKr.current();
-    choose(next);
-  };
+  const { wires, phase: phases } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null);
   React.useEffect(() => {
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
   }, []);
-  const now = Date.now();
-  const inline = !window.saFamily && !live ? snap?.index_heatmap : null;
-  const demo = React.useMemo(() => inline?.schema === 2 ? cohortPoint(inline, id)
-    : inline?.schema === 1 ? indexPoint({ index_heatmap: inline }, id) : null, [inline, id, Math.floor(now/60_000)]);
-  const point = krMarket.supported ? (krMarket.result?.points[id] ?? null)
-    : (staged.points?.[id] ?? demo);
-  const input = krMarket.supported && isKr ? krMarket.phase : staged.expired.includes(id) ? "expired" : staged.loading ? "loading" : null;
-  const phase = pricePhase(point, input ?? (isKr ? "unavailable" : "pending_verification"));
-  const showMap = (phase === "ready" || phase === "retained") && !!point;
-  // A staging wire cannot opt itself into these production chart links.
-  const chartFiles = krMarket.supported && krMarket.result?.points[id] === point && indexBoard?.files instanceof Map
-    ? indexBoard.files : null;
-  const area = React.useMemo(() => point ? indexArea(point.sectors, point.basis) : "equal", [point]);
+  const market = indexNames[id][1], wire = wires[market];
+  const point = React.useMemo(() => marketPoint(wire, id), [wire, id]);
+  const phase = point ? "ready" : phases[market] ?? "loading";
+  const note = point ? freshness(wire, Date.now()) : null;
+  const chartFiles = indexBoard?.files instanceof Map ? indexBoard.files : null;
+  const area = React.useMemo(() => point ? indexArea(point.sectors, "reference_cap") : "equal", [point]);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">
     <header className="heat-head">
       <h2 id="heat-h" className="panel-h heat-title">시장 히트맵</h2>
     </header>
-    <MarketSelector id={id} choose={select} />
-    <Breadth label={indexNames[id][0]} counts={showMap ? point.counts : null} />
-    <MarketBasis point={point} now={now} area={area} phase={phase} message={marketNote(point, now, phase)} />
-    <IndexViewport key={id} point={point} id={id} area={area} showMap={showMap} phase={phase} chartFiles={chartFiles} {...stock} />
+    <MarketSelector id={id} choose={choose} />
+    <Breadth label={indexNames[id][0]} counts={point ? point.counts : null} />
+    <MarketBasis point={point} area={area} note={note} />
+    <IndexViewport key={id} point={point} id={id} area={area} showMap={!!point} phase={phase} chartFiles={chartFiles} {...stock} />
   </section>;
 }
