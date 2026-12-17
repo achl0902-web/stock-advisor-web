@@ -44,7 +44,7 @@ export async function mockProduction(context, origin, options = {}) {
     const prefix = options.repoPath ?? (options.share ? "/repos/achl0902-web/stock-advisor/" : "/repos/synthetic/synthetic/");
     const path = u.pathname.startsWith(prefix) ? u.pathname.slice(prefix.length) : u.pathname;
     seen.push({path, method:route.request().method()});
-    const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
+    const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type, X-GitHub-Api-Version","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
     const reply = (status, json) => route.fulfill({status,json,headers});
     if (fail && path.startsWith(fail.path)) {

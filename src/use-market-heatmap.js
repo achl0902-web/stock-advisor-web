@@ -7,7 +7,10 @@ const requestKey = market => "sa:market-heatmap:requested:" + market;
 const visible = () => !window.saShell?.hidden && document.visibilityState === "visible";
 
 function cached(market) {
-  try { return readWire(localStorage.getItem(cacheKey(market))); } catch { return null; }
+  try {
+    const wire = readWire(localStorage.getItem(cacheKey(market)));
+    return wire?.market === market ? wire : null;
+  } catch { return null; }
 }
 function remember(market, wire) {
   try { localStorage.setItem(cacheKey(market), JSON.stringify(wire)); } catch { /* 저장 공간 부족: 화면 표시는 계속 */ }
@@ -18,6 +21,7 @@ function remember(market, wire) {
 export function useMarketHeatmap(board) {
   const [wires, setWires] = React.useState(() => ({ KR: cached("KR"), US: cached("US") }));
   const [phase, setPhase] = React.useState({ KR: "loading", US: "loading" });
+  const [failures, setFailures] = React.useState({});
   const busy = React.useRef(false);
 
   const load = React.useCallback(async () => {
@@ -26,7 +30,7 @@ export function useMarketHeatmap(board) {
     try {
       await Promise.all(Object.keys(MARKET_FILES).map(async market => {
         const wire = readWire(await board.readMarketHeatmap(market).catch(() => null));
-        if (wire) {
+        if (wire?.market === market) {
           setWires(old => {
             const prev = old[market];
             if (prev && Date.parse(prev.collected_at) > Date.parse(wire.collected_at)) return old;
@@ -34,13 +38,18 @@ export function useMarketHeatmap(board) {
             return { ...old, [market]: wire };
           });
         }
-        setPhase(old => ({ ...old, [market]: wire ? "ready" : "unavailable" }));
+        setPhase(old => ({ ...old, [market]: wire?.market === market ? "ready" : "unavailable" }));
         const now = Date.now();
         let last = 0;
         try { last = +localStorage.getItem(requestKey(market)) || 0; } catch { /* ignore */ }
-        if (board.requestMarketHeatmap && shouldRequest(wire ?? cached(market), now) && now - last > REQUEST_GAP) {
+        const after = wire?.market === market ? wire : cached(market);
+        if (board.requestMarketHeatmap && after?.market === market && shouldRequest(after, now) && now - last > REQUEST_GAP) {
           try { localStorage.setItem(requestKey(market), String(now)); } catch { /* ignore */ }
-          board.requestMarketHeatmap(market).catch(() => {});
+          board.requestMarketHeatmap(market).catch(error => {
+            if (error?.collectionKind) {
+              setFailures(old => ({ ...old, [market]: { after: Date.parse(after.collected_at), text: error.message } }));
+            }
+          });
         }
       }));
     } finally { busy.current = false; }
@@ -60,5 +69,5 @@ export function useMarketHeatmap(board) {
     };
   }, [board, load]);
 
-  return { wires, phase };
+  return { wires, phase, failures };
 }

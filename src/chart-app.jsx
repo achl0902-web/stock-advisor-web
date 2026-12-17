@@ -129,7 +129,9 @@ function useBoardData() {
             await y(g);
         }
       } catch (m) {
-        if ((o(m.message), !u.current)) i("offline");
+        const message = m?.message || "시세를 갱신하지 못했어요.";
+        if (u.current) o(message + " 기존 데이터를 유지합니다.");
+        else { o(message); i("offline"); }
       } finally {
         ((p.current = !1), l(""));
       }
@@ -830,7 +832,9 @@ function StockBoardApp() {
                             ? `시세 ${formatUpdateTime(t.asof)} 수집 · ${t.stale_quotes.length}종목 지연`
                             : t.errors?.length
                               ? `시세 ${formatUpdateTime(t.asof)} 수집 · 일부 실패 ${t.errors.length}건`
-                              : `시세 ${formatUpdateTime(t.asof)} 완료`,
+                              : i
+                                ? `시세 ${formatUpdateTime(t.asof)} · 기존 데이터`
+                                : `시세 ${formatUpdateTime(t.asof)} 완료`,
                       }),
                       jsx("span", {
                         children: Number.isFinite(Date.parse(t.history_asof))
