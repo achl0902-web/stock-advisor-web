@@ -65,7 +65,7 @@ test("탭마다 보던 자리를 기억하고, 같은 탭을 다시 누르면 �
   await tab(p, "assets"); await p.locator(".asset-comparison").waitFor(); await p.waitForTimeout(80);
   assert.ok(Math.abs(await y(p) - at) <= 2, `${at} → ${await y(p)}`);
   assert.equal(await p.locator(".asset-comparison").evaluate(d => d.open), true, "펼친 비교가 남아야 한다");
-  const events = () => mock.seen.filter(x => x.path.includes("events.json") && x.method === "GET").length, n = events();
+  const events = () => mock.seen.filter(x => (x.path.includes("events.json") || x.path === "branches/market-calendar") && x.method === "GET").length, n = events();
   await tab(p, "today"); await p.waitForTimeout(150);
   assert.equal(events(), n, "이미 그린 오늘 화면을 다시 불러오지 않는다");
   await tab(p, "assets"); await tab(p, "assets");

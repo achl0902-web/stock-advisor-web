@@ -1,4 +1,4 @@
-// 시세판 홈 패널: 시세 띠 바로 아래에 QLD 전략, 가까운 관심가, 주요 일정(오늘 앞뒤 30일, stock-advisor reports/events.json).
+// 시세판 홈 패널: 시세 띠 바로 아래에 QLD 전략, 가까운 관심가, 주요 일정(오늘 앞뒤 30일, stock-advisor-data market-calendar).
 // 판단 기록은 읽지 않는다(파일 몇 개만 바로 받는다). 토큰이 없으면 아무것도 그리지 않는다(시세판이 연결 안내를 띄운다).
 // 공유 모드에서는 개인용 원본을 읽지 않는다(Phase 1 접근 경계 유지).
 import { Repo, settings, fetchStrategyStatus } from "./data.js";
@@ -7,6 +7,7 @@ import { observeBoardRefresh } from "./board-sync.js";
 import { state, levelsModel, levelItems, pickBoard, todayKST } from "./store.js";
 import { nearPanel, strategyPanel } from "./view-home.js";
 import { esc, head, dday } from "./ui.js";
+import { marketEvents, calendarNotice } from "./publication.js";
 
 const el = document.getElementById("home");
 const FAMILY = !!window.saFamily;
@@ -36,6 +37,7 @@ function eventsPanel(doc) {
     <ul class="dates">${next.slice(0, SHOW).map(x => row(x, today)).join("") || `<li><p class="hint">다가오는 일정이 없습니다.</p></li>`}</ul>
     ${fold(`이후 ${next.length - SHOW}건 더`, next.slice(SHOW), today)}
     ${fold(`지난 30일 ${past.length}건`, past, today)}
+    ${calendarNotice(doc) ? `<p class="hint" role="status">${esc(calendarNotice(doc))}</p>` : ""}
   </section>`;
 }
 
@@ -44,7 +46,7 @@ async function main() {
   if (!el || FAMILY || !cfg?.token) return;
   const repo = new Repo(cfg);
   const [events, accounts, alerts, alertState, board, strategy] = await Promise.all([
-    repo.raw("reports/events.json"),
+    marketEvents(cfg.token, () => repo.raw("reports/events.json"), { kind: "owner" }),
     repo.raw("config/accounts.json"),
     repo.raw("config/price_alerts.json"),
     repo.raw("reports/alerts_state.json"),
