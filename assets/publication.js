@@ -1,5 +1,5 @@
 // 시세판·평가손익·히트맵 데이터와 새 수집 요청.
-// 데이터는 비공개 stock-advisor-data(board-data·market-heatmap 브랜치)에서 읽고, 새 수집은 공개
+// 데이터는 비공개 stock-advisor-data(board-data·market-heatmap·market-calendar 브랜치)에서 읽고, 새 수집은 공개
 // stock-advisor-runner의 publish.yml을 실행한다. 둘 다 기존 연결 토큰 하나로 한다(토큰에 세 저장소 선택).
 export const SOURCE = "achl0902-web/stock-advisor";
 export const DATA = SOURCE + "-data";
@@ -7,6 +7,8 @@ export const RUNNER = SOURCE + "-runner";
 export const BOARD_BRANCH = "board-data";
 export const HEAT_BRANCH = "market-heatmap";
 export const HEAT_FILES = { KR: "heatmap-kr.json", US: "heatmap-us.json" };
+export const CALENDAR_BRANCH = "market-calendar";
+export const CALENDAR_STALE_MS = 36 * 3_600_000; // Runner는 하루 두 번 게시한다: 한 번 놓치고 지연돼도 넘지 않는 선
 const WORKFLOW = `/repos/${RUNNER}/actions/workflows/publish.yml`;
 const RAW = "application/vnd.github.raw+json";
 const GIT_SHA = /^[0-9a-f]{40}$/;
@@ -29,7 +31,7 @@ const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("
 
 // 데이터 저장소의 정해진 읽기 경로와 Runner 실행 조회·요청만 보낸다.
 const ALLOWED = [
-  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
+  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
   new RegExp(`^${WORKFLOW}(?:/dispatches|/runs\\?per_page=10)?$`),
   new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
 ];
@@ -107,6 +109,38 @@ async function loadHeat(req, files, market) {
   return wire;
 }
 const reader = (token, kind) => (path, accept) => send(token, path, { accept, kind });
+
+// 시장 일정: Runner가 market-calendar에 events.json·manifest.json을 한 커밋으로 게시한다.
+// 개인 보기만 읽는다(가족 보기에는 일정 패널이 없고, 그 경계는 그대로 둔다).
+export function validCalendar(events, manifest) {
+  return manifest?.schema === 1 && GIT_SHA.test(manifest.approved_source_sha ?? "") && GIT_SHA.test(manifest.data_sha ?? "") &&
+    Number.isFinite(at(manifest.published_at)) && Number.isFinite(at(events?.asof)) && manifest.events_asof === events.asof &&
+    Array.isArray(events.items) && Array.isArray(events.errors) && record(events.sources) &&
+    events.items.every(x => record(x) && typeof x.date === "string" && typeof x.kind === "string" && typeof x.title === "string");
+}
+export async function readCalendar(token, { kind = viewKind(), now = Date.now() } = {}) {
+  if (kind === "family") throw fail("가족 보기에서는 시장 일정을 읽지 않아요.");
+  const req = reader(token, kind);
+  const files = await getTree(req, await getHead(req, CALENDAR_BRANCH));
+  const [events, manifest] = await Promise.all(["events.json", "manifest.json"].map(n => unpack(req, entry(files, n))));
+  if (!validCalendar(events, manifest)) throw fail("시장 일정 게시 형식이 올바르지 않아요.");
+  return { ...events, publication: { published_at: manifest.published_at, stale: now - at(manifest.published_at) > CALENDAR_STALE_MS } };
+}
+// 전환 중에는 게시 일정을 못 읽으면 이전 일정 파일(stock-advisor reports/events.json)을 쓰고 그렇다고 알린다.
+export async function marketEvents(token, fallback, options) {
+  try { return await readCalendar(token, options); }
+  catch {
+    const doc = await fallback();
+    return doc && { ...doc, publication: { fallback: true } };
+  }
+}
+const kstTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+export function calendarNotice(doc) {
+  const p = doc?.publication;
+  if (p?.fallback) return "게시된 시장 일정을 읽지 못해 이전 일정 파일을 보여 줍니다.";
+  if (p?.stale) return `시장 일정이 36시간 넘게 갱신되지 않았습니다 · 마지막 게시 ${kstTime.format(new Date(p.published_at))}`;
+  return "";
+}
 
 // 시세판과 평가 이력 한 쌍. head를 주면 그 커밋에서만 읽는다. 가족 보기는 공유 계좌만 남긴다.
 export async function readBoardPair(token, head, kind = viewKind()) {

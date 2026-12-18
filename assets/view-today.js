@@ -5,6 +5,7 @@ import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
+import { marketEvents, calendarNotice } from "./publication.js";
 
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
@@ -113,7 +114,8 @@ function eventsPanel(doc) {
   return `${major.length ? rows(first) : '<p class="hint">확인된 주요 발표 일정이 없습니다.</p>'}
     ${rest.length ? `<details><summary>그 외 발표 일정 ${rest.length}건</summary>${rows(rest)}</details>` : ""}
     ${holidays.length ? `<details><summary>거래소 운영 일정 ${holidays.length}건</summary>${rows(holidays)}</details>` : ""}
-    ${doc?.errors?.length ? '<p class="hint" role="status">일부 일정 수집 실패 · 최신 일정이 누락될 수 있습니다.</p>' : ""}`;
+    ${doc?.errors?.length ? '<p class="hint" role="status">일부 일정 수집 실패 · 최신 일정이 누락될 수 있습니다.</p>' : ""}
+    ${calendarNotice(doc) ? `<p class="hint" role="status">${esc(calendarNotice(doc))}</p>` : ""}`;
 }
 
 const QLD_PAGE = "https://achl0902-web.github.io/back-testing/qld/";
@@ -145,7 +147,7 @@ export function renderToday() {
   </div>`;
   const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
-  const doc = state.repo.raw("reports/events.json");
+  const doc = marketEvents(state.repo.token, () => state.repo.raw("reports/events.json"), { kind: "owner" });
   const calendar = view.querySelector("[data-date-calendar]");
   let opening = false;
   const openCalendar = async () => {
