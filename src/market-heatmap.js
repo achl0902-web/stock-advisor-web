@@ -53,7 +53,7 @@ function ago(ms) {
 }
 
 // 화면 상단 한 줄: 장중 최신 / 장중 지연 / 종가 기준 / 장 마감 전 마지막 수집.
-export function freshness(wire, now = Date.now()) {
+export function freshness(wire, now = Date.now(), { ownerPublication = false } = {}) {
   const market = wire.market, at = Date.parse(wire.collected_at), age = now - at;
   const open = marketOpen(market, now), today = clock(now, market).date;
   const day = wire.trade_date?.slice(5).replace("-", ".");
@@ -61,6 +61,8 @@ export function freshness(wire, now = Date.now()) {
     return age <= STALE_AFTER ? { state: "live", text: `장중 · ${stamp(at, market, false)} 수집` }
       : { state: "delayed", text: `장중 · 마지막 수집 ${stamp(at, market, false)} (${ago(age)}) · 최신 시세 아님` };
   }
+  if (ownerPublication && wire.session === "closed" && open && wire.trade_date !== today)
+    return { state: "delayed", text: `${day} 정규장 자료 · 오늘 장중 자료 미수신` };
   if (wire.session === "closed") return { state: "close", text: `${day} 종가 기준 · 장 마감` };
   return { state: "delayed", text: `${day} 장중 마지막 수집 ${stamp(at, market, false)} · 종가 아님` };
 }

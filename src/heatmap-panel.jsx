@@ -353,11 +353,11 @@ function MapUnavailable({ label, phase }) {
   </div>;
 }
 
-export function HeatmapPanel({ indexBoard, snap: _snap, latestKr, ...stock }) {
+export function HeatmapPanel({ indexBoard, snap: _snap, ownerDocs, ...stock }) {
   // 네 지수 탭은 항상 같다. 자료 상태에 따라 화면 구조를 바꾸거나 표본 히트맵으로 대체하지 않는다.
   const [id, choose] = React.useState(order[0]);
   const [, tick] = React.useReducer(n => n + 1, 0);
-  const { wires, phase: phases, failures } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null, latestKr);
+  const { wires, phase: phases, failures } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null, ownerDocs);
   React.useEffect(() => {
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
@@ -365,7 +365,7 @@ export function HeatmapPanel({ indexBoard, snap: _snap, latestKr, ...stock }) {
   const market = indexNames[id][1], wire = wires[market];
   const point = React.useMemo(() => marketPoint(wire, id), [wire, id]);
   const phase = point ? "ready" : phases[market] ?? "loading";
-  const note = point ? freshness(wire, Date.now()) : null;
+  const note = point ? freshness(wire, Date.now(), { ownerPublication: indexBoard?.hasOwnerPublication?.() === true }) : null;
   const failure = failures[market] && point?.at <= failures[market].after ? failures[market] : null;
   const chartFiles = indexBoard?.files instanceof Map ? indexBoard.files : null;
   const area = React.useMemo(() => point ? indexArea(point.sectors, "reference_cap") : "equal", [point]);

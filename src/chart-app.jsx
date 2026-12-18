@@ -10,6 +10,7 @@ import { createTradingChart } from "@funnest/charts-ui";
 import { LineChart } from "@funnest/charts-react";
 import { HeatmapPanel } from "./heatmap-panel.jsx";
 import { cachedMarketHeatmap } from "./use-market-heatmap.js";
+import { createOwnerRefresh } from "../assets/owner-publication.js";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -87,8 +88,8 @@ function usePaletteSync(t) {
 }
 function useBoardData() {
   const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
-  const [krRefresh, setKrRefresh] = React.useState(null);
-  const krPending = React.useRef(null);
+  const owner = React.useMemo(() => window.saShell?.ownerRefresh ?? createOwnerRefresh(), []);
+  const [ownerResult, setOwnerResult] = React.useState(null);
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
     [a, o] = React.useState(""),
@@ -99,6 +100,7 @@ function useBoardData() {
     u = React.useRef(null),
     p = React.useRef(!1),
     y = async (S, known) => {
+      const head = S.head;
       let g = boardWithoutCrypto(await S.json("market", "snapshot"));
       if (!g) {
         i("empty");
@@ -113,10 +115,11 @@ function useBoardData() {
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
       const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
+      if (head !== S.head || (S.ownerToken && window.saFamily)) return;
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
-      publish?.(g);
+      publish?.(g, S.ownerPair);
     },
     x = async (S) => {
       let g = d.current;
@@ -124,7 +127,7 @@ function useBoardData() {
       ((p.current = !0), o(""));
       try {
         l("불러오는 중"); await g.refresh(); await y(g);
-        if (!window.saFamily && (S || shouldAutoCollect(u.current))) {
+        if (!window.saFamily && !g.ownerToken && (S || shouldAutoCollect(u.current))) {
           if (
             (l("새 시세 수집 중"),
             await g.collect((m) => l(`새 시세 수집 중 · ${m}초`)))
@@ -147,9 +150,15 @@ function useBoardData() {
         return;
       }
       d.current = new GithubBoard(S);
+      const unlisten = d.current.hasOwnerPublication() ? owner.subscribe((status, docs) => {
+        const board = d.current, pair = status.board?.state === "done" ? docs.board : null;
+        if (!board?.hasOwnerPublication()) return;
+        if (pair && pair !== board.ownerPair && board.adoptOwnerBoard(pair)) y(board).catch(() => {});
+        setOwnerResult({ status, docs });
+      }) : null;
       // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 수집은 그 위에서 확인한다.
       const seed = window.saShell?.seed();
-      if (seed) d.current.seed(seed.board);
+      if (seed && !d.current.ownerPair) d.current.seed(seed.board);
       (seed ? y(d.current, seed.alerts).catch(() => {}) : Promise.resolve()).then(() => x(!1));
       let g = () =>
         document.visibilityState === "visible" &&
@@ -163,25 +172,16 @@ function useBoardData() {
         () => {
           document.removeEventListener("visibilitychange", g);
           window.removeEventListener("sa:market-shown", shown);
+          unlisten?.();
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, krRefresh, pull: () => {
-      // Do not await either path before starting the other, and never treat one
-      // publication as evidence the other has succeeded.
-      if (!krPending.current && !window.saFamily) {
-        const task = d.current?.startKrHeatmapRefresh(cachedMarketHeatmap("KR", true) ?? cachedMarketHeatmap("KR"));
-        if (task) {
-          krPending.current = task;
-          setKrRefresh({ state: "pending", text: "국내 히트맵을 별도로 갱신 중이에요." });
-          task.then(wire => {
-            if (!window.saFamily) setKrRefresh({ state: "done", text: "국내 히트맵 갱신 완료", wire });
-          }, error => {
-            if (!window.saFamily) setKrRefresh({ state: "failed", text: (error?.message ?? "국내 히트맵을 갱신하지 못했어요.") +
-              " 기존 히트맵을 유지합니다." });
-          }).finally(() => { krPending.current = null; });
-        }
-      }
+    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, ownerResult, pull: () => {
+      const g = d.current;
+      if (g?.hasOwnerPublication()) return owner.start(g.cfg, {
+        board:u.current ? {snapshot:u.current} : g.ownerPair, KR:cachedMarketHeatmap("KR",true) ?? cachedMarketHeatmap("KR"),
+        US:cachedMarketHeatmap("US",true) ?? cachedMarketHeatmap("US"),
+      })?.catch(() => {});
       return x(!0);
     } }
   );
@@ -725,7 +725,7 @@ function SelectedQuote({item, snapshot}) {
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
-  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, krRefresh, pull: o } = useBoardData(),
+  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, ownerResult, pull: o } = useBoardData(),
     r = useCompactLayout(),
     [l, s] = React.useState(() => {
       try {
@@ -873,8 +873,8 @@ function StockBoardApp() {
                 type: "button",
                 className: "btn",
                 onClick: o,
-                disabled: !!a,
-                children: a ? "수집 중" : "새로 불러오기",
+                disabled: !!a || Object.values(ownerResult?.status ?? {}).some(s => s.state === "pending"),
+                children: a || Object.values(ownerResult?.status ?? {}).some(s => s.state === "pending") ? "수집 중" : "새로 불러오기",
               }),
 
             ],
@@ -882,7 +882,10 @@ function StockBoardApp() {
         ],
       }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
-      krRefresh && !window.saFamily && jsx("p", { className: "alert", role: "status", children: krRefresh.text }),
+      ownerResult && !window.saFamily && jsx("p", { className: "sub", role: "status",
+        children: Object.entries(ownerResult.status).map(([k,s]) =>
+          k === "board" && s.state === "done" && t.asof !== ownerResult.docs.board?.snapshot.asof
+            ? "시세판·평가손익 게시 확인 · 화면 반영 중" : s.text).join(" · ") }),
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
@@ -997,7 +1000,7 @@ function StockBoardApp() {
 
         ],
       }),
-      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard, latestKr: krRefresh?.wire }),
+      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard, ownerDocs: ownerResult?.docs }),
       jsx("footer", {
         className: "foot",
         children:

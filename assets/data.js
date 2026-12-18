@@ -1,3 +1,4 @@
+import { ownerPublicationCredential, readOwnerPublication, readPairedOwnerBoard } from "./owner-publication.js";
 import { routes } from "./publication-routes.js";
 import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다.
@@ -85,7 +86,8 @@ export class Repo {
     this.blocked = !!globalThis.window?.saFamily && !isShare(cfg);
     this.owner = owner;
     this.repo = repo;
-    this.routes = routes(cfg);
+    this.ownerToken = ownerPublicationCredential(cfg);
+    this.routes = routes(cfg, !!this.ownerToken);
     this.token = token;
     this.files = new Map();
     this.head = null;
@@ -94,18 +96,19 @@ export class Repo {
     // 한 문서, 같은 개인 연결에서만 마지막 이력 파일 하나를 넘긴다. 토큰 변경·가족 모드에서는 폐기.
     this.personal = !globalThis.window?.saFamily && !cfg.share;
     if (this.personal && previous && previous.owner === owner &&
-        previous.repo === repo && previous.routes?.data === this.routes.data && previous.token === token) this.lastWorth = previous.lastWorth;
+        previous.repo === repo && previous.routes?.data === this.routes.data && previous.ownerToken === this.ownerToken && previous.token === token) this.lastWorth = previous.lastWorth;
   }
 
   async req(path, accept = "application/vnd.github+json") {
-    if (this.blocked) throw new ApiError(403, "공유용 원본 접근 차단");
+    if (this.blocked || (globalThis.window?.saFamily && this.personal)) throw new ApiError(403, "공유용 원본 접근 차단");
+    if (this.ownerToken && path.startsWith(`/repos/${this.routes.data}/`)) return readOwnerPublication(this.ownerToken,path,accept);
     let r;
     try {
       r = await fetch(API + path, { headers: { Authorization: `Bearer ${this.token}`, Accept: accept }, cache: "no-store" });
     } catch {
       throw new ApiError(0, "GitHub에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
     }
-    if (this.blocked) throw new ApiError(403, "공유용 원본 접근 차단");
+    if (this.blocked || (globalThis.window?.saFamily && this.personal)) throw new ApiError(403, "공유용 원본 접근 차단");
     if (r.status === 401) throw new ApiError(401, "토큰이 맞지 않거나 만료됐습니다. 설정에서 새 토큰을 넣어 주세요.");
     if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") throw new ApiError(403, "GitHub 요청 한도에 걸렸습니다. 잠시 뒤 다시 열어 주세요.");
     if (r.status === 404 || r.status === 403) throw new ApiError(r.status, `${this.owner}/${this.repo} 저장소를 읽을 수 없습니다. 토큰에 이 저장소 Contents 읽기 권한이 있는지 확인해 주세요.`);
@@ -194,9 +197,25 @@ export class Repo {
   // 시세판 수집(board-data 브랜치)의 파일 하나: 관심종목 현재가·환율(market--snapshot.json), 평가액 추이(networth--history.json).
   // 브랜치 목록은 index() 한 번에 한 번만 받는다. 브랜치가 없거나 못 읽으면 null.
   // 시세와 이력을 localStorage에 남기지 않는다. 이력은 새 트리의 blob SHA가 같을 때만 메모리에서 재사용한다.
+  adoptOwnerBoard(pair) {
+    if (!this.ownerToken || globalThis.window?.saFamily || pair?.dataRepo !== this.routes.data) return false;
+    if (Date.parse(this.ownerPair?.snapshot?.asof) > Date.parse(pair.snapshot.asof)) return false;
+    this.ownerPair = pair;
+    this.boardSeed = { dataRepo:pair.dataRepo, head:pair.head, files:pair.files, snapshot:pair.snapshot };
+    return true;
+  }
+
   async board(file, pick = x => x) {
     if (this.blocked) return null;
     try {
+      if (this.ownerToken && (file === "market--snapshot.json" || file === "networth--history.json")) {
+        if (!this.ownerPair) {
+          this.ownerPairPending ??= readPairedOwnerBoard(this.ownerToken).finally(()=>{ this.ownerPairPending=null; });
+          this.adoptOwnerBoard(await this.ownerPairPending);
+        }
+        if (globalThis.window?.saFamily || !this.ownerPair) return null;
+        return pick(file === "market--snapshot.json" ? applyQuoteExpiry(this.ownerPair.snapshot) : this.ownerPair.worth);
+      }
       const base = `/repos/${this.routes.data}`;
       this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => { this.boardHead = br.commit.sha; return this.req(`${base}/git/trees/${br.commit.sha}`); });
       const f = (await this.boardTree).tree.find(e => e.path === file);
