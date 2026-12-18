@@ -1,4 +1,4 @@
-import { ownerPublicationCredential, readOwnerPublication, readPairedOwnerBoard } from "../assets/owner-publication.js";
+import { publicationCredential, publicationKind, readOwnerPublication, readPairedOwnerBoard } from "../assets/owner-publication.js";
 import { routes } from "../assets/publication-routes.js";
 import { dispatchId, inspectRun } from "./collection-status.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
@@ -35,7 +35,8 @@ export class GithubBoard {
   blobs = new Map();
   constructor(config, { now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
     this.cfg = config;
-    this.ownerToken = ownerPublicationCredential(config);
+    this.publicationKind = publicationKind(config);
+    this.ownerToken = publicationCredential(config,this.publicationKind);
     this.routes = routes(config, !!this.ownerToken);
     this.now = now;
     this.sleep = sleep;
@@ -46,7 +47,7 @@ export class GithubBoard {
       throw new GithubBoardError(403, "공유용 원본 접근 차단");
     if (this.ownerToken && t.startsWith(`/repos/${this.routes.data}/`)) {
       if (n.method && n.method !== "GET") throw new GithubBoardError(403, "별도 저장소는 읽기만 허용해요.");
-      return readOwnerPublication(this.ownerToken,t,e,n.signal);
+      return readOwnerPublication(this.ownerToken,t,e,n.signal,this.publicationKind);
     }
     let i;
     try {
@@ -90,7 +91,7 @@ export class GithubBoard {
     return e.includes("raw") ? i.text() : i.json();
   }
   // 시장 히트맵: market-heatmap 브랜치의 시장별 파일(개인·가족 보기 공통, 읽기 전용).
-  hasOwnerPublication() { return !!this.ownerToken && !globalThis.window?.saFamily; }
+  hasPublication() { return !!this.ownerToken && publicationCredential(this.cfg,this.publicationKind) === this.ownerToken; }
   readMarketHeatmap(market) {
     const file = Object.hasOwn(MARKET_FILES, market) && MARKET_FILES[market];
     if (!file) return Promise.resolve(null);
@@ -129,7 +130,7 @@ export class GithubBoard {
     this.blobs.set(this.files.get("market--snapshot.json"), Promise.resolve(snapshot));
   }
   adoptOwnerBoard(pair) {
-    if (!this.hasOwnerPublication() || pair?.dataRepo !== this.routes.data) return false;
+    if (!this.hasPublication() || pair?.dataRepo !== this.routes.data) return false;
     if (Math.max(Date.parse(this.ownerPair?.snapshot?.asof) || 0, this.seedAt || 0) > Date.parse(pair.snapshot.asof)) return false;
     this.seed(pair);
     this.ownerPair = pair;
@@ -142,7 +143,7 @@ export class GithubBoard {
   async refresh(head) {
     head ??= await this.boardHead();
     if (head === this.head) return false;
-    if (this.ownerToken) return this.adoptOwnerBoard(await readPairedOwnerBoard(this.ownerToken, head));
+    if (this.ownerToken) return this.adoptOwnerBoard(await readPairedOwnerBoard(this.ownerToken, head,this.publicationKind));
     const base = `/repos/${this.routes.data}`;
     const tree = await this.req(`${base}/git/trees/${head}`);
     const files = new Map(tree.tree.filter(i => i.type === "blob").map(i => [i.path, i.sha]));

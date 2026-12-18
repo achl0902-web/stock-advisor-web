@@ -664,13 +664,13 @@ test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 �
     await page.addInitScript(()=>{localStorage.setItem("sa:settings",JSON.stringify({owner:"fake",repo:"fake",token:"test-only"}));});
     await page.goto(`${base.origin}/log.html?view=family#/settings`, { waitUntil: "networkidle" });
     await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.", { exact: false }).waitFor();
-    assert.equal(await page.locator('#settings-link').count(), 0);
+    assert.equal(await page.locator('#settings-link').isVisible(), false);
     assert.equal(await page.locator('#setup-form').count(), 0);
     assert.equal(await page.locator('#tabbar a[data-tab="log"]').count(), 0);
     await page.goto(`${base.origin}/log.html?view=all#/log`, { waitUntil: "networkidle" });
     assert.equal(await page.evaluate(() => window.saFamily), true, "view=all로 공유 모드를 해제하면 안 된다");
     assert.equal(await page.locator('#setup-form').count(), 0);
-    assert.equal(await page.locator('#settings-link').count(), 0);
+    assert.equal(await page.locator('#settings-link').isVisible(), false);
     assert.equal(await page.locator('#view a[href*="view=all"]').count(), 0);
     await page.goto(`${base.origin}/index.html?view=family#market`, {waitUntil:"networkidle"});
     await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
@@ -861,7 +861,7 @@ test("F2: family lock revokes active personal tabs and cached data", { timeout: 
       assert.doesNotMatch(await page.locator("body").innerText(),/PRIVATE_CANARY|Synthetic A|Synthetic B/);
       const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
       assert.doesNotMatch(stored,/PRIVATE_CANARY/);
-      assert.equal(await page.locator("#settings-link").count(),0);
+      assert.equal(await page.locator("#settings-link").isVisible(),false);
     }
     await personal.goto(origin+"/index.html?view=all#market");
     await personal.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();

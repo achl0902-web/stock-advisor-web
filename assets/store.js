@@ -206,10 +206,10 @@ export function levelsModel({ accounts, alerts, alertState, board, sharedAssets 
 
 // 같은 문서의 시장이 이미 받은 시세를 자산·오늘에도 적용한다. 계좌·주문·이력은 그대로 두고
 // 기존 읽기와 똑같은 우선순위(시세·알림·판단), 환율 및 지연 검증을 다시 거친다.
-export function adoptMarketSnapshot(model, snapshot) {
+export function adoptMarketSnapshot(model, snapshot, {sharedAssets=false}={}) {
   if (!model || !snapshot || !(Date.parse(snapshot.asof) > (+model.boardAt || 0))) return false;
   const board = pickBoard(applyQuoteExpiry(snapshot));
-  const refreshed = { ...levelsModel({ ...model, board }), byId: new Map() };
+  const refreshed = { ...levelsModel({ ...model, board, sharedAssets }), byId: new Map() };
   absorb(refreshed, model.runs.map(run => ({ ...run })));
   Object.assign(model, refreshed);
   return true;
