@@ -1,3 +1,4 @@
+import { ownerPublicationCredential, readOwnerPublication, readPairedOwnerBoard } from "../assets/owner-publication.js";
 import { routes } from "../assets/publication-routes.js";
 import { dispatchId, inspectRun } from "./collection-status.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
@@ -34,7 +35,8 @@ export class GithubBoard {
   blobs = new Map();
   constructor(config, { now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
     this.cfg = config;
-    this.routes = routes(config);
+    this.ownerToken = ownerPublicationCredential(config);
+    this.routes = routes(config, !!this.ownerToken);
     this.now = now;
     this.sleep = sleep;
   }
@@ -42,6 +44,10 @@ export class GithubBoard {
     // 가족 보기: 공유 저장소 읽기만 허용. 수집 실행(POST 등)과 원본 저장소 요청은 막는다.
     if (globalThis.window?.saFamily && (!isShare(this.cfg) || (n.method && n.method !== "GET")))
       throw new GithubBoardError(403, "공유용 원본 접근 차단");
+    if (this.ownerToken && t.startsWith(`/repos/${this.routes.data}/`)) {
+      if (n.method && n.method !== "GET") throw new GithubBoardError(403, "별도 저장소는 읽기만 허용해요.");
+      return readOwnerPublication(this.ownerToken,t,e,n.signal);
+    }
     let i;
     try {
       i = await fetch("https://api.github.com" + t, {
@@ -84,6 +90,7 @@ export class GithubBoard {
     return e.includes("raw") ? i.text() : i.json();
   }
   // 시장 히트맵: market-heatmap 브랜치의 시장별 파일(개인·가족 보기 공통, 읽기 전용).
+  hasOwnerPublication() { return !!this.ownerToken && !globalThis.window?.saFamily; }
   readMarketHeatmap(market) {
     const file = Object.hasOwn(MARKET_FILES, market) && MARKET_FILES[market];
     if (!file) return Promise.resolve(null);
@@ -92,7 +99,7 @@ export class GithubBoard {
   }
   // 장중 자료가 오래됐을 때 개인 보기에서만 수집 작업을 요청한다(가족 보기는 읽기만).
   async requestMarketHeatmap(market) {
-    if (globalThis.window?.saFamily || this.cfg.share || !Object.hasOwn(MARKET_FILES, market)) return false;
+    if (this.ownerToken || globalThis.window?.saFamily || this.cfg.share || !Object.hasOwn(MARKET_FILES, market)) return false;
     const receipt = await this.req(`/repos/${this.routes.executor}/actions/workflows/market-heatmap.yml/dispatches`,
       "application/vnd.github+json",
       { method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: market.toLowerCase() } }) });
@@ -117,8 +124,16 @@ export class GithubBoard {
   seed({ head, files, snapshot, dataRepo }) {
     if ((dataRepo ?? this.routes.source) !== this.routes.data) return false;
     this.head = head;
+    this.seedAt = Date.parse(snapshot?.asof);
     this.files = new Map(files.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
     this.blobs.set(this.files.get("market--snapshot.json"), Promise.resolve(snapshot));
+  }
+  adoptOwnerBoard(pair) {
+    if (!this.hasOwnerPublication() || pair?.dataRepo !== this.routes.data) return false;
+    if (Math.max(Date.parse(this.ownerPair?.snapshot?.asof) || 0, this.seedAt || 0) > Date.parse(pair.snapshot.asof)) return false;
+    this.seed(pair);
+    this.ownerPair = pair;
+    return true;
   }
   async boardHead() {
     const base = `/repos/${this.routes.data}`;
@@ -127,6 +142,7 @@ export class GithubBoard {
   async refresh(head) {
     head ??= await this.boardHead();
     if (head === this.head) return false;
+    if (this.ownerToken) return this.adoptOwnerBoard(await readPairedOwnerBoard(this.ownerToken, head));
     const base = `/repos/${this.routes.data}`;
     const tree = await this.req(`${base}/git/trees/${head}`);
     const files = new Map(tree.tree.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
@@ -143,6 +159,7 @@ export class GithubBoard {
   }
   async collecting() {
     if (globalThis.window?.saFamily || this.cfg.share) throw new GithubBoardError(403, "공유용 수집 차단");
+    if (this.ownerToken) throw new GithubBoardError(403, "이 연결에서는 기존 시세 수집 경로를 사용하지 않아요.");
     const path = `/repos/${this.routes.executor}/actions/workflows/board.yml/runs`;
     const states = await Promise.all(["queued", "in_progress"].map(status =>
       this.req(`${path}?status=${status}&per_page=1`)));

@@ -1,3 +1,4 @@
+import { ownerPublicationCredential, clearOwnerPublicationCredential, createOwnerRefresh, saveOwnerPublicationCredential } from "./owner-publication.js";
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
@@ -146,8 +147,53 @@ function renderSetup(message) {
         </ol>
         <p class="hint">이 토큰으로는 저장소 코드를 바꿀 수 없고, Actions 권한으로는 이미 있는 수집 작업만 실행합니다. 기기를 잃어버리면 GitHub에서 토큰을 지우면 됩니다.</p>
       </details>
+      ${cur?.token && `${cur.owner}/${cur.repo}` === DEFAULT_REPO ? `
+        <details class="panel howto">
+          <summary>시세·자산·히트맵 별도 연결 (개인 보기)</summary>
+          <p class="hint">기존 연결과 가족 보기는 바뀌지 않아요. 이 토큰을 연결한 뒤 시장이나 자산의 불러오기 버튼을 누르면 시세판·평가손익·국내외 히트맵을 갱신합니다.</p>
+          <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub에서 토큰 만들기</a> → Resource owner: achl0902-web → 저장소 두 개만 선택: stock-advisor-data, stock-advisor-runner → Contents: Read-only, Actions: Read and write. Metadata 읽기는 자동입니다.</p>
+          <form id="owner-publication-connection" autocomplete="off">
+            <label>시세·자산·히트맵 전용 토큰<input name="publication_token" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" required></label>
+            <button class="btn" type="submit">읽기 권한 확인 후 저장</button>
+          </form>
+          <p id="owner-publication-connection-status" class="hint" role="status">${ownerPublicationCredential(cur) ? "저장됨 · 실행 권한은 ‘새로 불러오기’로 확인할 수 있어요." : "연결 안 됨 · 기존 갱신 경로를 유지합니다."}</p>
+          <button id="owner-publication-forget" class="btn btn-ghost" type="button" ${ownerPublicationCredential(cur) ? "" : "hidden"}>별도 갱신 토큰 지우기</button>
+        </details>` : ""}
       ${cur ? `<button class="btn btn-ghost btn-danger" type="button" id="forget">이 기기에서 토큰 지우기</button>` : ""}
     </section>`;
+  const krForm = document.getElementById("owner-publication-connection");
+  if (krForm) {
+    const status = document.getElementById("owner-publication-connection-status");
+    const forget = document.getElementById("owner-publication-forget");
+    const submit = krForm.querySelector('button[type="submit"]');
+    krForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      forget.disabled = true;
+      status.textContent = "시세판·평가손익·히트맵과 워크플로의 읽기 접근을 확인하고 있어요.";
+      const input = krForm.elements.namedItem("publication_token");
+      try {
+        await saveOwnerPublicationCredential(cur, input.value, () => krForm.isConnected && sameConnection(settings.load(), cur));
+        forget.hidden = false;
+        status.textContent = "저장됨 · 실행 권한은 불러오기 버튼으로 확인할 수 있어요.";
+        changeOwnerPublication();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        input.value = "";
+        submit.disabled = false;
+        forget.disabled = false;
+      }
+    });
+    forget.addEventListener("click", () => {
+      if (clearOwnerPublicationCredential()) {
+        forget.hidden = true;
+        status.textContent = "삭제했습니다. 기존 갱신 경로를 다시 사용합니다.";
+        changeOwnerPublication();
+      } else status.textContent = "이 브라우저의 저장 정보를 삭제하지 못했어요.";
+    });
+  }
   document.getElementById("setup-form").addEventListener("submit", e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -165,6 +211,7 @@ function renderSetup(message) {
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
+    clearOwnerPublicationCredential();
     marketSnapshot = null;
     if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });
@@ -191,22 +238,65 @@ function syncModel(model) {
 
 // 시장에서 확인한 새 수집분은 같은 연결의 느린 첫 읽기·백그라운드 읽기보다 우선한다.
 // 수집 완료는 자산 이력이나 판단 기록까지 다시 받았다는 뜻이 아니다.
-let marketSnapshot = null;
+let marketSnapshot = null, mostRecentOwnerPair = null;
+const ownerRefresh = createOwnerRefresh();
+function updateRefreshLabel() {
+  document.getElementById("refresh").setAttribute("aria-label",ownerPublicationCredential(settings.load())
+    ? "시세판·평가손익·국내외 히트맵 갱신" : "저장소 데이터 다시 읽기 (시세 새 수집 아님)");
+}
+function changeOwnerPublication() {
+  marketSnapshot = null; mostRecentOwnerPair = null;
+  updateRefreshLabel();
+  if (!dropMarket()) Promise.resolve(booting).finally(() => boot());
+}
 const sameConnection = (a, b) => a && b && ["owner", "repo", "token"].every(k => a[k] === b[k]);
 function applyPublication(model, repo, atStart) {
+  const latest = mostRecentOwnerPair;
+  if (latest && repo.ownerToken && repo.ownerToken === latest.token &&
+      Date.parse(latest.pair.snapshot.asof) > (+model.boardAt || 0)) {
+    repo.adoptOwnerBoard(latest.pair);
+    model.worth = latest.pair.worth;
+    adoptMarketSnapshot(model, latest.pair.snapshot);
+  }
   // 새 시세 읽기에 실패했다면 예전 수집분을 복원하지 않는다. 그 사이 시장에서 새로 확인한 경우만 허용.
   if (!model.boardAt && atStart === marketSnapshot) return;
   if (sameConnection(marketSnapshot?.cfg, repo)) return adoptMarketSnapshot(model, marketSnapshot.snapshot);
 }
+if (window.saShell) window.saShell.ownerRefresh = ownerRefresh;
+ownerRefresh.subscribe((status, docs) => {
+  const cfg = settings.load(), token = ownerPublicationCredential(cfg);
+  if (!token) return;
+  const states = Object.values(status), isPending = states.some(item => item.state === "pending");
+  const brief = states.filter(item => item.state !== "pending").map(item => item.text);
+  const pair = status.board?.state === "done" ? docs.board : null;
+  if (pair) applyOwnerPair(cfg, token, pair);
+  setSync(isPending ? "시장 데이터 갱신 중" : states.every(item=>item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지",
+      isPending ? "busy" : "");
+  syncEl.title = brief.join(" · ") || "시세판·평가손익·국내외 히트맵을 확인 중이에요.";
+});
 if (window.saShell) window.saShell.publisher = () => {
   const cfg = settings.load();
-  return snapshot => publishBoard(cfg, snapshot);
+  const token = ownerPublicationCredential(cfg);
+  return (snapshot, pair) => token ? pair && applyOwnerPair(cfg, token, pair) : publishBoard(cfg, snapshot);
 };
+function applyOwnerPair(cfg, token, pair) {
+  if (!token || ownerPublicationCredential(settings.load()) !== token || !sameConnection(state.repo,cfg) ||
+      !sameConnection(settings.load(),cfg) || Date.parse(pair.snapshot.asof) <= (+state.model?.boardAt || 0)) return;
+  mostRecentOwnerPair = { pair, token };
+  state.repo.adoptOwnerBoard(pair);
+  if (!state.model) return;
+  // Snapshot and history enter the existing financial model together, at one validated revision.
+  state.model.worth = pair.worth;
+  if (adoptMarketSnapshot(state.model,pair.snapshot)) redrawBoard();
+}
 function publishBoard(cfg, snapshot) {
   if (window.saFamily || !sameConnection(state.repo, cfg) || !sameConnection(settings.load(), cfg)) return;
   if (!(Date.parse(snapshot.asof) > (marketSnapshot ? Date.parse(marketSnapshot.snapshot.asof) : 0))) return;
   marketSnapshot = { cfg, snapshot };
   if (!adoptMarketSnapshot(state.model, snapshot)) return;
+  redrawBoard();
+}
+function redrawBoard() {
   kept.clear();
   if (!booting) syncModel(state.model);
   if (lastPath !== currentPath() || !KEEP.has(lastPath)) return;
@@ -251,7 +341,8 @@ async function boot() {
   document.body.classList.toggle("no-token", !cfg?.token);
   if (FAMILY && !cfg) { shareUnavailable(); return; }
   if (!cfg?.token) { setSync("연결 안 됨", "off"); renderSetup(); return; }
-  const repo = new Repo(cfg, state.repo), atStart = marketSnapshot;
+  const previousRepo = state.repo;
+  const repo = new Repo(cfg, previousRepo), atStart = marketSnapshot;
   state.repo = repo;
   const first = !state.model;
   if (first) view.innerHTML = loadingView("저장소를 읽는 중…");
@@ -270,6 +361,12 @@ async function boot() {
       ]);
       if (state.repo !== repo || (window.saFamily && !cfg.share)) return; // connection revoked/replaced while awaiting data
       if (todayOnly) model.summaryOnly = true;
+      // A failed or older owner publication must not displace an already visible model.
+      if (repo.ownerToken && state.model?.boardAt && (!model.boardAt || +model.boardAt < +state.model.boardAt)) {
+        state.repo = previousRepo;
+        setSync("시세 연결 확인 필요 · 기존 데이터 유지","off");
+        return;
+      }
       // 가족 자산의 계좌 허용 목록은 loadAssetModel에서 적용한다.
       applyPublication(model, repo, atStart);
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
@@ -348,7 +445,16 @@ bindNavigation(currentPath);
 if (!FAMILY) bindPeek(completeModel);
 window.addEventListener("hashchange", () => state.model || currentPath() === "market" || (!FAMILY && currentPath() === "settings") ? route() : boot());
 document.getElementById("refresh").innerHTML = icon("refresh");
-document.getElementById("refresh").addEventListener("click", () => { resetAssetScenario(); boot(); });
+updateRefreshLabel();
+document.getElementById("refresh").addEventListener("click", () => {
+  resetAssetScenario();
+  const cfg = settings.load();
+  if (ownerPublicationCredential(cfg)) {
+    const task = ownerRefresh.start(cfg, { board: state.model?.boardAt
+      ? {snapshot:{asof:state.model.boardAt,history_asof:mostRecentOwnerPair?.pair?.snapshot?.history_asof}} : state.repo?.ownerPair });
+    task?.catch(() => setSync("갱신 실패 · 기존 데이터 유지","off"));
+  } else boot();
+});
 if (!FAMILY) document.getElementById("settings-link").innerHTML = icon("gear");
 document.addEventListener("visibilitychange", () => {
   // 오래 켜 두었다 다시 열면 새 커밋을 확인
