@@ -42,6 +42,16 @@ export async function mockProduction(context, origin, options = {}) {
   const seen = [], unexpected = [], dispatched = [];
   const feedBlobs = [...bySha.keys()].filter(sha => /^[0-9a-f]{40}$/.test(sha));
   let boardRevision = 0;
+  // Runner publishes the market calendar (events.json + manifest.json) to market-calendar, built here
+  // from the same synthetic events fixture. Without that fixture the branch does not exist.
+  const CALENDAR_HEAD = hex("calendar-head");
+  const calendarSource = raw["reports/events.json"];
+  const published = options.fixedTime || new Date().toISOString();
+  const calendarEvents = calendarSource && { ...calendarSource, asof: calendarSource.asof ?? published,
+    errors: Array.isArray(calendarSource.errors) ? calendarSource.errors : [], sources: calendarSource.sources ?? {} };
+  const calendarTree = calendarEvents && options.calendar !== false ? tree({ "events.json": calendarEvents,
+    "manifest.json": { schema: 1, published_at: published, events_asof: calendarEvents.asof,
+      approved_source_sha: hex("approved-source"), data_sha: hex("data-snapshot") } }, "calendar") : [];
   let fail = null;
   if (options.share) await context.addInitScript(() => { localStorage.setItem("sa:share", JSON.stringify({token:"SHARE_CANARY_TOKEN"})); });
   await context.addInitScript(({ origin, connected }) => {
@@ -82,6 +92,8 @@ export async function mockProduction(context, origin, options = {}) {
     if (path.startsWith("git/trees/") && boardTrees.has(path.slice(10))) return reply(200,{tree:boardTrees.get(path.slice(10))});
     if (path === "branches/market-heatmap") return heatTree.length ? reply(200,{commit:{sha:HEAT_HEAD}}) : reply(404,{message:"Not Found"});
     if (path === "git/trees/"+HEAT_HEAD) return reply(200,{tree:heatTree});
+    if (path === "branches/market-calendar") return calendarTree.length ? reply(200,{commit:{sha:CALENDAR_HEAD}}) : reply(404,{message:"Not Found"});
+    if (path === "git/trees/"+CALENDAR_HEAD) return reply(200,{tree:calendarTree});
     const marketFile = /^contents\/heatmap-(kr|us)\.json$/.exec(path);
     if (marketFile && u.searchParams.get("ref") === "market-heatmap") {
       const wire = options.marketHeatmap?.[marketFile[1].toUpperCase()];

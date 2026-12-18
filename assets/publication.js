@@ -116,7 +116,7 @@ export function validCalendar(events, manifest) {
   return manifest?.schema === 1 && GIT_SHA.test(manifest.approved_source_sha ?? "") && GIT_SHA.test(manifest.data_sha ?? "") &&
     Number.isFinite(at(manifest.published_at)) && Number.isFinite(at(events?.asof)) && manifest.events_asof === events.asof &&
     Array.isArray(events.items) && Array.isArray(events.errors) && record(events.sources) &&
-    events.items.every(x => record(x) && typeof x.date === "string" && typeof x.kind === "string" && typeof x.title === "string");
+    events.items.every(x => record(x) && typeof x.date === "string" && typeof x.title === "string");
 }
 export async function readCalendar(token, { kind = viewKind(), now = Date.now() } = {}) {
   if (kind === "family") throw fail("가족 보기에서는 시장 일정을 읽지 않아요.");
