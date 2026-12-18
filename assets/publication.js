@@ -57,12 +57,12 @@ export async function send(token, path, { method = "GET", accept = "application/
   catch { throw fail("GitHub 응답 형식이 올바르지 않아요."); }
 }
 
-// Runner가 게시 전에 확인하는 조건과 같다. 시세와 평가 이력은 같은 수집분일 때만 함께 쓴다.
+// 시세와 평가 이력은 같은 수집분일 때만 함께 쓴다. 지연 종목(stale_quotes)은 거부하지 않고 화면에서 경고한다.
 export function validateBoard(snapshot, worth) {
   const collected = at(snapshot?.asof), completed = at(snapshot?.history_asof), valued = at(worth?.asof);
   return Number.isFinite(collected) && completed >= collected && at(snapshot.history_source_asof) === collected &&
     snapshot.quality === "ok" && Array.isArray(snapshot.errors) && !snapshot.errors.length &&
-    Array.isArray(snapshot.stale_quotes) && !snapshot.stale_quotes.length &&
+    Array.isArray(snapshot.stale_quotes) &&
     valued >= Math.floor(collected / 60_000) * 60_000 && valued <= completed &&
     Array.isArray(worth?.missing) && !worth.missing.length && Array.isArray(worth.t) && !!worth.t.length && record(worth.v);
 }

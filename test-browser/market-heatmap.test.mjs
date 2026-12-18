@@ -42,8 +42,8 @@ test("네 지수 모두 수집 자료로 히트맵·등락 수·수집 시각을
   market(async (p, h, io) => {
     const wires = marketWires();
     const expected = {
-      "코스피 200": ["KR", "kospi200", "12.16 종가 기준 · 장 마감"],
-      "코스닥 150": ["KR", "kosdaq150", "12.16 종가 기준 · 장 마감"],
+      "코스피 200": ["KR", "kospi200", "12.16 정규장 자료 · 오늘 장중 자료 미수신"],
+      "코스닥 150": ["KR", "kosdaq150", "12.16 정규장 자료 · 오늘 장중 자료 미수신"],
       "S&P 500": ["US", "sp500", "12.16 종가 기준 · 장 마감"],
       "나스닥 100": ["US", "nasdaq100", "12.16 종가 기준 · 장 마감"],
     };
@@ -58,9 +58,9 @@ test("네 지수 모두 수집 자료로 히트맵·등락 수·수집 시각을
       assert.equal(await h.locator(".heat-caption").innerText(), note);
       assert.equal(await h.getByRole("heading", { name: "시장 히트맵", exact: true }).count(), 1);
     }
-    // 국내 장중인데 자료가 전날 종가 → 개인 보기에서 국내 수집을 한 번 요청한다. 미국은 장 마감이라 요청하지 않는다.
+    // 국내 장중인데 자료가 전날 종가 → 개인 보기에서 Runner 갱신(시세판·국내·미국)을 한 번 요청한다.
     await p.waitForFunction(() => true);
-    assert.deepEqual(io.dispatched, [{ ref: "main", inputs: { target: "kr" } }]);
+    assert.deepEqual(io.dispatched, [{ ref: "main", inputs: { target: "refresh" } }]);
   }));
 
 test("섹터 확대·종목 차트 연결과 복귀, 정보 버튼", { timeout: 90_000 }, () =>

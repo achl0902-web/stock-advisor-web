@@ -239,12 +239,12 @@ const loadingView = text => `<div class="loading">${sealChars(["읽", "는", "�
 // 가족 보기 연결. 토큰은 개인 보기와 같은 세 저장소 권한이 필요하고(새로 불러오기는 Actions 쓰기),
 // 화면에는 주 계좌·비트코인 자산과 시장만 보여 준다. GitHub 권한 자체가 줄어들지는 않는다.
 function shareUnavailable(message = "") {
+  setSync("공유 데이터 없음", "off");
   const had = !!shareSettings.load();
-  if (!had) setSync("연결 안 됨", "off");
-  view.innerHTML = `<section class="setup"><h1>가족 보기 연결</h1><p class="lede">이 기기에서 볼 토큰을 넣어 주세요. 토큰은 이 브라우저에만 저장됩니다. 채팅이나 공개 페이지에는 입력하지 마세요.</p>
+  view.innerHTML = `<section class="setup"><h1>공유 화면은 아직 준비 중이에요</h1><p class="lede">공유 전용 데이터가 아직 준비되지 않았습니다. 개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요.</p>
     ${message ? note(message) : ""}
     <form id="share-form" autocomplete="off" class="share-form">
-      <p class="hint">토큰에는 stock-advisor·stock-advisor-data 읽기와, 새로 불러오기를 쓰려면 stock-advisor-runner의 Actions 쓰기 권한이 필요합니다.</p>
+      <p class="hint">가족용 토큰을 받았다면 여기에 넣으세요. 이 기기에만 저장됩니다. 토큰에는 stock-advisor·stock-advisor-data 읽기와, 새로 불러오기를 쓰려면 stock-advisor-runner의 Actions 쓰기 권한이 필요합니다.</p>
       <label>가족용 읽기 토큰<input name="share_token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" required></label>
       <button class="btn" type="submit">공유 화면 열기</button>
     </form>

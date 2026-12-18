@@ -35,6 +35,8 @@ export async function mockProduction(context, origin, options = {}) {
   const hex = text => createHash("sha1").update(text).digest("hex");
   const MAIN_HEAD = "main-head";
   let boardHead = hex("board-head"), boardTree = tree(board, "board");
+  // GitHub keeps serving a replaced commit's tree, so a read that started before a publish still completes.
+  const boardTrees = new Map([[boardHead, boardTree]]);
   const HEAT_HEAD = hex("heat-head");
   const heatTree = tree(Object.fromEntries(Object.entries(options.marketHeatmap || {}).map(([m, w]) => ["heatmap-" + m.toLowerCase() + ".json", w])), "heat");
   const seen = [], unexpected = [], dispatched = [];
@@ -77,7 +79,7 @@ export async function mockProduction(context, origin, options = {}) {
     if (path === "commits") return reply(200,[{sha:MAIN_HEAD,commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
     if (path === "git/trees/"+MAIN_HEAD) return reply(200,{tree:mainTree});
-    if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
+    if (path.startsWith("git/trees/") && boardTrees.has(path.slice(10))) return reply(200,{tree:boardTrees.get(path.slice(10))});
     if (path === "branches/market-heatmap") return heatTree.length ? reply(200,{commit:{sha:HEAT_HEAD}}) : reply(404,{message:"Not Found"});
     if (path === "git/trees/"+HEAT_HEAD) return reply(200,{tree:heatTree});
     const marketFile = /^contents\/heatmap-(kr|us)\.json$/.exec(path);
@@ -100,6 +102,7 @@ export async function mockProduction(context, origin, options = {}) {
       paired();
       boardHead = hex("board-next-" + snap.asof);
       boardTree = tree(board, boardHead);
+      boardTrees.set(boardHead, boardTree);
       return route.fulfill({status:204,headers});
     }
     unexpected.push(path);
@@ -111,6 +114,7 @@ export async function mockProduction(context, origin, options = {}) {
       paired();
       boardHead = hex("board-revision-" + ++boardRevision);
       boardTree = tree(board, boardHead);
+      boardTrees.set(boardHead, boardTree);
       for (const row of boardTree) if (/^index-heatmap-/.test(row.path) && !feedBlobs.includes(row.sha))
         feedBlobs.push(row.sha);
     },

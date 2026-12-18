@@ -801,7 +801,7 @@ test("F0B production API harness: J01/J07/J11/J12/J20, independent oracle", { ti
         await from.focus(); await page.keyboard.press("ArrowRight");
         assert.match(await from.getAttribute("aria-valuetext"),/2일/);
         assert.ok(mock.seen.some(x=>x.path==="contents/config/accounts.json"));
-        assert.ok(mock.seen.some(x=>x.path==="git/trees/board-head"));
+        assert.ok(mock.seen.some(x=>x.path==="branches/board-data"));
         assert.deepEqual(mock.unexpected,[]);
         const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
         const dir = resolve(root,"browser-artifacts","f-baseline",engine);
