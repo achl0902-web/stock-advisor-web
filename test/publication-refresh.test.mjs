@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createPublicationRefresh } from "../assets/publication.js";
+
+const TOKEN = "synthetic-not-a-credential";
+const sha = text => createHash("sha1").update(text).digest("hex");
+const DATA = "/repos/achl0902-web/stock-advisor-data";
+const WORKFLOW = "/repos/achl0902-web/stock-advisor-runner/actions/workflows/publish.yml";
+
+function board(asof) {
+  const minute = new Date(Math.floor(Date.parse(asof) / 60_000) * 60_000).toISOString();
+  return {
+    "market--snapshot.json": { asof, history_asof: asof, history_source_asof: asof, quality: "ok", errors: [], stale_quotes: [] },
+    "networth--history.json": { asof: minute, missing: [], t: ["2026-12-18"], v: { main: [1] } },
+  };
+}
+function heat(market, collected_at) {
+  const ids = market === "KR" ? ["kospi200", "kosdaq150"] : ["sp500", "nasdaq100"];
+  return { schema: 3, market, collected_at, trade_date: "2026-12-18", session: "open",
+    indexes: Object.fromEntries(ids.map(id => [id, { members: ["a"] }])), securities: { a: { sym: "A", name: "A" } } };
+}
+const heatTree = (kr, us) => ({ "heatmap-kr.json": heat("KR", kr), "heatmap-us.json": heat("US", us) });
+
+// A fake GitHub holding the two data branches and the runner's runs.
+function github({ runs = [], failBlobOnce = null } = {}) {
+  const blobs = new Map(), trees = new Map(), heads = {}, calls = [];
+  const commit = (branch, files) => {
+    const rows = Object.entries(files).map(([path, doc]) => {
+      const text = JSON.stringify(doc), id = sha(path + text);
+      blobs.set(id, text);
+      return { path, type: "blob", sha: id };
+    });
+    heads[branch] = sha(branch + JSON.stringify(rows));
+    trees.set(heads[branch], rows);
+  };
+  commit("board-data", board("2026-12-18T01:00:00Z"));
+  commit("market-heatmap", heatTree("2026-12-18T01:00:00Z", "2026-12-17T21:00:00Z"));
+  let failing = failBlobOnce;
+  const publish = () => {
+    commit("board-data", board("2026-12-18T01:05:00Z"));
+    commit("market-heatmap", heatTree("2026-12-18T01:05:00Z", "2026-12-18T01:05:00Z"));
+    if (failing) failing = trees.get(heads["market-heatmap"]).find(r => r.path === failing).sha;
+  };
+  const json = (status, body) => new Response(status === 204 ? null : JSON.stringify(body), { status });
+  globalThis.fetch = async (url, { method = "GET" } = {}) => {
+    const path = url.replace("https://api.github.com", "");
+    calls.push(`${method} ${path}`);
+    let m;
+    if ((m = /^\/repos\/achl0902-web\/stock-advisor-data\/branches\/(.+)$/.exec(path))) return json(200, { commit: { sha: heads[m[1]] } });
+    if (path.startsWith(DATA + "/git/trees/")) return json(200, { tree: trees.get(path.split("/").pop()) });
+    if (path.startsWith(DATA + "/git/blobs/")) {
+      const id = path.split("/").pop();
+      if (id === failing) { failing = null; return json(502, {}); }
+      return new Response(blobs.get(id), { status: 200 });
+    }
+    if (path === WORKFLOW + "/runs?per_page=10") return json(200, { workflow_runs: runs });
+    if (path === WORKFLOW + "/dispatches") return json(200, { workflow_run_id: 7 });
+    if (/\/actions\/runs\/\d+$/.test(path)) return json(200, { id: +path.split("/").pop(), status: "in_progress" });
+    return json(404, {});
+  };
+  return { calls, publish };
+}
+
+async function refresh(gh) {
+  globalThis.localStorage = { getItem: () => JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token: TOKEN }) };
+  let ticks = 0;
+  const job = createPublicationRefresh({ sleep: async () => { if (++ticks === 2) gh.publish(); }, attempts: 8, kind: "owner" });
+  let last = {};
+  job.subscribe(status => { last = status; });
+  await job.start({ token: TOKEN });
+  return Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v.state]));
+}
+const posts = gh => gh.calls.filter(c => c.startsWith("POST")).length;
+
+test("다른 기기에서 시작한 refresh가 진행 중이면 새로 요청하지 않고 합류한다", async () => {
+  const gh = github({ runs: [{ id: 42, status: "in_progress", display_title: "publish refresh" }] });
+  assert.deepEqual(await refresh(gh), { board: "done", KR: "done", US: "done" });
+  assert.equal(posts(gh), 0);
+  assert.ok(gh.calls.includes("GET /repos/achl0902-web/stock-advisor-runner/actions/runs/42"));
+});
+
+test("refresh가 아닌 실행(지수 구성 갱신)에는 합류하지 않고 한 번 요청한다", async () => {
+  const gh = github({ runs: [{ id: 41, status: "in_progress", display_title: "publish universe" }] });
+  assert.deepEqual(await refresh(gh), { board: "done", KR: "done", US: "done" });
+  assert.equal(posts(gh), 1);
+});
+
+test("히트맵 파일을 한 번 못 읽어도 같은 게시 커밋을 다시 읽어 완료한다", async () => {
+  const gh = github({ failBlobOnce: "heatmap-kr.json" });
+  assert.deepEqual(await refresh(gh), { board: "done", KR: "done", US: "done" });
+  assert.equal(posts(gh), 1);
+});

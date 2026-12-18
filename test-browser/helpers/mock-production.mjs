@@ -93,6 +93,7 @@ export async function mockProduction(context, origin, options = {}) {
       const value=bySha.get(path.slice(10));
       return typeof value==="string" ? route.fulfill({status:200,body:value,headers:{...headers,"content-type":"text/plain"}}) : reply(200,value);
     }
+    if (path === "actions/workflows/publish.yml/runs") return reply(200,{workflow_runs:options.activeRuns ?? []});
     if (path === "actions/workflows/publish.yml/dispatches" && route.request().method()==="POST") {
       // Simulate the runner publishing a new board (snapshot and history together).
       dispatched.push(JSON.parse(route.request().postData() || "{}"));

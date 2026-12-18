@@ -30,7 +30,7 @@ const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("
 // 데이터 저장소의 정해진 읽기 경로와 Runner 실행 조회·요청만 보낸다.
 const ALLOWED = [
   new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
-  new RegExp(`^${WORKFLOW}(?:/dispatches)?$`),
+  new RegExp(`^${WORKFLOW}(?:/dispatches|/runs\\?per_page=10)?$`),
   new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
 ];
 export async function send(token, path, { method = "GET", accept = "application/vnd.github+json", body, signal = AbortSignal.timeout(12_000), kind = viewKind() } = {}) {
@@ -143,9 +143,15 @@ function statusFor(key, state, detail) {
   return { state, text };
 }
 
+// Runner 작업 제한(35분)과 대기열을 넘길 때까지 확인한다: 처음 5분은 5초, 그 뒤는 15초 간격.
+const FAST = 60, SLOW = 130;
+const pause = i => i === 0 ? 1200 : i < FAST ? 5000 : 15_000;
+const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
+
 // 새로 불러오기: 수집 요청 한 번(target=refresh) 뒤 시세판·국내·미국 게시를 각각 확인한다.
+// 다른 기기·GitHub 화면에서 시작한 refresh가 진행 중이면 새로 요청하지 않고 그 실행에 합류한다.
 // 작업 성공은 게시 증거가 아니며, 실패하거나 대기 중이어도 요청을 반복하지 않는다.
-export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = viewKind() } = {}) {
+export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, kind = viewKind() } = {}) {
   const listeners = new Set();
   let pending = null, status = {}, docs = {};
   const emit = (key, state, detail, document = null) => {
@@ -173,14 +179,19 @@ export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = v
     keys.filter(k => !base[k]).forEach(k => emit(k, "failed", "기존 게시를 확인하지 못했어요."));
     const next = new Set(keys.filter(k => base[k]));
     if (!next.size) return;
-    let receipt;
-    try {
-      receipt = await send(token, WORKFLOW + "/dispatches", { kind, method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "refresh" } }) });
-    } catch (error) {
-      for (const k of next) emit(k, "failed", error.message);
-      return;
+    // 실행 목록을 못 읽으면 합류 없이 요청한다(같은 그룹이라 Runner에서 차례로 실행된다).
+    const running = await send(token, WORKFLOW + "/runs?per_page=10", { kind, signal: AbortSignal.timeout(5000) })
+      .then(list => list?.workflow_runs?.find(r => ACTIVE.has(r.status) && r.display_title === "publish refresh")?.id)
+      .catch(() => null);
+    let id = running;
+    if (!running) {
+      try {
+        id = (await send(token, WORKFLOW + "/dispatches", { kind, method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "refresh" } }) }))?.workflow_run_id;
+      } catch (error) {
+        for (const k of next) emit(k, "failed", error.message);
+        return;
+      }
     }
-    const id = receipt?.workflow_run_id;
     const runConclusion = async () => {
       if (!Number.isSafeInteger(id) || id <= 0) return null;
       try {
@@ -205,7 +216,7 @@ export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = v
         }
       } else {
         const files = await getTree(req, head);
-        await Promise.allSettled(pendingKeys.map(async k => {
+        const read = await Promise.allSettled(pendingKeys.map(async k => {
           const sha = entry(files, HEAT_FILES[k])?.sha;
           if (!sha || sha === entry(base[k].files, HEAT_FILES[k])?.sha) return; // 다른 시장만 바뀐 커밋
           const w = await loadHeat(req, files, k);
@@ -214,12 +225,13 @@ export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = v
             emit(k, "done", null, w);
           }
         }));
+        if (read.some(r => r.status === "rejected")) return; // 일시적 읽기 실패: 다음 확인에서 같은 커밋을 다시 읽는다
       }
       seen[group] = head;
     };
     let conclusion = null, error = null;
     for (let i = 0; next.size && i < attempts; i++) {
-      await sleep(i ? 5000 : 1200);
+      await sleep(pause(i));
       try { ensure(token, kind); } catch (e) { error = e.message; break; }
       // 작업이 끝난 직후에도 한 번 더 게시를 확인한다.
       await Promise.allSettled([observe("board"), observe("heat")]);
