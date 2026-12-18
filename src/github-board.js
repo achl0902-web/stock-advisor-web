@@ -112,6 +112,7 @@ export class GithubBoard {
     }
     return true;
   }
+  hasOwnerKrHeatmap() { return !!krHeatmapCredential(this.cfg); }
   startKrHeatmapRefresh(lastShown) {
     const token = krHeatmapCredential(this.cfg);
     if (!token) return null;

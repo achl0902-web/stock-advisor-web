@@ -74,6 +74,14 @@ test("iPhone viewport: read-only setup, manual KR dispatch and separate publishe
   assert.equal(posts(),1);
   await page.locator(".heat").getByRole("button",{name:"S&P 500",exact:true}).click();
   await page.locator(".heat").getByText("12.16 종가 기준 · 장 마감").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("sa:market-heatmap:v3:KR")),null);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sa:market-heatmap:owner:v3:KR")).collected_at),"2026-12-17T00:59:00Z");
+  await page.evaluate(() => localStorage.setItem("sa:share", JSON.stringify({token:"BROWSER_FAMILY_FIXTURE"})));
+  await page.goto(new URL("/index.html?view=family#market",page.url()).href);
+  await page.getByRole("tab",{name:"히트맵"}).click();
+  await page.locator(".heat").getByText("12.16 종가 기준 · 장 마감").waitFor();
+  assert.equal(await page.getByRole("button",{name:"새로 불러오기"}).count(),0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("sa:market-heatmap:owner:v3:KR")),null);
 }));
 
 test("iPhone viewport: authorization failure keeps old domestic snapshot and never dispatches twice",{timeout:60_000},()=>setup(async(page,posts)=>{

@@ -170,7 +170,7 @@ function useBoardData() {
       // Do not await either path before starting the other, and never treat one
       // publication as evidence the other has succeeded.
       if (!krPending.current && !window.saFamily) {
-        const task = d.current?.startKrHeatmapRefresh(cachedMarketHeatmap("KR"));
+        const task = d.current?.startKrHeatmapRefresh(cachedMarketHeatmap("KR", true) ?? cachedMarketHeatmap("KR"));
         if (task) {
           krPending.current = task;
           setKrRefresh({ state: "pending", text: "국내 히트맵을 별도로 갱신 중이에요." });

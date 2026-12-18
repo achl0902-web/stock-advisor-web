@@ -103,9 +103,9 @@ export async function readKrHeatmap(token) {
 export async function refreshKrHeatmap(token, { sleep, lastShown, dispatchId, inspectRun, attempts = 30 }) {
   const first = validated(await readKrHeatmap(token));
   ensureToken(token);
-  const old = lastShown?.market === "KR" &&
-    (lastShown.trade_date > first.trade_date || Date.parse(lastShown.collected_at) > Date.parse(first.collected_at))
-    ? lastShown : first;
+  const previous = lastShown?.market === "KR" ? lastShown : null;
+  const afterDate = previous?.trade_date > first.trade_date ? previous.trade_date : first.trade_date;
+  const afterTime = Math.max(Date.parse(first.collected_at), Date.parse(previous?.collected_at) || 0);
   const receipt = await send(token, WORKFLOW + "/dispatches", {
     method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "kr" } }),
   });
@@ -122,7 +122,7 @@ export async function refreshKrHeatmap(token, { sleep, lastShown, dispatchId, in
     // Read the publication (not workflow success) as the verification. A missing
     // 204 receipt is not guessed from the latest workflow, and never re-dispatched.
     const next = validated(await readKrHeatmap(token));
-    if (next.trade_date >= old.trade_date && Date.parse(next.collected_at) > Date.parse(old.collected_at)) return next;
+    if (next.trade_date >= afterDate && Date.parse(next.collected_at) > afterTime) return next;
     if (id && (i === 0 || i % 3 === 2)) {
       const status = await inspectRun(statusBoard, id, { market: "KR" });
       ensureToken(token);
