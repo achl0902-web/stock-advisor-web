@@ -365,7 +365,7 @@ export function HeatmapPanel({ indexBoard, snap: _snap, ownerDocs, ...stock }) {
   const market = indexNames[id][1], wire = wires[market];
   const point = React.useMemo(() => marketPoint(wire, id), [wire, id]);
   const phase = point ? "ready" : phases[market] ?? "loading";
-  const note = point ? freshness(wire, Date.now(), { ownerPublication: indexBoard?.hasOwnerPublication?.() === true }) : null;
+  const note = point ? freshness(wire, Date.now(), { ownerPublication: indexBoard?.hasPublication?.() === true }) : null;
   const failure = failures[market] && point?.at <= failures[market].after ? failures[market] : null;
   const chartFiles = indexBoard?.files instanceof Map ? indexBoard.files : null;
   const area = React.useMemo(() => point ? indexArea(point.sectors, "reference_cap") : "equal", [point]);

@@ -138,7 +138,8 @@ test("가족 보기: 기존 시세·히트맵만 읽고 작업이나 실행기 �
   setup(async ({ page, io, actions }) => {
     await page.getByRole("tab", { name:"히트맵" }).click();
     await page.locator('.heat-index-canvas[data-state="ready"]').waitFor();
-    assert.equal(await page.getByRole("button", { name:"새로 불러오기", exact:true }).count(), 0);
+    await page.getByRole("button", { name:"새로 불러오기", exact:true }).click();
+    await page.getByText(/새 갱신 연결이 없어 기존 공유 데이터만/).waitFor();
     assert.match(await page.locator(".heat-caption").innerText(), /최신 시세 아님/);
     assert.deepEqual(actions, []);
     assert.ok(io.seen.every(x => ["GET","OPTIONS"].includes(x.method) && !x.path.includes("/actions/")));

@@ -10,7 +10,7 @@ import { createTradingChart } from "@funnest/charts-ui";
 import { LineChart } from "@funnest/charts-react";
 import { HeatmapPanel } from "./heatmap-panel.jsx";
 import { cachedMarketHeatmap } from "./use-market-heatmap.js";
-import { createOwnerRefresh } from "../assets/owner-publication.js";
+import { createPublicationRefresh } from "../assets/owner-publication.js";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -88,7 +88,7 @@ function usePaletteSync(t) {
 }
 function useBoardData() {
   const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
-  const owner = React.useMemo(() => window.saShell?.ownerRefresh ?? createOwnerRefresh(), []);
+  const owner = React.useMemo(() => window.saShell?.ownerRefresh ?? createPublicationRefresh({kind:window.saFamily?"family":"owner"}), []);
   const [ownerResult, setOwnerResult] = React.useState(null);
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
@@ -115,7 +115,7 @@ function useBoardData() {
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
       const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
-      if (head !== S.head || (S.ownerToken && window.saFamily)) return;
+      if (head !== S.head || (S.ownerToken && !S.hasPublication())) return;
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
@@ -150,9 +150,9 @@ function useBoardData() {
         return;
       }
       d.current = new GithubBoard(S);
-      const unlisten = d.current.hasOwnerPublication() ? owner.subscribe((status, docs) => {
+      const unlisten = d.current.hasPublication() ? owner.subscribe((status, docs) => {
         const board = d.current, pair = status.board?.state === "done" ? docs.board : null;
-        if (!board?.hasOwnerPublication()) return;
+        if (!board?.hasPublication()) return;
         if (pair && pair !== board.ownerPair && board.adoptOwnerBoard(pair)) y(board).catch(() => {});
         setOwnerResult({ status, docs });
       }) : null;
@@ -178,10 +178,15 @@ function useBoardData() {
     }, []),
     { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, ownerResult, pull: () => {
       const g = d.current;
-      if (g?.hasOwnerPublication()) return owner.start(g.cfg, {
-        board:u.current ? {snapshot:u.current} : g.ownerPair, KR:cachedMarketHeatmap("KR",true) ?? cachedMarketHeatmap("KR"),
-        US:cachedMarketHeatmap("US",true) ?? cachedMarketHeatmap("US"),
+      if (g?.hasPublication()) return owner.start(g.cfg, {
+        board:u.current ? {snapshot:u.current} : g.ownerPair, KR:cachedMarketHeatmap("KR",g.publicationKind) ?? cachedMarketHeatmap("KR"),
+        US:cachedMarketHeatmap("US",g.publicationKind) ?? cachedMarketHeatmap("US"),
       })?.catch(() => {});
+      if (window.saFamily) {
+        setOwnerResult({ status:{ fallback:{state:"legacy",text:"새 갱신 연결이 없어 기존 공유 데이터만 다시 읽습니다. 가족 보기 연결 설정에서 갱신 토큰을 확인해 주세요."} } });
+        window.dispatchEvent(new Event("sa:market-shown"));
+        return x(!1);
+      }
       return x(!0);
     } }
   );
@@ -869,7 +874,7 @@ function StockBoardApp() {
                 "data-theme-switch": !0,
                 ref: (x) => x && window.saTheme?.mount(x),
               }),
-              !window.saFamily && jsx("button", {
+              jsx("button", {
                 type: "button",
                 className: "btn",
                 onClick: o,
@@ -882,7 +887,7 @@ function StockBoardApp() {
         ],
       }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
-      ownerResult && !window.saFamily && jsx("p", { className: "sub", role: "status",
+      ownerResult && jsx("p", { className: "sub", role: "status",
         children: Object.entries(ownerResult.status).map(([k,s]) =>
           k === "board" && s.state === "done" && t.asof !== ownerResult.docs.board?.snapshot.asof
             ? "시세판·평가손익 게시 확인 · 화면 반영 중" : s.text).join(" · ") }),

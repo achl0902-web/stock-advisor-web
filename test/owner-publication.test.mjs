@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Repo } from "../assets/data.js";
 import { GithubBoard } from "../src/github-board.js";
-import { createOwnerRefresh, ownerPublicationCredential, readOwnerPublication, saveOwnerPublicationCredential } from "../assets/owner-publication.js";
+import { createOwnerRefresh, createPublicationRefresh, ownerPublicationCredential, publicationCredential,
+  readOwnerPublication, saveOwnerPublicationCredential, savePublicationCredential } from "../assets/owner-publication.js";
 import { DATA, RUNNER, SOURCE, TOKEN, WORK, mockSplit } from "./fixtures/owner-publication.mjs";
 
 const cfg={owner:"achl0902-web",repo:"stock-advisor",token:"existing-owner-fixture"};
@@ -68,12 +69,12 @@ test("one dispatch coalesces clicks; new board and KR succeed independently of u
   assert.equal(docs.board.worth.asof,docs.board.snapshot.asof);
   assert.equal(calls.filter(r=>r.method==="POST").length,1);
 });
-test("unchanged legacy reads when no separate token and family ignores a separate token even if storage had it",async()=>{
+test("unchanged legacy reads when the common publication token is not registered",async()=>{
   const legacy=setup();
   await new GithubBoard(cfg).readMarketHeatmap("KR");
   assert.equal(createOwnerRefresh().start(cfg),null);
   assert.deepEqual(legacy.calls,[{p:SOURCE+"/contents/heatmap-kr.json?ref=market-heatmap",method:"GET",auth:"Bearer existing-owner-fixture"}]);
-  const f=setup({token:TOKEN,family:true});
+  const f=setup({family:true});
   const family={...cfg,share:true,token:"family-fixture"};
   assert.equal(ownerPublicationCredential(family),null);
   await new GithubBoard(family).readMarketHeatmap("US");
@@ -96,4 +97,38 @@ test("dispatch errors never fall back to old Actions and no unpaired history cou
   c2.subscribe(s=>status=s);
   await c2.start(cfg);
   assert.equal(status.board.state,"failed");
+});
+
+test("family reuses the exact publication token, filters the pair, and dispatches only the bundled runner",async()=>{
+  const {provider,calls,values}=setup({token:TOKEN,family:true});
+  const cfgFamily={...cfg,share:true,token:"family-read-fixture"};
+  assert.equal(publicationCredential(cfgFamily),TOKEN);
+  assert.equal(ownerPublicationCredential(cfgFamily),null);
+  await assert.rejects(readOwnerPublication(TOKEN,DATA+"/branches/kis-auth-state",undefined,undefined,"family"));
+  await assert.rejects(readOwnerPublication(TOKEN,SOURCE+"/contents/config/accounts.json",undefined,undefined,"family"));
+  await savePublicationCredential(cfgFamily,TOKEN);
+  assert.equal(values.get(baseKey),TOKEN);
+  assert.equal(calls.filter(r=>r.method==="POST").length,0);
+  const pair=await new Repo(cfgFamily).board("networth--history.json");
+  assert.deepEqual(Object.keys(pair.v),["main"]);
+  assert.deepEqual(Object.keys(pair.px),["SYN-A"]);
+  assert.equal(await new GithubBoard(cfgFamily).planConfig(),null);
+  const w=createPublicationRefresh({kind:"family",attempts:2,sleep:async()=>Object.assign(provider.states,{board:1,KR:1,US:1})});
+  let status, docs;
+  w.subscribe((s,d)=>{status=s;docs=d;});
+  const p=w.start(cfgFamily);
+  assert.equal(p,w.start(cfgFamily));
+  await p;
+  assert.ok(Object.values(status).every(s=>s.state==="done"));
+  assert.deepEqual(Object.keys(docs.board.worth.v),["main"]);
+  assert.deepEqual(calls.filter(r=>r.method==="POST").map(r=>[r.p,r.auth]),[[WORK+"/dispatches","Bearer "+TOKEN]]);
+});
+test("family dispatch permission failure stays on the Runner and never tries old private Actions",async()=>{
+  const {calls}=setup({token:TOKEN,family:true,authorized:false});
+  const w=createPublicationRefresh({kind:"family",attempts:1,sleep:async()=>{}});
+  let errors;
+  w.subscribe(s=>errors=s);
+  await w.start({...cfg,share:true,token:"family-read-fixture"});
+  assert.ok(Object.values(errors).every(s=>s.state==="failed" && !s.text.includes(TOKEN)));
+  assert.deepEqual(calls.filter(r=>r.method==="POST").map(r=>r.p),[WORK+"/dispatches"]);
 });

@@ -4,12 +4,12 @@ import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { CLOCK, DATA, RUNNER, SOURCE, TOKEN, WORK, mockSplit } from "../test/fixtures/owner-publication.mjs";
 
-async function setup({fromAsset=false, failUS=false}) {
+async function setup({fromAsset=false, failUS=false, family=false}) {
   const browser=await launchBrowser(), server=await serveDemo(), origin=new URL(server.url).origin;
   try {
     const provider=mockSplit();
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
-    const mock=await mockProduction(context,origin,{expanded:true,fullRoutes:true,f3History:true,connected:false,
+    const mock=await mockProduction(context,origin,{expanded:true,fullRoutes:true,f3History:true,connected:false,share:family,
       repoPath:SOURCE+"/",fixedTime:"2026-12-17T00:45:00Z",marketHeatmap:provider.older});
     await context.addInitScript(({origin}) => {
       if(location.origin===origin && localStorage.getItem("sa:view")!=="family")
@@ -45,16 +45,20 @@ async function setup({fromAsset=false, failUS=false}) {
     page.setDefaultTimeout(15_000);
     page.on("pageerror",err=>errors.push(err.message));
     await page.clock.setFixedTime(new Date(CLOCK));
-    await page.goto(origin+"/log.html#/settings");
-    await page.getByText("시세·자산·히트맵 별도 연결 (개인 보기)").click();
+    await page.goto(origin+(family?"/log.html?view=family#/settings":"/log.html#/settings"));
+    if (!family) await page.getByText("시세·자산·히트맵 별도 연결 (개인 보기)").click();
+    else {
+      await page.getByText("새 갱신 연결 없음 · 기존 공유 데이터만 읽습니다.").waitFor();
+      assert.equal(await page.locator("#setup-form").count(),0);
+    }
     const input=page.getByLabel("시세·자산·히트맵 전용 토큰");
     assert.equal(await input.getAttribute("type"),"password");
     await input.fill(TOKEN);
     await page.getByRole("button",{name:"읽기 권한 확인 후 저장"}).click();
-    await page.getByText(/저장됨 · 실행 권한/).waitFor();
+    await page.getByText(family?/등록됨 · 시장이나 자산/:/저장됨 · 실행 권한/).waitFor();
     assert.equal(await input.inputValue(),"");
     assert.ok(!calls.some(x=>x.m==="POST"));
-    await page.goto(origin+"/log.html#/assets");
+    await page.goto(origin+(family?"/log.html?view=family#/assets":"/log.html#/assets"));
     const amount=page.locator(".asset-header [data-actual-total] [data-krw]");
     await amount.waitFor();
     const original=await amount.getAttribute("data-krw");
@@ -92,16 +96,32 @@ async function setup({fromAsset=false, failUS=false}) {
     assert.ok(calls.every(r=>r.auth==="Bearer "+TOKEN));
     assert.ok(!page.url().includes(TOKEN));
 
+    if (family) {
+      assert.equal(await amount.getAttribute("data-krw"),"171");
+      assert.equal(await page.getByRole("link",{name:"기록",exact:true}).count(),0);
+      const scope=await page.evaluate(async()=> {
+        const {state}=await import("/assets/store.js");
+        return [Object.keys(state.model.accounts),Object.keys(state.model.worth.v),Object.keys(state.model.planLines)];
+      });
+      assert.deepEqual(scope,[["main"],["main"],[]]);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     await page.evaluate(() => localStorage.setItem("sa:share",JSON.stringify({token:"BROWSER_FAMILY_FIXTURE"})));
     await page.goto(origin+"/index.html?view=family#market");
     await page.getByRole("tab",{name:"히트맵"}).click();
-    await page.locator(".heat").getByText("12.16 종가 기준 · 장 마감").waitFor();
+    await page.locator(".heat").getByText("장중 · 09:59 KST 수집").waitFor();
+    assert.equal(await page.evaluate(()=>localStorage.getItem("sa:settings")),null);
+    assert.ok(await page.evaluate(()=>!!localStorage.getItem("sa:owner-publication-token")));
+    assert.ok(await page.evaluate(()=>!!localStorage.getItem("sa:market-heatmap:family:v3:KR")));
     assert.equal(await page.evaluate(()=>localStorage.getItem("sa:market-heatmap:owner:v3:KR")),null);
     assert.equal(await page.evaluate(()=>localStorage.getItem("sa:market-heatmap:owner:v3:US")),null);
-    assert.equal(await page.getByRole("button",{name:"새로 불러오기"}).count(),0);
+    assert.equal(await page.getByRole("button",{name:"새로 불러오기"}).count(),1);
     assert.equal(calls.filter(r=>r.m==="POST").length,1);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();await server.close();}
 }
 test("mobile market button shows the independently confirmed board, valuation, KR and US with one POST",{timeout:45_000},()=>setup({}));
 test("mobile asset button performs the same refresh; missing US update does not hide successful assets or KR",{timeout:45_000},()=>setup({fromAsset:true,failUS:true}));
+
+test("family phone can register the same publication PAT and dispatch once without showing private financial scope",{timeout:45_000},()=>setup({family:true}));

@@ -1,4 +1,4 @@
-// Opt-in owner publication. Only the fixed data read endpoints and the single
+// Opt-in publication, isolated by local view and credential slot. Only the fixed data read endpoints and the single
 // bundled workflow are reachable with this separate credential.
 const SOURCE = "achl0902-web/stock-advisor";
 export const OWNER_DATA = SOURCE + "-data";
@@ -19,33 +19,37 @@ const family = () => {
   if (globalThis.window?.saFamily) return true;
   try { return localStorage.getItem("sa:view") === "family"; } catch { return false; }
 };
-const allowed = cfg => !family() && !!cfg?.token && !cfg.share && cfg.owner + "/" + cfg.repo === SOURCE;
-const sameToken = token => {
-  try { return !family() && localStorage.getItem(KEY) === token; } catch { return false; }
+const permittedMode = kind => kind === "family" ? family() : kind === "owner" && !family();
+const allowed = (cfg, kind) => permittedMode(kind) && !!cfg?.token &&
+  Boolean(cfg.share) === (kind === "family") && cfg.owner + "/" + cfg.repo === SOURCE;
+const sameToken = (token,kind) => {
+  try { return permittedMode(kind) && localStorage.getItem(KEY) === token; } catch { return false; }
 };
-const ensure = token => { if (!sameToken(token)) throw fail("개인용 데이터 연결이 바뀌었어요."); };
+const ensure = (token,kind) => { if (!sameToken(token,kind)) throw fail("별도 데이터 연결이 바뀌었어요."); };
 const record = x => x && typeof x === "object" && !Array.isArray(x);
 const at = x => Date.parse(x);
 
-export function ownerPublicationCredential(config) {
-  if (!allowed(config)) return null;
+export function publicationKind(cfg) { return cfg?.share ? "family" : "owner"; }
+export function publicationCredential(config, kind = publicationKind(config)) {
+  if (!allowed(config,kind)) return null;
   try {
     const token = localStorage.getItem(KEY);
     return PAT.test(token ?? "") ? token : null;
   } catch { return null; }
 }
-export function clearOwnerPublicationCredential() {
-  if (family()) return false;
+export function ownerPublicationCredential(config) { return publicationCredential(config,"owner"); }
+export function clearPublicationCredential(kind) {
+  if (!permittedMode(kind)) return false;
   try {
     localStorage.removeItem(KEY);
-    localStorage.removeItem("sa:market-heatmap:owner:v3:KR");
-    localStorage.removeItem("sa:market-heatmap:owner:v3:US");
+    for (const view of ["owner","family"]) for (const m of ["KR","US"]) localStorage.removeItem(`sa:market-heatmap:${view}:v3:${m}`);
     return true;
   } catch { return false; }
 }
+export function clearOwnerPublicationCredential() { return clearPublicationCredential("owner"); }
 
-async function send(token, path, { method = "GET", accept = "application/vnd.github+json", body, signal = AbortSignal.timeout(12_000) } = {}) {
-  if (family()) throw fail("가족 보기에서는 별도 연결을 사용할 수 없어요.");
+async function send(token, path, { method = "GET", accept = "application/vnd.github+json", body, signal = AbortSignal.timeout(12_000), kind = "owner" } = {}) {
+  if (!permittedMode(kind)) throw fail("현재 보기에서는 이 별도 연결을 사용할 수 없어요.");
   let response;
   try {
     response = await fetch("https://api.github.com" + path, {
@@ -54,7 +58,7 @@ async function send(token, path, { method = "GET", accept = "application/vnd.git
         ...(body ? { "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10" } : {}) },
     });
   } catch { throw fail("별도 데이터의 GitHub 연결을 확인하지 못했어요."); }
-  if (family()) throw fail("가족 보기에서는 별도 연결을 사용할 수 없어요.");
+  if (!permittedMode(kind)) throw fail("현재 보기에서는 이 별도 연결을 사용할 수 없어요.");
   if (!response.ok) {
     if (response.status === 429 || (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0"))
       throw fail("GitHub 요청 한도에 걸렸어요.");
@@ -75,11 +79,11 @@ function dataPath(path) {
   const tail = path.startsWith(DATA + "/") ? path.slice(DATA.length) : "";
   return /^\/(?:branches\/(?:board-data|market-heatmap)|git\/(?:trees|blobs)\/[0-9a-f]{40}|contents\/heatmap-(?:kr|us)\.json\?ref=market-heatmap)$/.test(tail);
 }
-export async function readOwnerPublication(token, path, accept, signal) {
-  ensure(token);
+export async function readOwnerPublication(token, path, accept, signal, kind="owner") {
+  ensure(token,kind);
   if (!dataPath(path)) throw fail("별도 데이터의 지정 경로만 읽을 수 있어요.");
-  const r = await send(token, path, { accept, signal });
-  ensure(token);
+  const r = await send(token, path, { accept, signal, kind });
+  ensure(token,kind);
   return r;
 }
 
@@ -131,9 +135,10 @@ async function loadBoard(req, head) {
   if (!validateOwnerBoard(snapshot, worth)) throw fail("시세판과 평가손익의 기준 시각 또는 품질이 일치하지 않아요.");
   return { dataRepo:OWNER_DATA, head, files, snapshot, worth, worthSha:wanted[1].sha };
 }
-export async function readPairedOwnerBoard(token, head) {
-  const req = (path, accept) => readOwnerPublication(token,path,accept);
-  return loadBoard(req, head ?? await getHead(req,FIELDS.board));
+export async function readPairedOwnerBoard(token, head, kind="owner") {
+  const req = (path, accept) => readOwnerPublication(token,path,accept,undefined,kind);
+  const pair = await loadBoard(req,head ?? await getHead(req,FIELDS.board));
+  return kind === "family" ? familyBoardPair(pair) : pair;
 }
 async function loadHeat(req, files, market) {
   const wire = await unpack(req, entry(files, HEAT[market]));
@@ -141,11 +146,11 @@ async function loadHeat(req, files, market) {
   return wire;
 }
 
-export async function saveOwnerPublicationCredential(config, value, configStillCurrent = () => true) {
+export async function savePublicationCredential(config, value, configStillCurrent = () => true, kind = publicationKind(config)) {
   const token = String(value ?? "").trim();
-  if (!allowed(config) || !PAT.test(token) || token === config.token)
-    throw fail("기존 연결과 다른 개인용 fine-grained 토큰을 넣어 주세요.");
-  const req = (path, accept) => send(token, path, { accept });
+  if (!allowed(config,kind) || !PAT.test(token) || token === config.token)
+    throw fail("기존 연결과 다른 전용 fine-grained 토큰을 넣어 주세요.");
+  const req = (path, accept) => send(token, path, { accept,kind });
   const [boardHead, heatHead, workflow] = await Promise.all([
     getHead(req, FIELDS.board), getHead(req, FIELDS.heat), req(WORKFLOW),
   ]);
@@ -153,8 +158,31 @@ export async function saveOwnerPublicationCredential(config, value, configStillC
   await Promise.all([loadBoard(req, boardHead), ...Object.keys(HEAT).map(m => filesPromise.then(files => loadHeat(req, files, m)))]);
   if (workflow?.path !== ".github/workflows/board.yml" || workflow.state !== "active")
     throw fail("갱신 워크플로가 준비되지 않았어요.");
-  if (!allowed(config) || !configStillCurrent()) throw fail("기존 연결이 바뀌었어요. 다시 확인해 주세요.");
+  if (!allowed(config,kind) || !configStillCurrent()) throw fail("기존 연결이 바뀌었어요. 다시 확인해 주세요.");
   try { localStorage.setItem(KEY, token); } catch { throw fail("이 브라우저에 토큰을 저장하지 못했어요."); }
+}
+
+export const saveOwnerPublicationCredential = (config,value,stillCurrent) => savePublicationCredential(config,value,stillCurrent,"owner");
+
+const sharedAccounts = new Set(["main","crypto"]);
+const accountOnly = v => Object.fromEntries(Object.entries(v || {}).filter(([id])=>sharedAccounts.has(id)));
+export function familyBoardPair(pair) {
+  const source=pair.snapshot;
+  const visible = item => sharedAccounts.has(item?.account ?? item?.account_id ?? item?.account_key);
+  const snapshot={...source,plan_lines:{},watch:source.watch?.map(x=>({...x,
+    accounts:(x.accounts||[]).filter(visible),orders:(x.orders||[]).filter(visible),
+    fills:(x.fills||[]).filter(visible),levels:(x.levels||[]).filter(visible),lines:(x.lines||[]).filter(visible),
+  }))};
+  const worth={...pair.worth};
+  for (const k of ["v","pos","f","labels","historical_accounts","events","realized","realized_usd","income","income_usd","trades","estimated","breakdown_complete"])
+    if (record(worth[k])) worth[k]=accountOnly(worth[k]);
+  if (worth.lifecycle?.accounts) worth.lifecycle={...worth.lifecycle,accounts:accountOnly(worth.lifecycle.accounts)};
+  const symbols=new Set(Object.values(worth.pos || {}).flatMap(rows => (rows || []).flatMap(row=>Object.keys(row?.[1] || {}))));
+  const symbolsOnly = obj => Object.fromEntries(Object.entries(obj || {}).filter(([code])=>symbols.has(code)));
+  if (record(worth.cur)) worth.cur=symbolsOnly(worth.cur);
+  if (record(worth.px)) worth.px=symbolsOnly(worth.px);
+  if (record(worth.price_basis?.px)) worth.price_basis={...worth.price_basis,px:symbolsOnly(worth.price_basis.px)};
+  return {...pair,snapshot,worth};
 }
 
 function statusFor(kind, state, detail) {
@@ -165,7 +193,7 @@ function statusFor(kind, state, detail) {
 }
 // One combined dispatch, then two independent observers. A queued/missing or failed
 // run never results in a repeated POST. Job success is not a substitute for proof of publication.
-export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
+export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = "owner" } = {}) {
   const listeners = new Set();
   let pending = null, status = {}, rec = {};
   const emit = (key, state, detail, document = null) => {
@@ -181,7 +209,7 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
   async function run(token, shown) {
     const keys = Object.keys(LABEL);
     for (const key of keys) emit(key,"pending");
-    const req = (path, accept) => readOwnerPublication(token,path,accept);
+    const req = (path, accept) => readOwnerPublication(token,path,accept,undefined,kind);
     // Obtain each baseline separately before dispatch. No source/account data is involved.
     const boardHeadP = getHead(req,FIELDS.board);
     const heatHeadP = getHead(req,FIELDS.heat);
@@ -196,11 +224,11 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
     if (!needed.length) return;
     let receipt;
     try {
-      ensure(token);
+      ensure(token,kind);
       receipt = await send(token, controls.dispatch, {
-        method:"POST", body:JSON.stringify({ref:"main",inputs:{target:"refresh"}}),
+        kind, method:"POST", body:JSON.stringify({ref:"main",inputs:{target:"refresh"}}),
       });
-      ensure(token);
+      ensure(token,kind);
     } catch (error) {
       for (const k of needed) emit(k,"failed",error.message);
       return;
@@ -209,9 +237,9 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
     const checkRun = async () => {
       if (!Number.isSafeInteger(id) || id <= 0) return null;
       try {
-        ensure(token);
-        const r = await send(token, controls.run(id), {signal:AbortSignal.timeout(3000)});
-        ensure(token);
+        ensure(token,kind);
+        const r = await send(token, controls.run(id), {signal:AbortSignal.timeout(3000),kind});
+        ensure(token,kind);
         return r?.id === id && r.path === ".github/workflows/board.yml" && r.event === "workflow_dispatch" &&
           r.head_branch === "main" && r.status === "completed" ? r.conclusion : null;
       } catch { return null; }
@@ -219,19 +247,19 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
     const next = new Set(needed), visited = { board:base.board?.head, heat:base.KR?.head ?? base.US?.head };
     const baseline = k => base[k].publication;
     const lastShown = k => shown[k] ?? rec[k];
-    const master = async kind => {
-      const pendingKeys = kind === "board" ? ["board"] : ["KR","US"];
+    const master = async group => {
+      const pendingKeys = group === "board" ? ["board"] : ["KR","US"];
       const keysInGroup = pendingKeys.filter(k => next.has(k));
       if (!keysInGroup.length) return;
-      const head = await getHead(req,FIELDS[kind]);
-      if (head === visited[kind]) return;
-      if (kind === "board") {
+      const head = await getHead(req,FIELDS[group]);
+      if (head === visited[group]) return;
+      if (group === "board") {
         const b = await loadBoard(req,head);
-        ensure(token);
+        ensure(token,kind);
         if (at(b.snapshot.asof) > Math.max(at(baseline("board").snapshot.asof), at(lastShown("board")?.snapshot?.asof) || 0) &&
             at(b.snapshot.history_asof) > Math.max(at(baseline("board").snapshot.history_asof), at(lastShown("board")?.snapshot?.history_asof) || 0)) {
           next.delete("board");
-          emit("board","done",null,b);
+          emit("board","done",null,kind === "family" ? familyBoardPair(b) : b);
         }
       } else {
         const files = await getTree(req,head);
@@ -240,7 +268,7 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
           const nextFile = entry(files,HEAT[k])?.sha;
           if (!nextFile || nextFile === entry(base[k].files,HEAT[k])?.sha) return;
           const w = await loadHeat(req,files,k), old = baseline(k), shownWire = lastShown(k);
-          ensure(token);
+          ensure(token,kind);
           if (at(w.collected_at) > Math.max(at(old.collected_at),at(shownWire?.collected_at) || 0) &&
               w.trade_date >= old.trade_date && (!shownWire || w.trade_date >= shownWire.trade_date)) {
             next.delete(k);
@@ -248,12 +276,12 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
           }
         }));
       }
-      visited[kind] = head;
+      visited[group] = head;
     };
     let terminal = null, error = null;
     for (let i=0; next.size && i<attempts; i++) {
       await sleep(i ? 5000 : 1200);
-      try { ensure(token); } catch (e) { error=e.message; break; }
+      try { ensure(token,kind); } catch (e) { error=e.message; break; }
       // Observe again after a terminal run because publication may have just landed.
       await Promise.allSettled([master("board"),master("heat")]);
       if (!next.size || terminal) break;
@@ -264,10 +292,12 @@ export function createOwnerRefresh({ sleep = nap, attempts = 150 } = {}) {
       : "이 항목의 새 게시를 아직 확인하지 못했어요."));
   }
   function start(config, shown = {}) {
-    const token = ownerPublicationCredential(config);
+    const token = publicationCredential(config,kind);
     if (!token) return null;
     pending ??= run(token,shown).finally(()=>{pending=null;});
     return pending;
   }
   return { start, subscribe };
 }
+
+export const createOwnerRefresh = options => createPublicationRefresh({...options, kind:"owner"});

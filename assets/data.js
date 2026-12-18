@@ -1,4 +1,4 @@
-import { ownerPublicationCredential, readOwnerPublication, readPairedOwnerBoard } from "./owner-publication.js";
+import { publicationCredential, publicationKind, readOwnerPublication, readPairedOwnerBoard } from "./owner-publication.js";
 import { routes } from "./publication-routes.js";
 import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다.
@@ -86,7 +86,8 @@ export class Repo {
     this.blocked = !!globalThis.window?.saFamily && !isShare(cfg);
     this.owner = owner;
     this.repo = repo;
-    this.ownerToken = ownerPublicationCredential(cfg);
+    this.publicationKind = publicationKind(cfg);
+    this.ownerToken = publicationCredential(cfg,this.publicationKind);
     this.routes = routes(cfg, !!this.ownerToken);
     this.token = token;
     this.files = new Map();
@@ -101,7 +102,7 @@ export class Repo {
 
   async req(path, accept = "application/vnd.github+json") {
     if (this.blocked || (globalThis.window?.saFamily && this.personal)) throw new ApiError(403, "공유용 원본 접근 차단");
-    if (this.ownerToken && path.startsWith(`/repos/${this.routes.data}/`)) return readOwnerPublication(this.ownerToken,path,accept);
+    if (this.ownerToken && path.startsWith(`/repos/${this.routes.data}/`)) return readOwnerPublication(this.ownerToken,path,accept,undefined,this.publicationKind);
     let r;
     try {
       r = await fetch(API + path, { headers: { Authorization: `Bearer ${this.token}`, Accept: accept }, cache: "no-store" });
@@ -198,7 +199,7 @@ export class Repo {
   // 브랜치 목록은 index() 한 번에 한 번만 받는다. 브랜치가 없거나 못 읽으면 null.
   // 시세와 이력을 localStorage에 남기지 않는다. 이력은 새 트리의 blob SHA가 같을 때만 메모리에서 재사용한다.
   adoptOwnerBoard(pair) {
-    if (!this.ownerToken || globalThis.window?.saFamily || pair?.dataRepo !== this.routes.data) return false;
+    if (!this.ownerToken || Boolean(globalThis.window?.saFamily) !== (this.publicationKind === "family") || pair?.dataRepo !== this.routes.data) return false;
     if (Date.parse(this.ownerPair?.snapshot?.asof) > Date.parse(pair.snapshot.asof)) return false;
     this.ownerPair = pair;
     this.boardSeed = { dataRepo:pair.dataRepo, head:pair.head, files:pair.files, snapshot:pair.snapshot };
@@ -210,10 +211,10 @@ export class Repo {
     try {
       if (this.ownerToken && (file === "market--snapshot.json" || file === "networth--history.json")) {
         if (!this.ownerPair) {
-          this.ownerPairPending ??= readPairedOwnerBoard(this.ownerToken).finally(()=>{ this.ownerPairPending=null; });
+          this.ownerPairPending ??= readPairedOwnerBoard(this.ownerToken,undefined,this.publicationKind).finally(()=>{ this.ownerPairPending=null; });
           this.adoptOwnerBoard(await this.ownerPairPending);
         }
-        if (globalThis.window?.saFamily || !this.ownerPair) return null;
+        if (Boolean(globalThis.window?.saFamily) !== (this.publicationKind === "family") || !this.ownerPair) return null;
         return pick(file === "market--snapshot.json" ? applyQuoteExpiry(this.ownerPair.snapshot) : this.ownerPair.worth);
       }
       const base = `/repos/${this.routes.data}`;
