@@ -34,7 +34,7 @@ function classify(run, report, market) {
 // Only subordinate status requests are optional. A missing/old-format API
 // response must never trigger a second dispatch, or interrupt data polling.
 export async function inspectRun(board, id, { market = null, joined = false } = {}) {
-  const root = `/repos/${board.cfg.owner}/${board.cfg.repo}/actions/runs/${id}`;
+  const root = `/repos/${board.routes?.executor ?? (board.cfg.owner + "/" + board.cfg.repo)}/actions/runs/${id}`;
   const get = path => board.req(path, undefined, { signal: AbortSignal.timeout(3000) });
   let run;
   try { run = await get(root); } catch { return null; }

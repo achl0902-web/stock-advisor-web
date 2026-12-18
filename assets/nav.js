@@ -1,3 +1,5 @@
+// Enable only after checking both private branches and the owner dispatch credentials.
+window.saSplitPublication = false;
 // 자산·오늘·시장·기록 공용 최상위 메뉴. 기존 링크는 유지하면서 첫 주소는 자산으로 보낸다(F안, 2026-12-07 사용자 결정).
 // 판단 일지 안에서는 해시만 바꾸고(새로 읽지 않음), 시세판에서는 판단 일지로 넘어간다.
 // 가족 보기: 한 번 설정하면 이 기기의 표시 모드로 유지한다.
