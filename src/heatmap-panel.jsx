@@ -353,11 +353,11 @@ function MapUnavailable({ label, phase }) {
   </div>;
 }
 
-export function HeatmapPanel({ indexBoard, snap: _snap, ...stock }) {
+export function HeatmapPanel({ indexBoard, snap: _snap, latestKr, ...stock }) {
   // 네 지수 탭은 항상 같다. 자료 상태에 따라 화면 구조를 바꾸거나 표본 히트맵으로 대체하지 않는다.
   const [id, choose] = React.useState(order[0]);
   const [, tick] = React.useReducer(n => n + 1, 0);
-  const { wires, phase: phases, failures } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null);
+  const { wires, phase: phases, failures } = useMarketHeatmap(indexBoard?.readMarketHeatmap ? indexBoard : null, latestKr);
   React.useEffect(() => {
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);

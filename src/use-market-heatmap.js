@@ -6,7 +6,7 @@ const cacheKey = market => "sa:market-heatmap:v3:" + market;
 const requestKey = market => "sa:market-heatmap:requested:" + market;
 const visible = () => !window.saShell?.hidden && document.visibilityState === "visible";
 
-function cached(market) {
+export function cachedMarketHeatmap(market) {
   try {
     const wire = readWire(localStorage.getItem(cacheKey(market)));
     return wire?.market === market ? wire : null;
@@ -18,11 +18,24 @@ function remember(market, wire) {
 
 // 두 시장 파일을 읽어 마지막 정상 자료를 유지한다. 읽기 실패는 기존 자료를 지우지 않는다.
 // 개인 보기에서만, 장중인데 자료가 10분 넘게 지났으면 수집 작업을 한 번 요청한다(10분 간격 제한).
-export function useMarketHeatmap(board) {
-  const [wires, setWires] = React.useState(() => ({ KR: cached("KR"), US: cached("US") }));
+export function useMarketHeatmap(board, latestKr) {
+  const [wires, setWires] = React.useState(() => ({ KR: cachedMarketHeatmap("KR"), US: cachedMarketHeatmap("US") }));
   const [phase, setPhase] = React.useState({ KR: "loading", US: "loading" });
   const [failures, setFailures] = React.useState({});
   const busy = React.useRef(false);
+
+  const adopt = React.useCallback((market, wire) => {
+    setWires(old => {
+      const prev = old[market];
+      if (prev && (prev.trade_date > wire.trade_date ||
+        Date.parse(prev.collected_at) >= Date.parse(wire.collected_at))) return old;
+      remember(market, wire);
+      return { ...old, [market]: wire };
+    });
+  }, []);
+  React.useEffect(() => {
+    if (latestKr?.market === "KR" && !window.saFamily) adopt("KR", latestKr);
+  }, [latestKr, adopt]);
 
   const load = React.useCallback(async () => {
     if (!board?.readMarketHeatmap || busy.current || !visible()) return;
@@ -30,19 +43,12 @@ export function useMarketHeatmap(board) {
     try {
       await Promise.all(Object.keys(MARKET_FILES).map(async market => {
         const wire = readWire(await board.readMarketHeatmap(market).catch(() => null));
-        if (wire?.market === market) {
-          setWires(old => {
-            const prev = old[market];
-            if (prev && Date.parse(prev.collected_at) > Date.parse(wire.collected_at)) return old;
-            remember(market, wire);
-            return { ...old, [market]: wire };
-          });
-        }
+        if (wire?.market === market) adopt(market, wire);
         setPhase(old => ({ ...old, [market]: wire?.market === market ? "ready" : "unavailable" }));
         const now = Date.now();
         let last = 0;
         try { last = +localStorage.getItem(requestKey(market)) || 0; } catch { /* ignore */ }
-        const after = wire?.market === market ? wire : cached(market);
+        const after = wire?.market === market ? wire : cachedMarketHeatmap(market);
         if (board.requestMarketHeatmap && after?.market === market && shouldRequest(after, now) && now - last > REQUEST_GAP) {
           try { localStorage.setItem(requestKey(market), String(now)); } catch { /* ignore */ }
           board.requestMarketHeatmap(market).catch(error => {
@@ -53,7 +59,7 @@ export function useMarketHeatmap(board) {
         }
       }));
     } finally { busy.current = false; }
-  }, [board]);
+  }, [board, adopt]);
 
   React.useEffect(() => {
     if (!board) return;

@@ -9,6 +9,7 @@ import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { createTradingChart } from "@funnest/charts-ui";
 import { LineChart } from "@funnest/charts-react";
 import { HeatmapPanel } from "./heatmap-panel.jsx";
+import { cachedMarketHeatmap } from "./use-market-heatmap.js";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -86,6 +87,8 @@ function usePaletteSync(t) {
 }
 function useBoardData() {
   const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
+  const [krRefresh, setKrRefresh] = React.useState(null);
+  const krPending = React.useRef(null);
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
     [a, o] = React.useState(""),
@@ -163,7 +166,24 @@ function useBoardData() {
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, pull: () => x(!0) }
+    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, krRefresh, pull: () => {
+      // Do not await either path before starting the other, and never treat one
+      // publication as evidence the other has succeeded.
+      if (!krPending.current && !window.saFamily) {
+        const task = d.current?.startKrHeatmapRefresh(cachedMarketHeatmap("KR"));
+        if (task) {
+          krPending.current = task;
+          setKrRefresh({ state: "pending", text: "국내 히트맵을 별도로 갱신 중이에요." });
+          task.then(wire => {
+            if (!window.saFamily) setKrRefresh({ state: "done", text: "국내 히트맵 갱신 완료", wire });
+          }, error => {
+            if (!window.saFamily) setKrRefresh({ state: "failed", text: (error?.message ?? "국내 히트맵을 갱신하지 못했어요.") +
+              " 기존 히트맵을 유지합니다." });
+          }).finally(() => { krPending.current = null; });
+        }
+      }
+      return x(!0);
+    } }
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.
@@ -705,7 +725,7 @@ function SelectedQuote({item, snapshot}) {
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
-  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, pull: o } = useBoardData(),
+  let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, krRefresh, pull: o } = useBoardData(),
     r = useCompactLayout(),
     [l, s] = React.useState(() => {
       try {
@@ -862,6 +882,7 @@ function StockBoardApp() {
         ],
       }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
+      krRefresh && !window.saFamily && jsx("p", { className: "alert", role: "status", children: krRefresh.text }),
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
@@ -976,7 +997,7 @@ function StockBoardApp() {
 
         ],
       }),
-      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard }),
+      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard, latestKr: krRefresh?.wire }),
       jsx("footer", {
         className: "foot",
         children:

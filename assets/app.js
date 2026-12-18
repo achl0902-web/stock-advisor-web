@@ -1,3 +1,4 @@
+import { krHeatmapCredential, clearKrHeatmapCredential, saveKrHeatmapCredential } from "./kr-heatmap-connection.js";
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
@@ -146,8 +147,51 @@ function renderSetup(message) {
         </ol>
         <p class="hint">이 토큰으로는 저장소 코드를 바꿀 수 없고, Actions 권한으로는 이미 있는 수집 작업만 실행합니다. 기기를 잃어버리면 GitHub에서 토큰을 지우면 됩니다.</p>
       </details>
+      ${cur?.token && `${cur.owner}/${cur.repo}` === DEFAULT_REPO ? `
+        <details class="panel howto">
+          <summary>국내 히트맵 별도 연결 (개인 보기)</summary>
+          <p class="hint">기존 연결과 가족 보기는 바뀌지 않아요. 이 토큰을 연결한 뒤 시장의 ‘새로 불러오기’를 누르면 국내 히트맵을 별도로 갱신합니다.</p>
+          <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub에서 토큰 만들기</a> → Resource owner: achl0902-web → 저장소 두 개만 선택: stock-advisor-data, stock-advisor-runner → Contents: Read-only, Actions: Read and write. Metadata 읽기는 자동입니다.</p>
+          <form id="kr-heatmap-connection" autocomplete="off">
+            <label>국내 히트맵 전용 토큰<input name="kr_token" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" required></label>
+            <button class="btn" type="submit">읽기 권한 확인 후 저장</button>
+          </form>
+          <p id="kr-heatmap-connection-status" class="hint" role="status">${krHeatmapCredential(cur) ? "저장됨 · 실행 권한은 ‘새로 불러오기’로 확인할 수 있어요." : "연결 안 됨 · 기존 국내 히트맵 경로를 유지합니다."}</p>
+          <button id="kr-heatmap-forget" class="btn btn-ghost" type="button" ${krHeatmapCredential(cur) ? "" : "hidden"}>국내 히트맵 토큰 지우기</button>
+        </details>` : ""}
       ${cur ? `<button class="btn btn-ghost btn-danger" type="button" id="forget">이 기기에서 토큰 지우기</button>` : ""}
     </section>`;
+  const krForm = document.getElementById("kr-heatmap-connection");
+  if (krForm) {
+    const status = document.getElementById("kr-heatmap-connection-status");
+    const forget = document.getElementById("kr-heatmap-forget");
+    const submit = krForm.querySelector('button[type="submit"]');
+    krForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      forget.disabled = true;
+      status.textContent = "국내 히트맵과 워크플로의 읽기 접근을 확인하고 있어요.";
+      const input = krForm.elements.namedItem("kr_token");
+      try {
+        await saveKrHeatmapCredential(cur, input.value, () => krForm.isConnected && sameConnection(settings.load(), cur));
+        forget.hidden = false;
+        status.textContent = "저장됨 · 실행 권한은 시장의 ‘새로 불러오기’로 확인할 수 있어요.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        input.value = "";
+        submit.disabled = false;
+        forget.disabled = false;
+      }
+    });
+    forget.addEventListener("click", () => {
+      if (clearKrHeatmapCredential()) {
+        forget.hidden = true;
+        status.textContent = "삭제했습니다. 기존 국내 히트맵 경로를 다시 사용합니다.";
+      } else status.textContent = "이 브라우저의 저장 정보를 삭제하지 못했어요.";
+    });
+  }
   document.getElementById("setup-form").addEventListener("submit", e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -165,6 +209,7 @@ function renderSetup(message) {
   });
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear();
+    clearKrHeatmapCredential();
     marketSnapshot = null;
     if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });

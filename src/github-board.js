@@ -1,6 +1,7 @@
 import { routes } from "../assets/publication-routes.js";
 import { dispatchId, inspectRun } from "./collection-status.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
+import { krHeatmapCredential, readKrHeatmap, refreshKrHeatmap } from "../assets/kr-heatmap-connection.js";
 import { MARKET_BRANCH, MARKET_FILES } from "./market-heatmap.js";
 // 가족 보기는 주 계좌·시장만 담은 공유 저장소(고정 이름)만 읽는다. 원본 저장소 설정은 쓰지 않는다.
 const SHARE = { owner: "achl0902-web", repo: "stock-advisor" };
@@ -87,12 +88,16 @@ export class GithubBoard {
   readMarketHeatmap(market) {
     const file = Object.hasOwn(MARKET_FILES, market) && MARKET_FILES[market];
     if (!file) return Promise.resolve(null);
+    const krToken = market === "KR" && krHeatmapCredential(this.cfg);
+    if (krToken) return readKrHeatmap(krToken);
     return this.req(`/repos/${this.routes.data}/contents/${file}?ref=${MARKET_BRANCH}`,
       "application/vnd.github.raw+json", { signal: AbortSignal.timeout(10_000) });
   }
   // 장중 자료가 오래됐을 때 개인 보기에서만 수집 작업을 요청한다(가족 보기는 읽기만).
   async requestMarketHeatmap(market) {
     if (globalThis.window?.saFamily || this.cfg.share || !Object.hasOwn(MARKET_FILES, market)) return false;
+    // A saved personal KR connection can only dispatch from the existing refresh button.
+    if (market === "KR" && krHeatmapCredential(this.cfg)) return false;
     const receipt = await this.req(`/repos/${this.routes.executor}/actions/workflows/market-heatmap.yml/dispatches`,
       "application/vnd.github+json",
       { method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: market.toLowerCase() } }) });
@@ -106,6 +111,13 @@ export class GithubBoard {
       if (!run || run.done) break;
     }
     return true;
+  }
+  startKrHeatmapRefresh(lastShown) {
+    const token = krHeatmapCredential(this.cfg);
+    if (!token) return null;
+    this.krPending ??= refreshKrHeatmap(token, { sleep: this.sleep, lastShown, dispatchId, inspectRun })
+      .finally(() => { this.krPending = null; });
+    return this.krPending;
   }
   async planConfig() {
     if (globalThis.window?.saFamily) return null;
