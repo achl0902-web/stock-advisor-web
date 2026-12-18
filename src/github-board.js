@@ -1,3 +1,4 @@
+import { routes } from "../assets/publication-routes.js";
 import { dispatchId, inspectRun } from "./collection-status.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
 import { MARKET_BRANCH, MARKET_FILES } from "./market-heatmap.js";
@@ -33,6 +34,7 @@ export class GithubBoard {
   blobs = new Map();
   constructor(config, { now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
     this.cfg = config;
+    this.routes = routes(config);
     this.now = now;
     this.sleep = sleep;
   }
@@ -58,6 +60,7 @@ export class GithubBoard {
         "GitHub에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.",
       );
     }
+    if (globalThis.window?.saFamily && !isShare(this.cfg)) throw new GithubBoardError(403, "공유용 원본 접근 차단");
     if (i.status === 401)
       throw new GithubBoardError(
         401,
@@ -73,7 +76,7 @@ export class GithubBoard {
     if (i.status === 404 || i.status === 403)
       throw new GithubBoardError(
         i.status,
-        "시세 데이터(board-data 브랜치)를 읽지 못했어요. 토큰에 stock-advisor 읽기 권한이 있는지 확인해 주세요.",
+        this.routes.data === this.routes.source ? "시세 데이터(board-data 브랜치)를 읽지 못했어요. 토큰에 stock-advisor 읽기 권한이 있는지 확인해 주세요." : "GitHub 연결에서 stock-advisor와 stock-advisor-data 읽기 권한을 확인해 주세요.",
       );
     if (!i.ok)
       throw new GithubBoardError(i.status, `GitHub 응답 오류 (${i.status})`);
@@ -84,13 +87,13 @@ export class GithubBoard {
   readMarketHeatmap(market) {
     const file = Object.hasOwn(MARKET_FILES, market) && MARKET_FILES[market];
     if (!file) return Promise.resolve(null);
-    return this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/contents/${file}?ref=${MARKET_BRANCH}`,
+    return this.req(`/repos/${this.routes.data}/contents/${file}?ref=${MARKET_BRANCH}`,
       "application/vnd.github.raw+json", { signal: AbortSignal.timeout(10_000) });
   }
   // 장중 자료가 오래됐을 때 개인 보기에서만 수집 작업을 요청한다(가족 보기는 읽기만).
   async requestMarketHeatmap(market) {
     if (globalThis.window?.saFamily || this.cfg.share || !Object.hasOwn(MARKET_FILES, market)) return false;
-    const receipt = await this.req(`/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/market-heatmap.yml/dispatches`,
+    const receipt = await this.req(`/repos/${this.routes.executor}/actions/workflows/market-heatmap.yml/dispatches`,
       "application/vnd.github+json",
       { method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: market.toLowerCase() } }) });
     // 화면의 기존 1분 읽기는 계속된다. 시작 단계만 짧게 점검하며 204이면 추측하지 않는다.
@@ -111,19 +114,20 @@ export class GithubBoard {
     catch { return null; } // no old plan line is trusted without the current source
   }
   // 같은 문서에서 이미 읽은 수집분을 물려받는다. 이후 refresh()가 새 수집이 있는지 다시 확인한다.
-  seed({ head, files, snapshot }) {
+  seed({ head, files, snapshot, dataRepo }) {
+    if ((dataRepo ?? this.routes.source) !== this.routes.data) return false;
     this.head = head;
     this.files = new Map(files.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
     this.blobs.set(this.files.get("market--snapshot.json"), Promise.resolve(snapshot));
   }
   async boardHead() {
-    const base = `/repos/${this.cfg.owner}/${this.cfg.repo}`;
+    const base = `/repos/${this.routes.data}`;
     return (await this.req(`${base}/branches/board-data`)).commit.sha;
   }
   async refresh(head) {
     head ??= await this.boardHead();
     if (head === this.head) return false;
-    const base = `/repos/${this.cfg.owner}/${this.cfg.repo}`;
+    const base = `/repos/${this.routes.data}`;
     const tree = await this.req(`${base}/git/trees/${head}`);
     const files = new Map(tree.tree.filter(i => i.type === "blob").map(i => [i.path, i.sha]));
     // 읽는 중인 차트를 새 트리로 바꾸기 전에 그 커밋의 시세부터 확인한다.
@@ -139,7 +143,7 @@ export class GithubBoard {
   }
   async collecting() {
     if (globalThis.window?.saFamily || this.cfg.share) throw new GithubBoardError(403, "공유용 수집 차단");
-    const path = `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/runs`;
+    const path = `/repos/${this.routes.executor}/actions/workflows/board.yml/runs`;
     const states = await Promise.all(["queued", "in_progress"].map(status =>
       this.req(`${path}?status=${status}&per_page=1`)));
     if (states.some(s => !Number.isSafeInteger(s?.total_count) || s.total_count < 0 ||
@@ -166,7 +170,7 @@ export class GithubBoard {
     let runId = active?.runId;
     if (!active) {
       const receipt = await this.req(
-        `/repos/${this.cfg.owner}/${this.cfg.repo}/actions/workflows/board.yml/dispatches`,
+        `/repos/${this.routes.executor}/actions/workflows/board.yml/dispatches`,
         "application/vnd.github+json",
         { method: "POST", body: JSON.stringify({ ref: "main" }) },
       );
@@ -217,7 +221,7 @@ export class GithubBoard {
     let i = this.blobs.get(n);
     if (!i)
       ((i = this.req(
-        `/repos/${this.cfg.owner}/${this.cfg.repo}/git/blobs/${n}`,
+        `/repos/${this.routes.data}/git/blobs/${n}`,
         "application/vnd.github.raw+json",
       ).then((a) => JSON.parse(a))),
         i.catch(() => this.blobs.delete(n)),

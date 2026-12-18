@@ -1,3 +1,4 @@
+import { routes } from "./publication-routes.js";
 import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다.
 // 토큰은 이 기기 브라우저(localStorage)에만 두고 api.github.com 말고는 어디에도 보내지 않는다.
@@ -84,6 +85,7 @@ export class Repo {
     this.blocked = !!globalThis.window?.saFamily && !isShare(cfg);
     this.owner = owner;
     this.repo = repo;
+    this.routes = routes(cfg);
     this.token = token;
     this.files = new Map();
     this.head = null;
@@ -92,7 +94,7 @@ export class Repo {
     // 한 문서, 같은 개인 연결에서만 마지막 이력 파일 하나를 넘긴다. 토큰 변경·가족 모드에서는 폐기.
     this.personal = !globalThis.window?.saFamily && !cfg.share;
     if (this.personal && previous && previous.owner === owner &&
-        previous.repo === repo && previous.token === token) this.lastWorth = previous.lastWorth;
+        previous.repo === repo && previous.routes?.data === this.routes.data && previous.token === token) this.lastWorth = previous.lastWorth;
   }
 
   async req(path, accept = "application/vnd.github+json") {
@@ -145,11 +147,12 @@ export class Repo {
     return [...this.files.keys()].filter(p => p.startsWith(prefix));
   }
 
-  blob(sha) {
-    if (this.inflight.has(sha)) return this.inflight.get(sha);
-    const p = this.limit(() => this.req(`/repos/${this.owner}/${this.repo}/git/blobs/${sha}`, "application/vnd.github.raw+json"))
-      .finally(() => this.inflight.delete(sha));
-    this.inflight.set(sha, p);
+  blob(sha, repo = this.routes.source) {
+    const key = `${repo}:${sha}`;
+    if (this.inflight.has(key)) return this.inflight.get(key);
+    const p = this.limit(() => this.req(`/repos/${repo}/git/blobs/${sha}`, "application/vnd.github.raw+json"))
+      .finally(() => this.inflight.delete(key));
+    this.inflight.set(key, p);
     return p;
   }
 
@@ -194,16 +197,16 @@ export class Repo {
   async board(file, pick = x => x) {
     if (this.blocked) return null;
     try {
-      const base = `/repos/${this.owner}/${this.repo}`;
+      const base = `/repos/${this.routes.data}`;
       this.boardTree ??= this.req(`${base}/branches/board-data`).then(br => { this.boardHead = br.commit.sha; return this.req(`${base}/git/trees/${br.commit.sha}`); });
       const f = (await this.boardTree).tree.find(e => e.path === file);
       if (!f) return null;
       const history = this.personal && file === "networth--history.json" && !globalThis.window?.saFamily && !!f.sha;
-      const text = history && this.lastWorth?.sha === f.sha ? this.lastWorth.text : await this.blob(f.sha);
+      const text = history && this.lastWorth?.sha === f.sha ? this.lastWorth.text : await this.blob(f.sha, this.routes.data);
       const doc = JSON.parse(text);
       if (history) this.lastWorth = {sha: f.sha, text};
       // 시장 탭이 같은 문서 안에서 열릴 때 방금 읽은 수집분으로 먼저 그린다(다시 받지 않는다).
-      if (file === "market--snapshot.json") this.boardSeed = { head: this.boardHead, files: (await this.boardTree).tree, snapshot: doc };
+      if (file === "market--snapshot.json") this.boardSeed = { dataRepo: this.routes.data, head: this.boardHead, files: (await this.boardTree).tree, snapshot: doc };
       return pick(file === "market--snapshot.json" ? applyQuoteExpiry(doc) : doc);
     } catch { return null; }
   }
