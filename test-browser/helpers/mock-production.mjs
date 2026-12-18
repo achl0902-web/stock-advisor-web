@@ -7,21 +7,36 @@ export async function mockProduction(context, origin, options = {}) {
   Object.assign(raw, options.extraRaw || {});
   const bySha = new Map();
   const tree = (files, prefix) => Object.keys(files).map((path, i) => {
-    const sha = /^index-heatmap-(?:kr|us)\.json$/.test(path)
-      ? createHash("sha1").update(JSON.stringify(files[path])).digest("hex") : prefix + "-" + i;
+    // Data-repository blobs use real 40-hex SHAs (publication.js checks them); source blobs keep readable names.
+    const sha = /^index-heatmap-(?:kr|us)\.json$/.test(path) ? createHash("sha1").update(JSON.stringify(files[path])).digest("hex")
+      : prefix === "main" ? prefix + "-" + i : createHash("sha1").update(prefix + "-" + i).digest("hex");
     bySha.set(sha, files[path]);
     return { path, sha, type: "blob" };
   });
   const snap = board["market--snapshot.json"];
   snap.asof = options.fixedTime || new Date().toISOString(); // collection time, not price date
   snap.history_asof = snap.asof;
+  // Runner publishes the snapshot and its valuation history together (see publication.js validateBoard).
+  const paired = () => {
+    snap.quality ??= "ok"; snap.errors ??= []; snap.stale_quotes ??= [];
+    snap.history_source_asof = snap.asof;
+    if (Date.parse(snap.history_asof) < Date.parse(snap.asof)) snap.history_asof = snap.asof;
+    const worth = board["networth--history.json"];
+    worth.asof = new Date(Math.floor(Date.parse(snap.asof) / 60_000) * 60_000).toISOString();
+    worth.missing ??= [];
+  };
+  paired();
   if (options.freshQuotes) {
     const rows = [...(snap.watch || []), ...(snap.macro || [])];
     snap.required_quotes = Object.fromEntries(rows.map(r=>[r.yf || r.sym || r.code,r.date]));
     snap.quote_valid_until = Object.fromEntries(rows.map(r=>[r.yf || r.sym || r.code,"2026-12-03T07:30:00Z"]));
   }
   const mainTree = tree(raw, "main");
-  let boardHead = "board-head", boardTree = tree(board, "board");
+  const hex = text => createHash("sha1").update(text).digest("hex");
+  const MAIN_HEAD = "main-head";
+  let boardHead = hex("board-head"), boardTree = tree(board, "board");
+  const HEAT_HEAD = hex("heat-head");
+  const heatTree = tree(Object.fromEntries(Object.entries(options.marketHeatmap || {}).map(([m, w]) => ["heatmap-" + m.toLowerCase() + ".json", w])), "heat");
   const seen = [], unexpected = [], dispatched = [];
   const feedBlobs = [...bySha.keys()].filter(sha => /^[0-9a-f]{40}$/.test(sha));
   let boardRevision = 0;
@@ -29,7 +44,7 @@ export async function mockProduction(context, origin, options = {}) {
   if (options.share) await context.addInitScript(() => { localStorage.setItem("sa:share", JSON.stringify({token:"SHARE_CANARY_TOKEN"})); });
   await context.addInitScript(({ origin, connected }) => {
     if (location.origin === origin && connected && localStorage.getItem("sa:view") !== "family" && !sessionStorage.getItem("synthetic-initialized")) {
-      localStorage.setItem("sa:settings", JSON.stringify({owner:"synthetic",repo:"synthetic",token:"PRIVATE_CANARY_TOKEN"}));
+      localStorage.setItem("sa:settings", JSON.stringify({owner:"achl0902-web",repo:"stock-advisor",token:"PRIVATE_CANARY_TOKEN"}));
       sessionStorage.setItem("synthetic-initialized","1");
     }
   }, { origin, connected: options.connected !== false });
@@ -41,8 +56,10 @@ export async function mockProduction(context, origin, options = {}) {
     }
     if (u.origin !== "https://api.github.com") return route.abort();
     // share: 가족용 토큰은 고정된 저장소 이름으로 읽는다. 응답은 역시 합성 데이터다.
-    const prefix = options.repoPath ?? (options.share ? "/repos/achl0902-web/stock-advisor/" : "/repos/synthetic/synthetic/");
-    const path = u.pathname.startsWith(prefix) ? u.pathname.slice(prefix.length) : u.pathname;
+    // 원본(stock-advisor)·데이터(stock-advisor-data)·실행(stock-advisor-runner) 경로를 같은 합성 저장소로 받는다.
+    const prefix = options.repoPath ?? ["/repos/achl0902-web/stock-advisor/", "/repos/achl0902-web/stock-advisor-data/", "/repos/achl0902-web/stock-advisor-runner/"]
+      .find(p => u.pathname.startsWith(p));
+    const path = prefix && u.pathname.startsWith(prefix) ? u.pathname.slice(prefix.length) : u.pathname;
     seen.push({path, method:route.request().method()});
     const headers = {"access-control-allow-origin":origin,"access-control-allow-headers":"Authorization, Accept, Content-Type, X-GitHub-Api-Version","access-control-allow-methods":"GET, POST, OPTIONS","vary":"Origin"};
     if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
@@ -57,33 +74,32 @@ export async function mockProduction(context, origin, options = {}) {
       return reply(200, { full_name: "synthetic/synthetic", private: options.repoPrivate !== false,
         visibility: options.repoPrivate === false ? "public" : "private" });
     }
-    if (path === "commits") return reply(200,[{sha:"main-head",commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
+    if (path === "commits") return reply(200,[{sha:MAIN_HEAD,commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
-    if (path === "git/trees/main-head") return reply(200,{tree:mainTree});
+    if (path === "git/trees/"+MAIN_HEAD) return reply(200,{tree:mainTree});
     if (path === "git/trees/"+boardHead) return reply(200,{tree:boardTree});
+    if (path === "branches/market-heatmap") return heatTree.length ? reply(200,{commit:{sha:HEAT_HEAD}}) : reply(404,{message:"Not Found"});
+    if (path === "git/trees/"+HEAT_HEAD) return reply(200,{tree:heatTree});
     const marketFile = /^contents\/heatmap-(kr|us)\.json$/.exec(path);
     if (marketFile && u.searchParams.get("ref") === "market-heatmap") {
       const wire = options.marketHeatmap?.[marketFile[1].toUpperCase()];
       return wire ? route.fulfill({status:200,body:JSON.stringify(wire),headers:{...headers,"content-type":"text/plain"}})
         : reply(404,{message:"Not Found"});
     }
-    if (path === "actions/workflows/market-heatmap.yml/dispatches" && route.request().method()==="POST") {
-      dispatched.push(JSON.parse(route.request().postData() || "{}"));
-      return route.fulfill({status:204,headers});
-    }
     if (path.startsWith("contents/") && Object.hasOwn(raw,path.slice(9))) return reply(200,raw[path.slice(9)]);
     if (path.startsWith("git/blobs/") && bySha.has(path.slice(10))) {
       const value=bySha.get(path.slice(10));
       return typeof value==="string" ? route.fulfill({status:200,body:value,headers:{...headers,"content-type":"text/plain"}}) : reply(200,value);
     }
-    if (path === "actions/workflows/board.yml/runs") return reply(200,{total_count:0});
-    if (path === "actions/workflows/board.yml/dispatches" && route.request().method()==="POST") {
-      // Simulate the producer publishing a new collection timestamp but no repaired
-      // closing price. The stale warning must remain after collection.
-      boardHead = "board-next";
-      snap.asof = new Date(Date.parse(snap.asof)+1000).toISOString();
+    if (path === "actions/workflows/publish.yml/dispatches" && route.request().method()==="POST") {
+      // Simulate the runner publishing a new board (snapshot and history together).
+      dispatched.push(JSON.parse(route.request().postData() || "{}"));
+      snap.asof = new Date(Date.parse(snap.asof)+60_000).toISOString();
+      snap.history_asof = snap.asof;
       options.onPublish?.(snap);
-      boardTree = tree(board,"board-next");
+      paired();
+      boardHead = hex("board-next-" + snap.asof);
+      boardTree = tree(board, boardHead);
       return route.fulfill({status:204,headers});
     }
     unexpected.push(path);
@@ -92,7 +108,8 @@ export async function mockProduction(context, origin, options = {}) {
   return {seen,unexpected,feedBlobs,dispatched,failNext: value => {fail=value;},
     reviseBoard(mutate) {
       mutate(board);
-      boardHead = "board-revision-" + ++boardRevision;
+      paired();
+      boardHead = hex("board-revision-" + ++boardRevision);
       boardTree = tree(board, boardHead);
       for (const row of boardTree) if (/^index-heatmap-/.test(row.path) && !feedBlobs.includes(row.sha))
         feedBlobs.push(row.sha);

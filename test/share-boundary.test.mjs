@@ -28,10 +28,10 @@ test("공유 모드는 기존 개인 설정·토큰 입력 없이 가족 연결 
   assert.doesNotMatch(nav, /removeItem\(["']sa:view/);
   assert.match(app, /document\.getElementById\("settings-link"\)\.hidden = !shareSettings\.load\(\)/);
   assert.match(app, /if \(FAMILY && path !== "assets" && path !== "settings"\)/);
-  assert.match(app, /FAMILY \? renderFamilyPublicationSetup\(\) : renderSetup\(\)/);
+  assert.match(app, /FAMILY \? shareUnavailable\(\) : renderSetup\(\)/);
   assert.match(app, /if \(FAMILY && !cfg\) \{ shareUnavailable\(\); return; \}/);
   assert.match(app, /FAMILY \? shareSettings\.load\(\) : settings\.load\(\)/);
-  assert.match(app, /개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요/);
+  assert.match(app, /채팅이나 공개 페이지에는 입력하지 마세요/);
 });
 
 test("family mode clears personal credentials and cached private payloads", () => {
@@ -49,7 +49,7 @@ test("family mode clears personal credentials and cached private payloads", () =
    assert.equal(s.getItem("sa:b3:private"),null);
    assert.equal(s.getItem("sa:market-heatmap:owner:v3:KR"),null);
    assert.equal(s.getItem("sa:market-heatmap:family:v3:KR"),"family-cache");
-   assert.equal(s.getItem("sa:owner-publication-token"),"common-fixture");
+   assert.equal(s.getItem("sa:owner-publication-token"),null);
    assert.equal(s.getItem("sa:theme"),"cobalt");
  } finally {dom.window.close();}
 });

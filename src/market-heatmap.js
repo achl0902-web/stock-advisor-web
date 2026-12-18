@@ -1,10 +1,9 @@
-// 시장 히트맵 데이터: stock-advisor 저장소 market-heatmap 브랜치의 heatmap-kr.json·heatmap-us.json.
+// 시장 히트맵 데이터: stock-advisor-data 저장소 market-heatmap 브랜치의 heatmap-kr.json·heatmap-us.json.
 // 개인·가족 보기 모두 같은 파일을 읽는다. 만료 시각은 없다: 마지막으로 정상 수집한 데이터를
 // 수집 시각·장 상태와 함께 계속 보여 주고, 최신 시세인지 여부만 문구로 구분한다.
 import { indexNames } from "./index-heat.js";
 
-export const MARKET_BRANCH = "market-heatmap";
-export const MARKET_FILES = { KR: "heatmap-kr.json", US: "heatmap-us.json" };
+export { HEAT_FILES as MARKET_FILES } from "../assets/publication.js";
 export const MARKET_SCHEMA = 3;
 const ZONES = { KR: "Asia/Seoul", US: "America/New_York" };
 const HOURS = { KR: [9 * 60, 15 * 60 + 30], US: [9 * 60 + 30, 16 * 60] };
@@ -53,7 +52,7 @@ function ago(ms) {
 }
 
 // 화면 상단 한 줄: 장중 최신 / 장중 지연 / 종가 기준 / 장 마감 전 마지막 수집.
-export function freshness(wire, now = Date.now(), { ownerPublication = false } = {}) {
+export function freshness(wire, now = Date.now()) {
   const market = wire.market, at = Date.parse(wire.collected_at), age = now - at;
   const open = marketOpen(market, now), today = clock(now, market).date;
   const day = wire.trade_date?.slice(5).replace("-", ".");
@@ -61,7 +60,7 @@ export function freshness(wire, now = Date.now(), { ownerPublication = false } =
     return age <= STALE_AFTER ? { state: "live", text: `장중 · ${stamp(at, market, false)} 수집` }
       : { state: "delayed", text: `장중 · 마지막 수집 ${stamp(at, market, false)} (${ago(age)}) · 최신 시세 아님` };
   }
-  if (ownerPublication && wire.session === "closed" && open && wire.trade_date !== today)
+  if (wire.session === "closed" && open && wire.trade_date !== today)
     return { state: "delayed", text: `${day} 정규장 자료 · 오늘 장중 자료 미수신` };
   if (wire.session === "closed") return { state: "close", text: `${day} 종가 기준 · 장 마감` };
   return { state: "delayed", text: `${day} 장중 마지막 수집 ${stamp(at, market, false)} · 종가 아님` };

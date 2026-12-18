@@ -10,7 +10,7 @@ import { createTradingChart } from "@funnest/charts-ui";
 import { LineChart } from "@funnest/charts-react";
 import { HeatmapPanel } from "./heatmap-panel.jsx";
 import { cachedMarketHeatmap } from "./use-market-heatmap.js";
-import { createPublicationRefresh } from "../assets/owner-publication.js";
+import { createPublicationRefresh } from "../assets/publication.js";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -87,8 +87,7 @@ function usePaletteSync(t) {
   }, [t]);
 }
 function useBoardData() {
-  const publish = React.useMemo(() => window.saShell?.publisher?.(), []);
-  const owner = React.useMemo(() => window.saShell?.ownerRefresh ?? createPublicationRefresh({kind:window.saFamily?"family":"owner"}), []);
+  const owner = React.useMemo(() => window.saShell?.ownerRefresh ?? createPublicationRefresh(), []);
   const [ownerResult, setOwnerResult] = React.useState(null);
   let [t, e] = React.useState(null),
     [n, i] = React.useState("loading"),
@@ -106,8 +105,7 @@ function useBoardData() {
         i("empty");
         return;
       }
-      // Inline experimental data must not bypass the private, opted-in
-      // reader or enter asset/Fast Path publication via the shared snapshot.
+      // Inline experimental data must not enter asset publication via the shared snapshot.
       if (Object.hasOwn(g, "index_heatmap")) {
         const { index_heatmap, ...ordinary } = g;
         g = ordinary;
@@ -115,25 +113,26 @@ function useBoardData() {
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
       const source = !window.saFamily && Object.keys(g.plan_lines || {}).length ? known || await S.planConfig() : null;
-      if (head !== S.head || (S.ownerToken && !S.hasPublication())) return;
+      if (head !== S.head) return;
       g = {...g, plan_lines: activePlanLines(source, g.plan_lines)};
       if (!h.current) h.current = new BoardDatafeed((m, b) => S.json(m, b));
       (h.current.update(g), (u.current = g), c(h.current), e(g), i("ready"));
-      publish?.(g, S.ownerPair);
     },
-    x = async (S) => {
+    shown = () => ({
+      board: u.current ? { snapshot: u.current } : null,
+      KR: cachedMarketHeatmap("KR"), US: cachedMarketHeatmap("US"),
+    }),
+    // 새 수집 요청(Runner). 같은 문서 안에서는 진행 중인 요청 하나에 합류한다.
+    collect = () => d.current && owner.start(d.current.cfg, shown())?.catch(() => {}),
+    // 게시된 최신 데이터를 다시 읽기만 한다. 오래됐으면(정규장 10분·코인 1시간) 개인 보기에서 새 수집을 요청한다.
+    x = async () => {
       let g = d.current;
       if (!g || p.current) return;
       ((p.current = !0), o(""));
       try {
-        l("불러오는 중"); await g.refresh(); await y(g);
-        if (!window.saFamily && !g.ownerToken && (S || shouldAutoCollect(u.current))) {
-          if (
-            (l("새 시세 수집 중"),
-            await g.collect((m) => l(`새 시세 수집 중 · ${m}초`)))
-          )
-            await y(g);
-        }
+        l("불러오는 중");
+        if (await g.refresh()) await y(g);
+        if (!window.saFamily && shouldAutoCollect(u.current)) collect();
       } catch (m) {
         const message = m?.message || "시세를 갱신하지 못했어요.";
         if (u.current) o(message + " 기존 데이터를 유지합니다.");
@@ -150,45 +149,33 @@ function useBoardData() {
         return;
       }
       d.current = new GithubBoard(S);
-      const unlisten = d.current.hasPublication() ? owner.subscribe((status, docs) => {
+      d.current.requestRefresh = () => !window.saFamily && collect();
+      const unlisten = owner.subscribe((status, docs) => {
         const board = d.current, pair = status.board?.state === "done" ? docs.board : null;
-        if (!board?.hasPublication()) return;
-        if (pair && pair !== board.ownerPair && board.adoptOwnerBoard(pair)) y(board).catch(() => {});
+        if (pair && board?.seed(pair)) y(board).catch(() => {});
         setOwnerResult({ status, docs });
-      }) : null;
-      // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 수집은 그 위에서 확인한다.
+      });
+      // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 게시는 그 위에서 확인한다.
       const seed = window.saShell?.seed();
-      if (seed && !d.current.ownerPair) d.current.seed(seed.board);
-      (seed ? y(d.current, seed.alerts).catch(() => {}) : Promise.resolve()).then(() => x(!1));
+      if (seed) d.current.seed(seed.board);
+      (seed ? y(d.current, seed.alerts).catch(() => {}) : Promise.resolve()).then(() => x());
       let g = () =>
         document.visibilityState === "visible" &&
-        !window.saShell?.hidden && // 다른 탭을 보는 동안에는 수집을 시작하지 않는다
+        !window.saShell?.hidden && // 다른 탭을 보는 동안에는 읽지 않는다
         shouldAutoCollect(u.current) &&
-        x(!1);
-      const shown = () => u.current && x(!1); // 탭으로 돌아오면 보던 화면을 둔 채 새 수집만 확인
+        x();
+      const back = () => u.current && x(); // 탭으로 돌아오면 보던 화면을 둔 채 새 게시만 확인
       return (
         document.addEventListener("visibilitychange", g),
-        window.addEventListener("sa:market-shown", shown),
+        window.addEventListener("sa:market-shown", back),
         () => {
           document.removeEventListener("visibilitychange", g);
-          window.removeEventListener("sa:market-shown", shown);
-          unlisten?.();
+          window.removeEventListener("sa:market-shown", back);
+          unlisten();
         }
       );
     }, []),
-    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, ownerResult, pull: () => {
-      const g = d.current;
-      if (g?.hasPublication()) return owner.start(g.cfg, {
-        board:u.current ? {snapshot:u.current} : g.ownerPair, KR:cachedMarketHeatmap("KR",g.publicationKind) ?? cachedMarketHeatmap("KR"),
-        US:cachedMarketHeatmap("US",g.publicationKind) ?? cachedMarketHeatmap("US"),
-      })?.catch(() => {});
-      if (window.saFamily) {
-        setOwnerResult({ status:{ fallback:{state:"legacy",text:"새 갱신 연결이 없어 기존 공유 데이터만 다시 읽습니다. 가족 보기 연결 설정에서 갱신 토큰을 확인해 주세요."} } });
-        window.dispatchEvent(new Event("sa:market-shown"));
-        return x(!1);
-      }
-      return x(!0);
-    } }
+    { snap: t, status: n, feed: s, indexBoard: d.current, error: a, busy: r, ownerResult, pull: collect }
   );
 }
 // 캔버스 차트를 앱 상태와 연결한다. 종목 변경 시 체결/가격선을 동기화한다.

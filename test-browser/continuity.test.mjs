@@ -394,7 +394,7 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
       const fetchHere = window.fetch.bind(window), reads = [];
       const control = window.foregroundReadTest = {state, reads, first:state.model};
       window.fetch = async (url,opts) => {
-        if (new URL(url,location.href).pathname === "/repos/synthetic/synthetic/commits") {
+        if (new URL(url,location.href).pathname === "/repos/achl0902-web/stock-advisor/commits") {
           const fail = await new Promise(resolve=>reads.push(resolve));
           if (fail) return new Response("{}",{status:401});
         }
@@ -449,50 +449,8 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await from.getAttribute("aria-valuetext"),date);
-    assert.equal(mock.seen.filter(x=>x.method==="POST").length,0,"헤더에서 다시 읽기는 수집을 실행하지 않는다");
+    assert.equal(mock.seen.filter(x=>x.method==="POST").length,1,"헤더의 불러오기는 기록을 다시 읽고 Runner 수집을 한 번 요청한다");
     assert.deepEqual(mock.unexpected,[]);
   }));
 }
 
-test("느린 수동 읽기 도중 시작한 작업에 합류하고 게시 후 정리 중이면 다시 요청하지 않는다", {timeout:60000}, () =>
-  stage({}, async ({page:p,ctx,origin,mock}) => {
-    await p.goto(origin+"/log.html#/assets");
-    await p.locator(".period-dock .slider").waitFor();
-    // 기록의 유휴 로드를 끝낸 뒤부터 시장 버튼에 속한 요청만 센다.
-    await tab(p,"today");
-    await p.locator(".today-actions").first().waitFor();
-    await tab(p,"sise");
-    const refresh=p.getByRole("button",{name:"새로 불러오기",exact:true});
-    await refresh.waitFor();
-    let reads=0, probes=0, active=false;
-    const states=[];
-    await ctx.route("https://api.github.com/**", async route=>{
-      const req=route.request(), url=new URL(req.url());
-      if(req.method()!=="GET")return route.fallback();
-      const reply=json=>route.fulfill({status:200,json,headers:{"access-control-allow-origin":origin}});
-      if(url.pathname.endsWith("/branches/board-data") && ++reads===1) {
-        await new Promise(resolve=>setTimeout(resolve,100));
-        active=true;
-      }
-      if(url.pathname.endsWith("/actions/workflows/board.yml/runs")){
-        states.push(active);
-        return reply(active&&url.searchParams.get("status")==="in_progress" ?
-          {total_count:1,workflow_runs:[{id:17}]} : {total_count:0});
-      }
-      if(url.pathname.endsWith("/actions/runs/17")) {
-        probes++;
-        return reply({id:17,status:"completed"});
-      }
-      return route.fallback();
-    });
-    await refresh.click();
-    await p.locator('#root [role="alert"]',{hasText:"새 시세는 확인되지"}).waitFor({timeout:16000});
-    await refresh.waitFor();
-    assert.deepEqual(states,[true,true]);
-    assert.equal(reads,3,"선행 확인, 합류 중 확인, 종료 후 마지막 확인");
-    assert.equal(probes,1);
-    assert.equal(mock.seen.filter(r=>r.method==="POST").length,0);
-    assert.deepEqual(mock.unexpected,[]);
-    await tab(p,"assets");
-    assert.equal(await p.locator(".asset-header [data-actual-total] [data-krw]").getAttribute("data-krw"),"180");
-  }));

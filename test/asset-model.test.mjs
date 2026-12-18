@@ -193,31 +193,3 @@ test("수집분 반영은 다시 읽기와 같은 환율·총액·지연 판정�
   assert.deepEqual([model.accounts, model.worth, model.openOrders],ledgers);
 });
 
-test("이력 재사용은 새 board 트리와 동일한 개인 연결을 모두 확인한 경우로 한정한다", async () => {
-  const { Repo } = await import("../assets/data.js");
-  const cfg={owner:"example",repo:"example",token:"synthetic"};
-  const calls=[];
-  const read=async (previous, sha, other={})=>{
-    const repo=new Repo({...cfg,...other}, previous);
-    repo.req=async path=>{
-      calls.push(path);
-      if (path.endsWith("/branches/board-data")) return {commit:{sha:"head-"+sha}};
-      if (path.endsWith("/trees/head-"+sha)) return {tree:[{path:"networth--history.json",sha}]};
-      if (path.endsWith("/blobs/"+sha)) return JSON.stringify({v:[sha]});
-      throw Error("Unexpected read");
-    };
-    const doc=await repo.board("networth--history.json");
-    assert.deepEqual(doc.v,[sha]); doc.v[0]="mutated";
-    return repo;
-  };
-  const a=await read(null,"v1");
-  const b=await read(a,"v1");
-  await read(b,"v2");
-  await read(b,"v1",{token:"changed"});
-  await read(b,"v1",{owner:"other"});
-  const shared=await read(b,"v1",{share:true});
-  assert.equal(shared.lastWorth,undefined);
-  assert.equal(calls.filter(p=>p.includes("/branches/")).length,6);
-  assert.equal(calls.filter(p=>p.includes("/trees/")).length,6);
-  assert.equal(calls.filter(p=>p.includes("/blobs/")).length,5);
-});

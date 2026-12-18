@@ -46,7 +46,7 @@ const single = async(p,k)=>{
 const scrollBottom = async p=>{await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));};
 const dockReady = async p=>{await scrollBottom(p);await p.locator(".period-dock .slider").waitFor({state:"visible"});};
 const noOverflow = async p=>assert.equal(await p.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)),0);
-const shareNotice = p=>p.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false});
+const shareNotice = p=>p.getByRole("heading",{name:"가족 보기 연결"}).or(p.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}));
 const actual = p=>p.locator("[data-gift-mode=actual]");
 const virtual = p=>p.locator("[data-gift-mode=without]");
 const dateField = (p,end)=>p.locator('[data-date="'+end+'"]');
@@ -189,20 +189,18 @@ const cases=[
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),before);
   }},
-  {id:"J15",title:"일부 시세 지연",options:{stale:true},run:async({p,o})=>{
-    await openAsset(p,o);
-    assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
-    await p.locator(".price-status details > summary").click();
-    assert.match(await p.locator(".price-status").innerText(),/SYN-A: 2026-12-01/);
+  {id:"J15",title:"일부 시세 지연",options:{stale:true},limit:"BLOCKED_PRODUCT: Runner는 지연 종목이 있는 시세판을 게시하지 않음; 검증 실패 수집분을 현재 시세로 쓰지 않는지만 확인",run:async({p,o})=>{
+    await p.goto(o+"/index.html#market");
+    await p.getByText(/기준 시각 또는 품질이 일치하지 않아요/).waitFor();
   }},
-  {id:"J16",title:"시세 수집 후 자산 검증",options:{stale:true},limit:"PARTIAL: 실제 백엔드 수집 대신 동일 프런트 요청·응답 계약 모의",run:async({p,o,m})=>{
+  {id:"J16",title:"시세 수집 후 자산 검증",limit:"PARTIAL: 실제 Runner 수집 대신 동일 프런트 요청·응답 계약 모의",run:async({p,o,m})=>{
     await market(p,o);
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
-    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
-    assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/board.yml/dispatches"));
+    await p.getByText(/시세판·평가손익 갱신 완료/).waitFor({timeout:15000});
+    assert.deepEqual(m.dispatched,[{ref:"main",inputs:{target:"refresh"}}]);
+    assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));
     await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
-    assert.match(await p.locator(".price-status").innerText(),/시세 날짜 지연/);
   }},
   {id:"J17",title:"연결 실패 후 재시도",run:async({p,o,m})=>{
     // 화면을 그린 뒤의 배경 읽기가 주입한 실패를 대신 받지 않도록, 그 요청이 지나간 뒤 다음 실패를 넣는다.
@@ -295,15 +293,10 @@ const cases=[
     assert.notEqual(await fromThumb(p).getAttribute("aria-valuetext"),before);
     assert.equal(await fromThumb(p).getAttribute("aria-label"),"기간 시작일");
   }},
-  {id:"R29",title:"수집 완료 후에도 지연 경고 유지",width:768,options:{stale:true},limit:"PARTIAL: 실제 외부 수집 미실행",run:async({p,o,m})=>{
-    await market(p,o);assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
-    const old=await p.locator(".fresh").innerText();
-    await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
-    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
-    await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
-    assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
-    assert.ok(m.seen.some(x=>x.path==="git/trees/board-next"));
-    assert.ok(old.includes("지연"));
+  {id:"R29",title:"수집 완료 후에도 지연 경고 유지",width:768,options:{stale:true},limit:"BLOCKED_PRODUCT: 지연 종목이 있는 시세판은 게시되지 않음(J15와 같은 경계)",run:async({p,o,m})=>{
+    await p.goto(o+"/index.html#market");
+    await p.getByText(/기준 시각 또는 품질이 일치하지 않아요/).waitFor();
+    assert.equal(m.seen.filter(x=>x.method==="POST").length,0);
   }},
   {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},run:async({p,o,target})=>{
     await openAsset(p,o);await single(p,"main");const before=await amount(p);

@@ -17,16 +17,17 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
     market: "US", last: 100, prev: 99, chg_pct: 1.01,
     spark: [98, 99, 100], accounts: [], lines: [], orders: [] };
   const bio = { ...quote, yf: "BIO", sym: "BIO", code: "BIO", name: "바이오", doc: "BIO", market: "KR", last: 120, prev: 118 };
-  const snapshot = { asof: new Date().toISOString(), macro: [], watch: [quote, bio],
-    heat_us: [], heat_kr: [], crypto: null,
-    stale_quotes: [{ sym: "QLD", date: "2026-11-25", expected: "2026-11-27" }] };
-  const data = { snapshot, daily: { sym: "QLD", d: {
+  const asof = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+  const snapshot = { asof, history_asof: asof, history_source_asof: asof, quality: "ok", errors: [],
+    macro: [], watch: [quote, bio], heat_us: [], heat_kr: [], crypto: null, stale_quotes: [] };
+  const worth = { asof, missing: [], t: ["2026-11-27"], v: { main: [1] } };
+  const data = { snapshot, worth, daily: { sym: "QLD", d: {
     t: ["2026-11-25", "2026-11-26", "2026-11-27"], o: [98, 99, 100],
     h: [99, 100, 102], l: [97, 98, 99], c: [99, 100, 101], v: [10, 20, 30] } },
     bio: { sym: "BIO", d: { t: ["2026-11-25", "2026-11-26", "2026-11-27"],
       o: [117, 118, 119], h: [118, 120, 122], l: [116, 117, 119], c: [118, 120, 121], v: [11, 13, 15] } } };
   window.localStorage.setItem("sa:settings", JSON.stringify({
-    owner: "fake", repo: "fake", token: "synthetic-not-a-credential",
+    owner: "achl0902-web", repo: "stock-advisor", token: "synthetic-not-a-credential",
   }));
   window.matchMedia = query => ({ matches: query.includes("max-width: 760px"), addEventListener() {}, removeEventListener() {} });
   window.ResizeObserver = class { observe() {} disconnect() {} };
@@ -39,18 +40,22 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
   window.HTMLCanvasElement.prototype.getContext = () => new Proxy(ctx, {
     get(target, prop) { return prop in target ? target[prop] : () => {}; },
   });
+  window.fetchedPaths = [];
   window.fetch = async input => {
     const path = new URL(input).pathname;
+    window.fetchedPaths.push(path);
     let body;
-    if (path.endsWith("/branches/board-data")) body = { commit: { sha: "head" } };
-    else if (path.endsWith("/git/trees/head")) body = { tree: [
-      { type: "blob", path: "market--snapshot.json", sha: "snapshot" },
-      { type: "blob", path: "bars--QLD.json", sha: "daily" },
-      { type: "blob", path: "bars--BIO.json", sha: "bio" },
+    if (path.endsWith("/branches/board-data")) body = { commit: { sha: "1111111111111111111111111111111111111111" } };
+    else if (path.endsWith("/git/trees/1111111111111111111111111111111111111111")) body = { tree: [
+      { type: "blob", path: "market--snapshot.json", sha: "2222222222222222222222222222222222222222" },
+      { type: "blob", path: "networth--history.json", sha: "3333333333333333333333333333333333333333" },
+      { type: "blob", path: "bars--QLD.json", sha: "4444444444444444444444444444444444444444" },
+      { type: "blob", path: "bars--BIO.json", sha: "5555555555555555555555555555555555555555" },
     ] };
-    else if (path.endsWith("/git/blobs/snapshot")) body = data.snapshot;
-    else if (path.endsWith("/git/blobs/daily")) body = data.daily;
-    else if (path.endsWith("/git/blobs/bio")) body = data.bio;
+    else if (path.endsWith("/git/blobs/2222222222222222222222222222222222222222")) body = data.snapshot;
+    else if (path.endsWith("/git/blobs/3333333333333333333333333333333333333333")) body = data.worth;
+    else if (path.endsWith("/git/blobs/4444444444444444444444444444444444444444")) body = data.daily;
+    else if (path.endsWith("/git/blobs/5555555555555555555555555555555555555555")) body = data.bio;
     else throw Error("Unexpected fake URL: " + path);
     return { status: 200, ok: true, headers: { get() { return null; } },
       json: async () => body, text: async () => JSON.stringify(body) };
@@ -62,8 +67,7 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
     assert.ok(body, "render errors: " + JSON.stringify(errors));
     assert.match(body, /관심종목/);
     assert.match(body, /QLD/);
-    assert.match(body, /1종목 지연/, "최근 수집 스냅숏도 오래된 개별 종가가 있으면 완료로 표시하지 않는다");
-    assert.match(body, /QLD 2026-11-25 \(필요 2026-11-27\)/);
+    assert.ok(window.fetchedPaths.every(p => p.startsWith("/repos/achl0902-web/stock-advisor-data/")), "시세판은 데이터 저장소에서 읽는다");
     // F안: 휴대폰은 차트를 닫힌 채로 시작하고, '차트 보기' 단추로 연다.
     assert.equal(window.document.querySelector(".chart-host"), null, "모바일 첫 화면에는 차트를 띄우지 않음");
     window.document.querySelector(".chart-open").click();

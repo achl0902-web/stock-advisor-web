@@ -1,0 +1,241 @@
+// 시세판·평가손익·히트맵 데이터와 새 수집 요청.
+// 데이터는 비공개 stock-advisor-data(board-data·market-heatmap 브랜치)에서 읽고, 새 수집은 공개
+// stock-advisor-runner의 publish.yml을 실행한다. 둘 다 기존 연결 토큰 하나로 한다(토큰에 세 저장소 선택).
+export const SOURCE = "achl0902-web/stock-advisor";
+export const DATA = SOURCE + "-data";
+export const RUNNER = SOURCE + "-runner";
+export const BOARD_BRANCH = "board-data";
+export const HEAT_BRANCH = "market-heatmap";
+export const HEAT_FILES = { KR: "heatmap-kr.json", US: "heatmap-us.json" };
+const WORKFLOW = `/repos/${RUNNER}/actions/workflows/publish.yml`;
+const RAW = "application/vnd.github.raw+json";
+const GIT_SHA = /^[0-9a-f]{40}$/;
+const LABEL = { board: "시세판·평가손익", KR: "국내 히트맵", US: "미국 히트맵" };
+const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
+const fail = text => new Error(text);
+const at = x => Date.parse(x);
+const record = x => x && typeof x === "object" && !Array.isArray(x);
+
+export const viewKind = () => globalThis.window?.saFamily ? "family" : "owner";
+// 지금 이 보기의 연결 토큰. 보기나 토큰이 바뀌면 진행 중인 작업은 결과를 버린다.
+function currentToken(kind) {
+  if (kind !== viewKind()) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(kind === "family" ? "sa:share" : "sa:settings") || "null");
+    return kind === "family" || `${v?.owner}/${v?.repo}` === SOURCE ? v?.token ?? null : null;
+  } catch { return null; }
+}
+const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("연결이 바뀌었어요."); };
+
+// 데이터 저장소의 정해진 읽기 경로와 Runner 실행 조회·요청만 보낸다.
+const ALLOWED = [
+  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
+  new RegExp(`^${WORKFLOW}(?:/dispatches)?$`),
+  new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
+];
+export async function send(token, path, { method = "GET", accept = "application/vnd.github+json", body, signal = AbortSignal.timeout(12_000), kind = viewKind() } = {}) {
+  if (!ALLOWED.some(re => re.test(path))) throw fail("허용하지 않은 GitHub 경로예요.");
+  ensure(token, kind);
+  let response;
+  try {
+    response = await fetch("https://api.github.com" + path, {
+      method, body, signal, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      headers: { Authorization: `Bearer ${token}`, Accept: accept,
+        ...(body ? { "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10" } : {}) },
+    });
+  } catch { throw fail("GitHub에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."); }
+  ensure(token, kind);
+  if (!response.ok) {
+    if (response.status === 429 || (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0"))
+      throw fail("GitHub 요청 한도에 걸렸어요.");
+    if ([401, 403, 404].includes(response.status))
+      throw fail(method === "POST" ? "수집 요청을 보내지 못했어요. 토큰에 stock-advisor-runner의 Actions 쓰기 권한이 있는지 확인해 주세요."
+        : "시세 데이터를 읽지 못했어요. 토큰에 stock-advisor-data 읽기 권한이 있는지 확인해 주세요.");
+    throw fail(`GitHub 응답 오류 (${response.status})`);
+  }
+  try { return response.status === 204 ? null : await (accept === RAW ? response.text() : response.json()); }
+  catch { throw fail("GitHub 응답 형식이 올바르지 않아요."); }
+}
+
+// Runner가 게시 전에 확인하는 조건과 같다. 시세와 평가 이력은 같은 수집분일 때만 함께 쓴다.
+export function validateBoard(snapshot, worth) {
+  const collected = at(snapshot?.asof), completed = at(snapshot?.history_asof), valued = at(worth?.asof);
+  return Number.isFinite(collected) && completed >= collected && at(snapshot.history_source_asof) === collected &&
+    snapshot.quality === "ok" && Array.isArray(snapshot.errors) && !snapshot.errors.length &&
+    Array.isArray(snapshot.stale_quotes) && !snapshot.stale_quotes.length &&
+    valued >= Math.floor(collected / 60_000) * 60_000 && valued <= completed &&
+    Array.isArray(worth?.missing) && !worth.missing.length && Array.isArray(worth.t) && !!worth.t.length && record(worth.v);
+}
+const indexIds = { KR: ["kospi200", "kosdaq150"], US: ["sp500", "nasdaq100"] };
+function validHeat(wire, market) {
+  return wire?.schema === 3 && wire.market === market && Number.isFinite(at(wire.collected_at)) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(wire.trade_date) && ["open", "closed"].includes(wire.session) &&
+    indexIds[market].every(id => {
+      const members = wire?.indexes?.[id]?.members;
+      return Array.isArray(members) && !!members.length && members.every(sid => {
+        const security = wire?.securities?.[sid];
+        return typeof security?.sym === "string" && !!security.sym && typeof security?.name === "string" && !!security.name;
+      });
+    });
+}
+
+const getHead = async (req, branch) => {
+  const sha = (await req(`/repos/${DATA}/branches/${branch}`))?.commit?.sha;
+  if (!GIT_SHA.test(sha ?? "")) throw fail("게시 브랜치를 확인하지 못했어요.");
+  return sha;
+};
+const getTree = async (req, sha) => {
+  const doc = await req(`/repos/${DATA}/git/trees/${sha}`);
+  if (doc?.truncated || !Array.isArray(doc?.tree)) throw fail("게시 파일 목록을 확인하지 못했어요.");
+  return doc.tree;
+};
+const entry = (files, name) => files.find(x => x?.type === "blob" && x.path === name && GIT_SHA.test(x.sha));
+const unpack = async (req, f) => {
+  if (!f) throw fail("필수 게시 파일이 없어요.");
+  try { return JSON.parse(await req(`/repos/${DATA}/git/blobs/${f.sha}`, RAW)); }
+  catch { throw fail("필수 게시 파일을 읽지 못했어요."); }
+};
+async function loadBoard(req, head) {
+  const files = await getTree(req, head);
+  const [snapshot, worth] = await Promise.all(["market--snapshot.json", "networth--history.json"].map(n => unpack(req, entry(files, n))));
+  if (!validateBoard(snapshot, worth)) throw fail("시세판과 평가손익의 기준 시각 또는 품질이 일치하지 않아요.");
+  return { head, files, snapshot, worth };
+}
+async function loadHeat(req, files, market) {
+  const wire = await unpack(req, entry(files, HEAT_FILES[market]));
+  if (!validHeat(wire, market)) throw fail(`${LABEL[market]} 게시 형식이 올바르지 않아요.`);
+  return wire;
+}
+const reader = (token, kind) => (path, accept) => send(token, path, { accept, kind });
+
+// 시세판과 평가 이력 한 쌍. head를 주면 그 커밋에서만 읽는다. 가족 보기는 공유 계좌만 남긴다.
+export async function readBoardPair(token, head, kind = viewKind()) {
+  const req = reader(token, kind);
+  const pair = await loadBoard(req, head ?? await getHead(req, BOARD_BRANCH));
+  return kind === "family" ? familyBoardPair(pair) : pair;
+}
+
+const sharedAccounts = new Set(["main", "crypto"]);
+const accountOnly = v => Object.fromEntries(Object.entries(v || {}).filter(([id]) => sharedAccounts.has(id)));
+export function familyBoardPair(pair) {
+  const source = pair.snapshot;
+  const visible = item => sharedAccounts.has(item?.account ?? item?.account_id ?? item?.account_key);
+  const snapshot = { ...source, plan_lines: {}, watch: source.watch?.map(x => ({ ...x,
+    accounts: (x.accounts || []).filter(visible), orders: (x.orders || []).filter(visible),
+    fills: (x.fills || []).filter(visible), levels: (x.levels || []).filter(visible), lines: (x.lines || []).filter(visible),
+  })) };
+  const worth = { ...pair.worth };
+  for (const k of ["v", "pos", "f", "labels", "historical_accounts", "events", "realized", "realized_usd", "income", "income_usd", "trades", "estimated", "breakdown_complete"])
+    if (record(worth[k])) worth[k] = accountOnly(worth[k]);
+  if (worth.lifecycle?.accounts) worth.lifecycle = { ...worth.lifecycle, accounts: accountOnly(worth.lifecycle.accounts) };
+  const symbols = new Set(Object.values(worth.pos || {}).flatMap(rows => (rows || []).flatMap(row => Object.keys(row?.[1] || {}))));
+  const symbolsOnly = obj => Object.fromEntries(Object.entries(obj || {}).filter(([code]) => symbols.has(code)));
+  if (record(worth.cur)) worth.cur = symbolsOnly(worth.cur);
+  if (record(worth.px)) worth.px = symbolsOnly(worth.px);
+  if (record(worth.price_basis?.px)) worth.price_basis = { ...worth.price_basis, px: symbolsOnly(worth.price_basis.px) };
+  return { ...pair, snapshot, worth };
+}
+
+function statusFor(key, state, detail) {
+  const text = state === "pending" ? `${LABEL[key]} 갱신 중`
+    : state === "done" ? `${LABEL[key]} 갱신 완료`
+    : `${LABEL[key]}: ${detail} 기존 데이터를 유지합니다.`;
+  return { state, text };
+}
+
+// 새로 불러오기: 수집 요청 한 번(target=refresh) 뒤 시세판·국내·미국 게시를 각각 확인한다.
+// 작업 성공은 게시 증거가 아니며, 실패하거나 대기 중이어도 요청을 반복하지 않는다.
+export function createPublicationRefresh({ sleep = nap, attempts = 150, kind = viewKind() } = {}) {
+  const listeners = new Set();
+  let pending = null, status = {}, docs = {};
+  const emit = (key, state, detail, document = null) => {
+    status = { ...status, [key]: statusFor(key, state, detail) };
+    if (document) docs = { ...docs, [key]: document };
+    for (const cb of listeners) { try { cb(status, docs); } catch { /* 한 화면의 오류가 확인을 멈추지 않는다 */ } }
+  };
+  function subscribe(cb) {
+    listeners.add(cb);
+    if (Object.keys(status).length) cb(status, docs);
+    return () => listeners.delete(cb);
+  }
+  async function run(token, shown) {
+    const keys = Object.keys(LABEL);
+    for (const key of keys) emit(key, "pending");
+    const req = reader(token, kind);
+    const boardHead = getHead(req, BOARD_BRANCH);
+    const heatHead = getHead(req, HEAT_BRANCH);
+    const heatFiles = heatHead.then(head => getTree(req, head));
+    const ready = await Promise.allSettled([
+      boardHead.then(async head => ({ head, publication: await loadBoard(req, head) })),
+      ...Object.keys(HEAT_FILES).map(m => Promise.all([heatHead, heatFiles]).then(async ([head, files]) => ({ head, files, publication: await loadHeat(req, files, m) }))),
+    ]);
+    const base = Object.fromEntries(keys.map((k, i) => [k, ready[i].value]));
+    keys.filter(k => !base[k]).forEach(k => emit(k, "failed", "기존 게시를 확인하지 못했어요."));
+    const next = new Set(keys.filter(k => base[k]));
+    if (!next.size) return;
+    let receipt;
+    try {
+      receipt = await send(token, WORKFLOW + "/dispatches", { kind, method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "refresh" } }) });
+    } catch (error) {
+      for (const k of next) emit(k, "failed", error.message);
+      return;
+    }
+    const id = receipt?.workflow_run_id;
+    const runConclusion = async () => {
+      if (!Number.isSafeInteger(id) || id <= 0) return null;
+      try {
+        const r = await send(token, `/repos/${RUNNER}/actions/runs/${id}`, { signal: AbortSignal.timeout(3000), kind });
+        return r?.id === id && r.status === "completed" ? r.conclusion : null;
+      } catch { return null; }
+    };
+    const seen = { board: base.board?.head, heat: base.KR?.head ?? base.US?.head };
+    const newest = (k, field) => Math.max(at(base[k].publication.snapshot?.[field] ?? base[k].publication[field]),
+      at((shown[k] ?? docs[k])?.snapshot?.[field] ?? (shown[k] ?? docs[k])?.[field]) || 0);
+    const observe = async group => {
+      const pendingKeys = (group === "board" ? ["board"] : ["KR", "US"]).filter(k => next.has(k));
+      if (!pendingKeys.length) return;
+      const head = await getHead(req, group === "board" ? BOARD_BRANCH : HEAT_BRANCH);
+      if (head === seen[group]) return;
+      if (group === "board") {
+        const b = await loadBoard(req, head);
+        // 이력만 바뀐 커밋은 새 시세가 아니다.
+        if (at(b.snapshot.asof) > newest("board", "asof") && at(b.snapshot.history_asof) > newest("board", "history_asof")) {
+          next.delete("board");
+          emit("board", "done", null, kind === "family" ? familyBoardPair(b) : b);
+        }
+      } else {
+        const files = await getTree(req, head);
+        await Promise.allSettled(pendingKeys.map(async k => {
+          const sha = entry(files, HEAT_FILES[k])?.sha;
+          if (!sha || sha === entry(base[k].files, HEAT_FILES[k])?.sha) return; // 다른 시장만 바뀐 커밋
+          const w = await loadHeat(req, files, k);
+          if (at(w.collected_at) > newest(k, "collected_at") && w.trade_date >= base[k].publication.trade_date) {
+            next.delete(k);
+            emit(k, "done", null, w);
+          }
+        }));
+      }
+      seen[group] = head;
+    };
+    let conclusion = null, error = null;
+    for (let i = 0; next.size && i < attempts; i++) {
+      await sleep(i ? 5000 : 1200);
+      try { ensure(token, kind); } catch (e) { error = e.message; break; }
+      // 작업이 끝난 직후에도 한 번 더 게시를 확인한다.
+      await Promise.allSettled([observe("board"), observe("heat")]);
+      if (!next.size || conclusion) break;
+      if (i % 3 === 0) conclusion = await runConclusion();
+    }
+    for (const k of next) emit(k, "failed", error ?? (conclusion
+      ? "수집이 끝났지만 이 항목의 새 게시는 없어요(장 마감 뒤 이미 게시됐거나 수집 보류)."
+      : "이 항목의 새 게시를 아직 확인하지 못했어요."));
+  }
+  // shown: 화면이 이미 보여 주는 가장 최근 자료({board:{snapshot}, KR, US}). 이보다 새 게시만 완료로 본다.
+  function start(config, shown = {}) {
+    const token = currentToken(kind);
+    if (!token || token !== config?.token) return null;
+    pending ??= run(token, shown).finally(() => { pending = null; });
+    return pending;
+  }
+  return { start, subscribe, get busy() { return !!pending; } };
+}
