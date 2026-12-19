@@ -93,3 +93,21 @@ for (const preference of ["no-preference","reduce"]) test("자산: 실제 거래
   assert.equal(css.time === "0s",reduced,"움직임 줄이기는 선택 표시를 즉시 이동");
   assert.equal(await p.evaluate(()=> document.documentElement.scrollWidth <= innerWidth),true);
 }));
+
+test("OS 동작 줄이기를 켜면 진행 중인 롤링과 화면 아래 대기를 취소하고 실제 숫자를 유지한다", {timeout:30000}, () => stage("no-preference", async p => {
+  const total=p.locator("[data-actual-total]");
+  await total.waitFor();
+  await p.waitForFunction(()=>document.querySelector(".asset-reels"));
+  const original=await total.innerText();
+  await p.evaluate(()=>{
+    const mq=matchMedia("(prefers-reduced-motion: reduce)");
+    window.reducedChange=new Promise(resolve=>mq.addEventListener("change",()=>resolve(),{once:true}));
+  });
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.evaluate(()=>window.reducedChange);
+  assert.equal(await p.locator(".asset-reels").count(),0,"already-running strips removed without touching the page");
+  assert.equal(await total.innerText(),original);
+  await p.locator(".holds li").last().scrollIntoViewIfNeeded();
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await p.locator(".asset-reels").count(),0,"pending offscreen rows must not start");
+}));

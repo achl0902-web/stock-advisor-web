@@ -8,39 +8,6 @@ let started = false;
 
 // 연결(저장소·토큰)이 바뀌면 이미 띄운 시장이 이전 연결의 시세를 들고 있지 않게 문서를 다시 연다
 export const dropMarket = () => started && (location.reload(), true);
-// Mode stylesheets switch asynchronously in WebKit. Scroll anchoring can change a
-// restored market offset during that one reflow. Never chase subsequent prices or gestures.
-let stopRestore;
-export function restoreMarketSpot(y, returning) {
-  stopRestore?.();
-  scrollTo(0, y);
-  if (!returning || !y || !root || !window.saShell || window.saShell.hidden) return;
-  const html = document.documentElement;
-  const gestures = ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "pagehide"];
-  let frame = 0, left = 12, stable = 0, height = -1, width = -1;
-  function finish() {
-    if (stopRestore !== finish) return;
-    stopRestore = null;
-    delete html.dataset.restoringMarket;
-    cancelAnimationFrame(frame);
-    for (const type of gestures) window.removeEventListener(type, finish, true);
-  }
-  stopRestore = finish;
-  html.dataset.restoringMarket = "";
-  for (const type of gestures) window.addEventListener(type, finish, { capture: true, passive: true });
-  function sample() {
-    if (window.saShell.hidden || document.hidden || !left--) { finish(); return; }
-    const h = html.scrollHeight, w = html.clientWidth; // #root uses display: contents in the market
-    const ready = getComputedStyle(root).getPropertyValue("--fnv-accent").trim(); // market.css
-    stable = ready && w === width && h === height ? stable + 1 : 0;
-    height = h; width = w;
-    if (stable >= 2) {
-      if (Math.abs(scrollY-y) > 1) scrollTo(0, y);
-      finish();
-    } else frame = requestAnimationFrame(sample);
-  }
-  frame = requestAnimationFrame(sample);
-}
 export function showMarket(on) {
   const shell = window.saShell;
   if (!shell || shell.hidden === !on) return; // 가족 보기는 시장을 별도 문서로 열어 여기서 바꿀 것이 없다

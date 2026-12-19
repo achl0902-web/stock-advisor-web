@@ -26,7 +26,8 @@ export function stopWatchingAmounts() {
 
 export function rollAmounts(view, before = new Map()) {
   stopWatchingAmounts();
-  if (!enabled() || !Element.prototype.animate) return;
+  if (!enabled()) { finishAmountRolls(view); return; }
+  if (!Element.prototype.animate) return;
   // 휴대폰에서 보유 목록이 화면 아래에 있으면 처음 보일 때 한 번만 재생한다.
   const rows = new Map();
   for (const el of view.querySelectorAll(amounts)) {
@@ -56,6 +57,12 @@ const running = new WeakMap();
 export function finishAmountRolls(root) {
   for (const el of root.querySelectorAll(".asset-roll")) running.get(el)?.();
 }
+// A system preference can change with an animation already visible or rows still pending.
+calm.addEventListener?.("change", event => {
+  if (!event.matches) return;
+  stopWatchingAmounts();
+  finishAmountRolls(document);
+});
 function roll(el, old) {
   running.get(el)?.();
   if (el.getClientRects().length !== 1) return; // 확대 등으로 여러 줄이면 원래 줄바꿈 유지

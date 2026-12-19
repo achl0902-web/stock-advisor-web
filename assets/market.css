@@ -485,19 +485,25 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 
 /* The original refresh control changes shape without guessing progress. */
 .refresh-publication { overflow-wrap: anywhere; }
-.refresh-capsule { min-inline-size: 106px; justify-content: center; gap: 5px; border-radius: 999px; }
+.refresh-capsule { position: relative; min-inline-size: max(96px, 7.65em); justify-content: center; gap: 5px; border-radius: 999px; }
 .refresh-capsule[data-refresh-mode="pending"] {
-  min-inline-size: 124px; opacity: 1; background: var(--accent-wash); border-color: var(--accent);
+  border-radius: 14px; opacity: 1; background: var(--accent-wash); border-color: var(--accent);
 }
 .refresh-capsule[data-refresh-mode="warning"] { border-color: var(--warn); }
 .refresh-capsule-icon {
   display: inline-grid; flex: none; place-items: center; width: 12px; height: 12px; line-height: 1;
 }
+/* Keep a returning market's header and chart anchored while checking a newer publication.
+   Confirmed/partial markers sit on the edge instead of displacing quote text on small screens. */
+.refresh-capsule:is([data-refresh-mode="done"],[data-refresh-mode="warning"]) .refresh-capsule-icon {
+  position: absolute; inset-inline-end: -2px; inset-block-start: -2px;
+  border: 1px solid currentColor; border-radius: 50%; background: var(--panel);
+}
 .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon {
   border: 1px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .refresh-capsule { transition: min-inline-size 200ms cubic-bezier(.2,.75,.25,1), border-color 160ms; }
+  .refresh-capsule { transition: border-radius 200ms cubic-bezier(.2,.75,.25,1), border-color 160ms, background-color 160ms; }
   .refresh-capsule-icon { animation: sa-refresh-appear 180ms cubic-bezier(.2,.75,.25,1) both; }
   .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon { animation: sa-refresh-spin 850ms linear infinite; }
 }

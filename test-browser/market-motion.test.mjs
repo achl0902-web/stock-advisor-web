@@ -65,13 +65,17 @@ test("시장 갱신 캡슐은 새 게시의 실제 시세 반영만 완료로 �
     await page.locator(".w-row").filter({hasText:"Synthetic A"}).click();
     const button = page.getByRole("button", {name:"새로 불러오기", exact:true});
     const capsule = page.locator(".refresh-capsule");
+    const width = () => capsule.evaluate(el => el.getBoundingClientRect().width);
+    const initialWidth = await width();
     await button.click();
     await page.locator('.refresh-capsule[data-refresh-mode="pending"]').waitFor();
     assert.match(await capsule.innerText(), /수집 중/);
+    assert.ok(Math.abs(await width()-initialWidth) <= 1, "iPhone: pending must not push the header to another line");
     assert.doesNotMatch(await capsule.innerText(), /완료/);
     await page.waitForFunction(() => document.querySelector(".selected-price b")?.innerText.includes("171"));
     await page.waitForFunction(() => document.querySelector(".refresh-publication")?.innerText.includes("시세판·평가손익 갱신 완료"));
     assert.match(await price.innerText(), /171/);
+    assert.ok(Math.abs(await width()-initialWidth) <= 1, "published marker must not change button width");
     assert.equal(io.dispatched.length, 1);
   }));
 
