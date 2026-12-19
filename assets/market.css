@@ -513,9 +513,17 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 /* The original refresh control changes shape without guessing progress. */
 .refresh-publication { overflow-wrap: anywhere; }
 .refresh-feedback:not([data-has-detail="true"]), .refresh-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.refresh-capsule-copy { display:grid; justify-items:center; min-width:0; gap:1px;
+/* Reserve both text rows in every phase, including fonts that wrap the Korean caption.
+   The reservations grow with the font; no fixed height, ellipsis, or clipping. */
+.refresh-capsule-copy { display:grid; grid-template:"caption" "phase" / minmax(0,1fr);
+  justify-items:center; align-items:center; min-width:0; gap:1px;
   line-height:1.13; text-align:center; white-space:normal; overflow-wrap:anywhere; }
-.refresh-capsule-stage { font-size:.88em; font-weight:600; color:var(--sub); }
+.refresh-capsule-copy::before { grid-area:caption; content:attr(data-caption-reserve); visibility:hidden; }
+.refresh-capsule-copy::after { grid-area:phase; content:attr(data-stage-reserve); visibility:hidden; }
+.refresh-capsule-caption { grid-area:caption; }
+.refresh-capsule-stage { grid-area:phase; color:var(--sub); }
+.refresh-capsule-stage, .refresh-capsule-copy::after { font-size:.88em; font-weight:600; }
+.refresh-capsule[data-refresh-stage="idle"] .refresh-capsule-caption { grid-row:1 / 3; }
 /* The button's footprint is independent of status text and platform font metrics. */
 .refresh-capsule {
   position: relative; box-sizing: border-box; flex: 0 0 auto; inline-size: max(96px, 7.68em);

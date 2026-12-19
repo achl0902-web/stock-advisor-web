@@ -70,6 +70,26 @@ function installUpdatedHeat(ctx, origin, published) {
 const status = p => p.locator(".refresh-announcement");
 const stageIs = (p,s) => p.locator(`.refresh-capsule[data-refresh-stage="${s}"]`).waitFor();
 const height = p => p.locator("#root .top").evaluate(e=>e.getBoundingClientRect().height);
+const headerSizes = p => p.locator("#root .top").evaluate(header=>{
+  const button = header.querySelector(".refresh-capsule"), copy = button.querySelector(".refresh-capsule-copy");
+  const sizes = () => ({
+    header:header.getBoundingClientRect().height,
+    button:button.getBoundingClientRect().height,
+    clock:header.querySelector(".fresh-times").getBoundingClientRect().height,
+  });
+  const normal = sizes(), previous = copy.style.letterSpacing;
+  // Emulate wider Korean fallback metrics without a browser-specific font package.
+  copy.style.letterSpacing = "1.75px";
+  try { return {normal, wide:sizes()}; }
+  finally { copy.style.letterSpacing = previous; }
+});
+async function preserveHeader(p, before) {
+  const after = await headerSizes(p);
+  for (const width of ["normal","wide"]) for (const part of ["header","button","clock"]) {
+    assert.ok(Math.abs(after[width][part]-before[width][part])<=1,
+      `${width} caption / ${part}: ${before[width][part]} → ${after[width][part]}px`);
+  }
+}
 const counters = io => io.seen.filter(x=>x.method==="POST").length;
 
 test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시세·평가손익 동기화", {timeout:65_000}, () =>
@@ -94,7 +114,7 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
     const lastPrices = p.locator(".fresh-times"), price = p.locator(".selected-price b"), capsule = p.locator(".refresh-capsule");
     const oldTimes = await lastPrices.innerText(), oldPrice = await price.innerText();
     const width = () => capsule.evaluate(e=>e.getBoundingClientRect().width);
-    const beforeWidth = await width(), beforeHeight = await height(p);
+    const beforeWidth = await width(), beforeHeight = await height(p), beforeSizes = await headerSizes(p);
     try {
       await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
       await stageIs(p,"requesting");
@@ -108,6 +128,7 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       await p.waitForFunction(()=>document.querySelector(".refresh-capsule")?.dataset.refreshStage==="requesting");
       receipt.open();
       await stageIs(p,"waiting");
+      await preserveHeader(p, beforeSizes);
       assert.match(await status(p).textContent(),/새 게시를 기다려요/);
       assert.doesNotMatch(await status(p).textContent(),/실행 중|\d+%|예상/);
       assert.equal(await lastPrices.innerText(),oldTimes);
@@ -127,6 +148,7 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       assert.match(await price.innerText(),/171/);
       assert.match(await lastPrices.innerText(),/시세 수집 12\/17 10:01[\s\S]*자산 이력 12\/17 10:01/);
       assert.match(await p.locator(".refresh-publication").innerText(),/국내 히트맵 갱신 완료.*미국 히트맵 갱신 완료/);
+      await preserveHeader(p, beforeSizes);
       assert.ok(Math.abs(await width()-beforeWidth)<=1);
       assert.ok(Math.abs(await height(p)-beforeHeight)<=1);
       assert.equal(requested,1);

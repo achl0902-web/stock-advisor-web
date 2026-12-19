@@ -1,5 +1,6 @@
 import { jsx, jsxs } from "react/jsx-runtime";
 
+const READY_CAPTION = "새로 불러오기";
 const LABELS = {
   requesting: ["요청 중", "새로 수집을 요청하는 중이에요."],
   waiting: ["게시 대기", "새 수집 요청을 확인했어요. 검증할 새 게시를 기다려요."],
@@ -31,7 +32,7 @@ function viewState(result, busy, asof) {
 
 export function MarketRefresh({ onRefresh, result, busy, renderedAsOf }) {
   const {phase, disabled, mode} = viewState(result, busy, renderedAsOf);
-  const caption = disabled ? "갱신 중" : "새로 불러오기";
+  const caption = disabled ? "갱신 중" : READY_CAPTION;
   const stageLabel = LABELS[phase]?.[0];
   const hint = phase === "unchanged" ? "갱신 미확인" : LABELS[phase]?.[1];
   return jsxs("button", {
@@ -40,8 +41,9 @@ export function MarketRefresh({ onRefresh, result, busy, renderedAsOf }) {
     children: [
       mode !== "ready" && jsx("span", { className: "refresh-capsule-icon", "aria-hidden": true, key: mode,
         children: mode === "warning" ? "!" : mode === "done" ? "✓" : "" }),
-      jsxs("span", { className: "refresh-capsule-copy", "aria-hidden": true, children: [
-        jsx("span", { children: caption }),
+      jsxs("span", { className: "refresh-capsule-copy", "aria-hidden": true,
+        "data-caption-reserve": READY_CAPTION, "data-stage-reserve": LABELS.reading[0], children: [
+        jsx("span", { className: "refresh-capsule-caption", children: caption }),
         stageLabel && jsx("small", { className: "refresh-capsule-stage", children: stageLabel }),
       ] }),
     ],
