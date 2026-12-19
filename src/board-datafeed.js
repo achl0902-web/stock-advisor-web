@@ -93,10 +93,7 @@ export function buildRegistry(t) {
       spark: n.spark,
       col: "bars",
       doc: n.doc,
-      extended:
-        n.extended && Math.abs(Date.now() - Date.parse(n.extended.asof)) < 12e5
-          ? n.extended
-          : null,
+      extended: n.extended, // Presentation validates this observation against the baseline.
       watch: n,
       lines: chartLines(n.lines, familyMode ? [] : t.plan_lines?.[n.yf]),
     });

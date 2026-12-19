@@ -51,7 +51,7 @@ test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준�
       const open=page.getByRole("button",{name:/가까운 선 접기.*100/});
       assert.equal(await open.getAttribute("aria-expanded"),"true");
       assert.deepEqual(await geometry(),ticks);
-      const rows=await page.locator(".rail").evaluate(rail=>[...rail.querySelectorAll(".rung")].filter(e=>/같은 눈금 [AB]|지금/.test(e.textContent)).map(e=>({
+      const rows=await page.locator(".rail").evaluate(rail=>[...rail.querySelectorAll(".rung")].filter(e=>/같은 눈금 [AB]|정규장 종가/.test(e.textContent)).map(e=>({
         y:parseFloat(e.style.top), offset:parseFloat(e.style.getPropertyValue("--rung-offset")),
         motion:getComputedStyle(e.querySelector(".rung-caption")).animationName
       })));
