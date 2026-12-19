@@ -8,6 +8,42 @@ let started = false;
 
 // 연결(저장소·토큰)이 바뀌면 이미 띄운 시장이 이전 연결의 시세를 들고 있지 않게 문서를 다시 연다
 export const dropMarket = () => started && (location.reload(), true);
+// Some WebKit versions activate the other mode's CSS after the first layout.
+// Hold the saved offset only through that switch, never across a new user gesture.
+let cancelRestore;
+export function restoreMarketSpot(y, returning) {
+  cancelRestore?.();
+  if (!returning || !y || !root || window.saShell?.hidden) { scrollTo(0, y); return; }
+
+  const html = document.documentElement;
+  const interrupt = ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "pagehide"];
+  const until = performance.now() + 300;
+  let frame, stable = 0, prevSize;
+  function finish() {
+    if (cancelRestore !== finish) return;
+    cancelRestore = null;
+    delete html.dataset.restoringMarket;
+    cancelAnimationFrame(frame);
+    for (const event of interrupt) window.removeEventListener(event, finish, true);
+  }
+
+  cancelRestore = finish;
+  html.dataset.restoringMarket = "";
+  for (const event of interrupt) window.addEventListener(event, finish, { capture:true, passive:true });
+  scrollTo(0, y);
+  function sample(now) {
+    if (window.saShell?.hidden || document.hidden || now >= until) { finish(); return; }
+    const ready = getComputedStyle(root).getPropertyValue("--fnv-accent").trim(); // market.css
+    const size = `${html.clientWidth}/${html.scrollHeight}`;
+    stable = ready && size === prevSize ? stable + 1 : 0;
+    prevSize = size;
+    if (stable < 2) { frame = requestAnimationFrame(sample); return; }
+    if (Math.abs(scrollY - y) > 1) scrollTo(0, y);
+    finish();
+  }
+  frame = requestAnimationFrame(sample);
+}
+
 export function showMarket(on) {
   const shell = window.saShell;
   if (!shell || shell.hidden === !on) return; // 가족 보기는 시장을 별도 문서로 열어 여기서 바꿀 것이 없다

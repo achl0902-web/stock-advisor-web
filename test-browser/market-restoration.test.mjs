@@ -26,10 +26,13 @@ test("시장 탭 복귀: 레이아웃 확정 뒤 자리 보존 · 사용자의 �
       },user);
       await tab("sise");
       await p.waitForURL(/#\/market$/);
-      await p.waitForFunction(()=>!document.querySelector("#root").hidden && document.querySelector("#root .stage")?.getBoundingClientRect().height>0 && getComputedStyle(document.documentElement).getPropertyValue("--fnv-accent").trim());
+      await p.waitForFunction(()=>!document.querySelector("#root").hidden && document.querySelector("#root .stage")?.getBoundingClientRect().height>0 && getComputedStyle(document.documentElement).getPropertyValue("--fnv-accent").trim() && !document.documentElement.hasAttribute("data-restoring-market"));
       await p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok))));
       if(user)assert.equal(await p.evaluate(()=>window.sawRestore),260,"the user intervened after restoring the original position");
-      assert.equal(await p.evaluate(()=>scrollY),user?0:260);
+      for (let i=0;i<3;i++) {
+        assert.equal(await p.evaluate(()=>scrollY),user?0:260);
+        await p.evaluate(()=>new Promise(ok=>requestAnimationFrame(ok)));
+      }
       assert.equal(await p.locator("#root .selected-identity h2").innerText(),"Synthetic B");
     }
   }finally{await b.close();await s.close();}

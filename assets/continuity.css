@@ -3,6 +3,7 @@
 :root { --glide: cubic-bezier(.32, .72, 0, 1); }
 html.in-market #view, html.in-market header.top[hidden] { display: none; }
 #root[hidden] { display: none !important; }
+html[data-restoring-market] { overflow-anchor: none; }
 
 /* ---------- 화면 이동 ---------- */
 ::view-transition-old(tabbar) { display: none; }
