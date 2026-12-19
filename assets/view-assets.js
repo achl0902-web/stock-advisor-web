@@ -600,7 +600,6 @@ function accountExtras(v, live) {
 }
 function accountPanel(v, keys, live, now, controls) {
   return `<section class="panel account asset-workspace" data-key="${esc(v.key)}">
-    <div class="portfolio-print" aria-hidden="true"><span>01 / 자산</span><b>PORT<br>FOLIO.</b></div>
     <header class="panel-h asset-header">${assetHeader(v,keys)}</header>
     ${trend(keys,now,v.a.label || v.key,controls)}
     <div class="asset-holdings"><h2 class="asset-section-title">실제 보유 구성</h2><div data-account-extras>${accountExtras(v,live)}</div><div data-hold>${holdBlock(v)}</div></div>

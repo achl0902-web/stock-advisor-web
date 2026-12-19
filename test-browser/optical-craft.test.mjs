@@ -182,19 +182,25 @@ test("실버·옵시디언·스위스·그레인·폴리오: 실제 메뉴 선�
   }
 }));
 
-test("인쇄 테마의 제목과 계좌 선택은 기간 도크와 겹치지 않는다", {timeout:60000},()=>stage(1024,844,async(p,o)=>{
+test("테마 장식은 본문 공간을 차지하지 않고 계좌 선택과 기록 이동은 도크에 가리지 않는다", {timeout:60000},()=>stage(1024,844,async(p,o)=>{
   await p.goto(o+"/log.html#/assets");
   await p.locator(".period-dock .slider").waitFor();
   for(const width of [1024,1440,390,320]){
     await p.setViewportSize({width,height:844});
     for(const id of ["swiss","grain","folio"]){
       await p.evaluate(t=>window.saTheme.set(t),id);
-      const print=p.locator(".portfolio-print");
-      assert.equal(await print.isVisible(),id!=="grain");
+      const workspace=await p.locator(".asset-workspace").boundingBox();
+      const header=await p.locator(".asset-header").boundingBox();
+      assert.ok(header.y-workspace.y<=20,id+" 계좌 위에 별도 제목 공간 없음");
+      const perf=await p.locator(".asset-period-label").first().boundingBox();
+      const line=await p.locator("[data-trend-chart] .line").boundingBox();
+      assert.ok(line.y-perf.y-perf.height<=48,id+" 성과와 차트 사이 장식 공간 없음");
+      if(id!=="swiss"){
+        assert.match(await p.evaluate(()=>getComputedStyle(document.body).backgroundImage),/radial-gradient/);
+      }
       const dock=await p.locator(".period-dock").boundingBox();
-      for(const selector of [".portfolio-print b",".asset-scope-line",".asset-header .fig.total"]){
+      for(const selector of [".asset-scope-line",".asset-header .fig.total",...(width<1024?[".ln-inspect"]:[])]){
         const box=await p.locator(selector).boundingBox();
-        if(!box && selector===".portfolio-print b" && id==="grain")continue;
         assert.ok(box && box.x+box.width<=width && (box.x+box.width<=dock.x || box.y+box.height<=dock.y),
           JSON.stringify({id,width,selector,box,dock}));
       }

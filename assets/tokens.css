@@ -222,22 +222,26 @@
   --warn: #755100; --virtual: #694097;
 }
 :root[data-palette="grain"] {
+  --bloom: radial-gradient(ellipse 74% 42% at 108% 23%, #A0D2B8, #C4E6C7 43%, transparent 92%),
+           radial-gradient(ellipse 68% 39% at -8% 60%, #B3DBBD, transparent 95%);
   color-scheme: light;
   --bg: #F8F6EB; --panel: #FCFBF3; --raised: #E8EBDD;
-  --ink: #10382A; --sub: #355444; --dim: #485F52; --flat: #485F52;
-  --line: #CAD2BF; --grid: #E4E8D9; --line-strong: #717A74;
+  --ink: #10382A; --sub: #294637; --dim: #30483C; --flat: #30483C;
+  --line: #CAD2BF; --grid: #E4E8D9; --line-strong: #5D6D63;
   --accent: #13523C; --accent-ink: #FFFFFF; --focus: #13523C; --print-mark: #13523C;
-  --up: #B32B25; --down: #2054AB; --up-ink: #AC271E; --down-ink: #154DA0;
-  --warn: #755100; --virtual: #694097;
+  --up: #B32B25; --down: #2054AB; --up-ink: #911E19; --down-ink: #123D88;
+  --warn: #604100; --virtual: #563282;
 }
 :root[data-palette="folio"] {
+  --bloom: radial-gradient(ellipse 63% 52% at 102% 4%, #B3D5BD, transparent 95%),
+           radial-gradient(ellipse 55% 36% at 0% 45%, #CBE4D0, transparent);
   color-scheme: light;
   --bg: #F4F5EE; --panel: #FCFCF7; --raised: #E6EADF;
-  --ink: #111E19; --sub: #35463D; --dim: #49594F; --flat: #49594F;
-  --line: #C5CEC5; --grid: #E1E7DF; --line-strong: #717A74;
+  --ink: #111E19; --sub: #35463D; --dim: #34463B; --flat: #34463B;
+  --line: #C5CEC5; --grid: #E1E7DF; --line-strong: #5D6D63;
   --accent: #172F26; --accent-ink: #FFFFFF; --focus: #172F26; --print-mark: #136A4C;
-  --up: #B32B25; --down: #2054AB; --up-ink: #AC271E; --down-ink: #154DA0;
-  --warn: #755100; --virtual: #694097;
+  --up: #B32B25; --down: #2054AB; --up-ink: #911E19; --down-ink: #123D88;
+  --warn: #604100; --virtual: #563282;
 }
 
 :root:is([data-palette="swiss"], [data-palette="grain"], [data-palette="folio"]) {
@@ -250,12 +254,6 @@
   --modal-scrim: .26;
   --elevation-ink: color-mix(in srgb, var(--ink) 10%, transparent);
   --glass-opacity: 97%;
-}
-:root:is([data-palette="grain"], [data-palette="folio"]) {
-  /* 작은 정적 입자 타일을 반복한다. 데이터와 조작부에는 필터를 적용하지 않는다. */
-  --paper: url("grain.svg");
-  --bloom: radial-gradient(ellipse 63% 68% at 91% 27%, #08432F 0%, #267453 29%, #89BD93 55%, transparent 88%),
-           radial-gradient(ellipse 62% 48% at 45% 71%, #79B897, transparent 88%);
 }
 /* ---------- 화면 이동 탭: 휴대폰은 화면 하단 도크, 넓은 화면은 왼쪽 레일 ---------- */
 .tabbar {
@@ -415,44 +413,30 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
   box-shadow: 0 -12px 32px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
-/* 인쇄 테마: 장식은 시세 글자·선과 겹치지 않는 별도 영역에 둔다. */
-.portfolio-print { display: none; }
-:root:is([data-palette="swiss"],[data-palette="folio"]) .portfolio-print {
-  display: grid; grid-template-columns: 44% 56%; align-items: start;
-  padding-block: 14px 20px; margin-bottom: 4px; border-bottom: 1px solid var(--ink);
+/* 입자와 빛은 본문 배경으로만 그린다. 도크·시트·차트의 위치와 터치 영역은 그대로 둔다. */
+@media (forced-colors: none) {
+  :root:is([data-palette="grain"],[data-palette="folio"]) body {
+    min-height: 100svh;
+    background-image: url("grain.svg"), var(--bloom);
+    background-repeat: repeat, no-repeat, no-repeat;
+    background-size: 150px 150px, 100% 760px, 100% 760px;
+    background-blend-mode: soft-light, normal, normal;
+  }
 }
-.portfolio-print span {
-  font: 500 13px/1.3 var(--font-ui); display: flex; align-items: center; gap: 7px;
-}
-.portfolio-print span::before {
-  content: ""; width: 9px; height: 9px; background: var(--print-mark);
-}
-.portfolio-print b {
-  font: 700 clamp(38px, 13.5vw, 64px)/.85 var(--font-ui);
-  letter-spacing: -.065em; color: var(--ink);
-}
-:root[data-palette="folio"] .portfolio-print {
-  position: relative;
-  isolation: isolate;
-}
-:root[data-palette="folio"] .portfolio-print::before {
-  content: ""; position: absolute; inset: 0 53% 0 0; z-index: -1;
-  background: var(--paper), radial-gradient(ellipse 60% 47% at 23% 85%, #09503A, #56A17D 44%, transparent 100%),
-              radial-gradient(ellipse 44% 43% at 57% 64%, #86BE8D, transparent);
-  background-color: var(--bg); background-blend-mode: soft-light, normal, normal;
-  mask-image: linear-gradient(transparent 25%, black 60%);
-}
-:root[data-palette="grain"] .asset-header { padding-top: 20px; }
 :root[data-palette="grain"] .asset-header .fig.total { font-weight: 300; }
-:root[data-palette="grain"] .asset-workspace [data-trend-summary]::after {
-  content: ""; order: 3; height: clamp(82px, 12vh, 156px);
-  margin: 0 calc(-1 * var(--gut));
-  background: var(--paper), var(--bloom); background-color: var(--bg); background-blend-mode: soft-light, normal, normal;
-  mask-image: linear-gradient(transparent, black 25%, black 70%, transparent);
+:root:is([data-palette="swiss"],[data-palette="folio"]) .asset-header .asset-scope-line {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--ink);
+}
+:root:is([data-palette="swiss"],[data-palette="folio"]) .asset-scope {
+  display: flex; align-items: center; gap: 7px;
+}
+:root:is([data-palette="swiss"],[data-palette="folio"]) .asset-scope::before {
+  content: ""; width: 8px; height: 8px; flex: none; background: var(--print-mark);
 }
 :root:is([data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]) {
+  & .asset-header { grid-template-columns: minmax(0, 1fr); }
   & .asset-header .fig.total { font-size: clamp(32px, 10.5vw, 52px); letter-spacing: -.055em; }
-  & .asset-header .asset-scope-line { justify-content: space-between; }
   & .asset-header .asset-scope { font-size: 15px; }
   & .asset-header .account-selection { font-size: 13px; }
   & .asset-workspace .perf b { font-size: clamp(16px,4.5vw,20px); font-weight: 500; }
@@ -469,10 +453,6 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
   & .today-page .panel, & .log-scope { border-radius: 0; }
 }
 :root[data-palette="swiss"] .asset-workspace:not(.is-virtual) .ln-end { background: var(--print-mark); }
-:root:is([data-palette="grain"],[data-palette="folio"]) :is(.top-inner,.market-title) {
-  background: var(--paper), radial-gradient(ellipse 32% 120% at 48% 0%, #C1DDC4, transparent), var(--bg);
-  background-blend-mode: soft-light, normal;
-}
 @media (max-width: 1023px) {
   :root:is([data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]) {
     & .tabbar {
@@ -488,13 +468,10 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
     & .period-dock { width: min(100%, 480px); bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px)); }
   }
 }
-@media (max-height: 650px) {
-  :root:is([data-palette="swiss"],[data-palette="folio"]) .portfolio-print { padding-block: 5px; }
-  .portfolio-print b { font-size: 28px; }
-  :root[data-palette="grain"] .asset-workspace [data-trend-summary]::after { height: 38px; }
-}
 @media (min-width: 1024px) {
-  /* 오른쪽 위의 420px 기간 도크와 제목·계좌 선택이 겹치지 않게 한다. */
-  :root:is([data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]) .asset-workspace
-    :is(.portfolio-print,.asset-header) { margin-right: 444px; }
+  /* 오른쪽 위의 420px 기간 도크와 계좌 선택이 겹치지 않게 한다. */
+  :root:is([data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]):not(.has-side)
+    .asset-workspace .asset-header { margin-right: 444px; }
+  :root:is([data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]).has-side
+    .asset-workspace .asset-header { padding-top: 116px; }
 }
