@@ -10,6 +10,43 @@ const order = ["kospi200", "kosdaq150", "sp500", "nasdaq100"];
 const directions = [["down", "하락"], ["flat", "보합"], ["up", "상승"]];
 const shareNumber = n => n.toLocaleString("ko-KR");
 
+// Sector coordinates are local to the map, so scrolling/focusing the new
+// back button cannot make the portal jump. Read layout, not an active transform.
+function portalBox(map, name) {
+  const tile = [...(map?.children ?? [])].find(node => node.dataset.group === name);
+  if (!tile || !tile.offsetWidth || !tile.offsetHeight || !map.clientWidth || !map.clientHeight) return null;
+  return {
+    tile,
+    x: tile.offsetLeft / map.clientWidth,
+    y: tile.offsetTop / map.clientHeight,
+    w: tile.offsetWidth / map.clientWidth,
+    h: tile.offsetHeight / map.clientHeight,
+  };
+}
+
+function animatePortal(map, saved, returning) {
+  const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (!map?.animate || !saved || !reduce || reduce.matches || document.visibilityState !== "visible") return;
+  const { x, y, w, h, tile } = saved;
+  // Very narrow groups can be opened from the list. Do not project labels
+  // through a near-zero rectangle; the list continues to work without motion.
+  if (w < .06 || h < .06) return;
+  const target = returning ? tile : map;
+  const start = returning
+    ? { transform: `translate(${-x * map.clientWidth}px, ${-y * map.clientHeight}px) scale(${1 / w}, ${1 / h})`, zIndex: 4 }
+    : { transform: `translate(${x * 100}%, ${y * 100}%) scale(${w}, ${h})` };
+  const finish = returning ? { transform: "none", zIndex: 4 } : { transform: "none" };
+  const frames = [start, finish].map(frame => ({ ...frame, transformOrigin: "0 0" }));
+  const motion = target.animate(frames, {
+    duration: 370,
+    easing: "cubic-bezier(.22,.74,.28,1)",
+  });
+  const cancel = () => motion.cancel();
+  reduce.addEventListener("change", cancel, { once: true });
+  motion.finished.finally(() => reduce.removeEventListener("change", cancel)).catch(() => {});
+  return cancel;
+}
+
 function tileFill(change) {
   if (!change) return "var(--raised)";
   const strength = .28 + .72 * Math.min(1, Math.abs(change) / 4);
@@ -284,6 +321,7 @@ function IndustryChoices({ items, open }) {
 function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
   const [path, navigate] = React.useState([]);
   const host = React.useRef(null), back = React.useRef(null), restore = React.useRef(null);
+  const portal = React.useRef(null);
   const sector = point?.sectors.find(s => s.name === path[0]?.name);
   const industries = React.useMemo(() => sector ? industriesOf(sector) : [], [sector]);
   const industry = industries.find(s => s.name === path[1]?.name);
@@ -296,6 +334,8 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
   const scopeLabel = label + (sector ? " " + scope.name : "");
 
   function open(group, target) {
+    const box = portalBox(host.current.querySelector(".heat-nested"), group.name);
+    portal.current = box && { x: box.x, y: box.y, w: box.w, h: box.h };
     navigate(prev => [...prev, { name: group.name, map: !!target.closest(".heat-nested") }]);
   }
   function pop() {
@@ -304,12 +344,16 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
   }
   React.useLayoutEffect(() => {
     const origin = restore.current;
+    const previous = portal.current;
     restore.current = null;
+    portal.current = null;
+    const map = host.current.querySelector(".heat-nested");
     if (origin) {
       const buttons = [...host.current.querySelectorAll("button[data-sector]")].filter(el => el.dataset.sector === origin.name);
       const same = buttons.find(el => !!el.closest(".heat-nested") === origin.map);
       focusAtCenter(same ?? buttons[0] ?? host.current);
     } else if (back.current) focusAtCenter(back.current);
+    return animatePortal(map, origin ? portalBox(map, origin.name) : previous, !!origin);
   }, [path]);
   React.useLayoutEffect(() => {
     if (point && path.length && !sector) navigate([]);

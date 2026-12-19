@@ -146,7 +146,7 @@ export function renderScore() {
         return `<li>
           <a href="#/run/${encodeURIComponent(s.run)}">
             ${mark(s.decision)}
-            <span class="bar-main"><b>${esc(m.names[s.symbol] || s.name)}</b><small><span>${esc(String(s.at || "").slice(5, 10).replace("-", "/"))}</span>${x ? `<span>${esc(x.start)} → ${esc(x.date)}</span><span>가격 변화 ${pct(x.ret * 100)}</span>` : ""}</small></span>
+            <span class="bar-main"><b data-record-name>${esc(m.names[s.symbol] || s.name)}</b><small><span>${esc(String(s.at || "").slice(5, 10).replace("-", "/"))}</span>${x ? `<span>${esc(x.start)} → ${esc(x.date)}</span><span>가격 변화 ${pct(x.ret * 100)}</span>` : ""}</small></span>
             <span class="bar-val"><b class="fig tone-${tone(ex)}">${ex === null ? "–" : pp(ex * 100)}</b><small>${esc(!x ? "이전 비교 기준" : s.decision === "hold" ? "관망 · 미채점" : v?.text || "방향 미채점")}</small></span>
             ${ex === null ? "" : `<span class="plot" aria-hidden="true"><i class="plot-${tone(ex)}" style="${ex >= 0 ? "left" : "right"}:50%;width:${(Math.abs(ex) / maxAbs * 50).toFixed(2)}%"></i></span>`}
           </a>
@@ -206,7 +206,7 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
               <span class="hero-meta"><b class="tone-${d?.tone || "flat"}">${esc(d?.label || r.dec?.decision || "")}</b><span class="fig">${money(r.price, r.currency)}</span>${confidence(r.dec?.confidence)}</span>
             </span>
           </div>
-          <p class="hint">${esc(r.symbol)}${r.exchange ? `, ${esc(r.exchange)}` : ""}${r.reference ? ". 궁금해서 돌린 참고용 판단이라 판단 일지·성적표에서 빠져 있습니다." : ""}</p>
+          <p class="hint"><span class="record-symbol" data-record-symbol>${esc(r.symbol)}</span>${r.exchange ? `, ${esc(r.exchange)}` : ""}${r.reference ? ". 궁금해서 돌린 참고용 판단이라 판단 일지·성적표에서 빠져 있습니다." : ""}</p>
           ${executionBlockedBadge(r.executionBlocked)}
         </section>
         ${gradePanel(r)}

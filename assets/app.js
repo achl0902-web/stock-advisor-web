@@ -7,7 +7,7 @@ import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
-import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource } from "./navigate.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource, recordOrigin } from "./navigate.js";
 import { finishAmountRolls, rollAmounts } from "./asset-motion.js";
 import { showMarket, dropMarket } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
@@ -119,10 +119,10 @@ function route({ keep = false } = {}) {
     restoreSource(move.source);
     if (restored && path === "assets") rollAmounts(view);
   };
-  const row = p => view.querySelector(`a[href="#/${p.replace(/["\\]/g, "")}"] b`);
+  const detailIdentity = () => ({ title:view.querySelector(".run .hero h1"), symbol:view.querySelector(".run [data-record-symbol]") });
   play(move.kind, draw, {
-    before: () => move.kind === "push" ? row(path) : view.querySelector(".hero h1"),
-    after: () => move.kind === "push" ? view.querySelector(".hero h1") : row(from),
+    before: () => move.kind === "push" ? recordOrigin(path, move.openingSource) : detailIdentity(),
+    after: () => move.kind === "push" ? detailIdentity() : recordOrigin(from, move.source),
   });
 }
 

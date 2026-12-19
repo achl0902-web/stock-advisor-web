@@ -151,7 +151,7 @@ export function runRow(r, { time = false, dated = false } = {}) { // dated: 종�
     : `<span class="fig">${money(r.price, r.currency)}</span><small>${sc?.h?.now && !x ? "이전 비교 기준" : "판단 때 가격"}</small>`;
   return `<a class="rr" href="#/run/${encodeURIComponent(r.id)}">
     ${mark(r.dec?.decision)}
-    <span class="rr-main"><b>${dated ? `${esc(dateLabel(r.at, false))} ${esc(d?.label || "")}` : esc(r.name)}</b><small><span>${esc(accountLabel(r.accountKey))}</span><span>${time || dated ? timeLabel(r.at) : shortDate(r.at)}</span>${dated ? "" : `<span class="sr">${esc(d?.label || "")}</span>`}${executionBlockedMark(r.executionBlocked)}</small></span>
+    <span class="rr-main"><b${dated ? "" : " data-record-name"}>${dated ? `${esc(dateLabel(r.at, false))} ${esc(d?.label || "")}` : esc(r.name)}</b><small>${!dated && r.symbol && r.symbol !== r.name ? `<span class="record-symbol" data-record-symbol>${esc(r.symbol)}</span>` : ""}<span>${esc(accountLabel(r.accountKey))}</span><span>${time || dated ? timeLabel(r.at) : shortDate(r.at)}</span>${dated ? "" : `<span class="sr">${esc(d?.label || "")}</span>`}${executionBlockedMark(r.executionBlocked)}</small></span>
     <span class="rr-side">${side}</span>
   </a>`;
 }

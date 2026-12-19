@@ -211,6 +211,9 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .heat-scope-breadth { margin-block: 2px 10px; }
 .heat-scope-breadth .heat-counts b { font-size: 16px; }
 .heat-rail { height: 6px; border-radius: 3px; overflow: hidden; display: flex; background: var(--raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .heat-rail i { transition: width 320ms cubic-bezier(.22,.74,.28,1); }
+}
 .heat-rail i.is-down { background: var(--down); }
 .heat-rail i.is-flat { background: var(--flat); }
 .heat-rail i.is-up { background: var(--up); }
@@ -479,3 +482,24 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
     #root .fnc-avatar-initial { -webkit-text-fill-color: var(--ink); }
   }
 }
+
+/* The original refresh control changes shape without guessing progress. */
+.refresh-publication { overflow-wrap: anywhere; }
+.refresh-capsule { min-inline-size: 106px; justify-content: center; gap: 5px; border-radius: 999px; }
+.refresh-capsule[data-refresh-mode="pending"] {
+  min-inline-size: 124px; opacity: 1; background: var(--accent-wash); border-color: var(--accent);
+}
+.refresh-capsule[data-refresh-mode="warning"] { border-color: var(--warn); }
+.refresh-capsule-icon {
+  display: inline-grid; flex: none; place-items: center; width: 12px; height: 12px; line-height: 1;
+}
+.refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon {
+  border: 1px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refresh-capsule { transition: min-inline-size 200ms cubic-bezier(.2,.75,.25,1), border-color 160ms; }
+  .refresh-capsule-icon { animation: sa-refresh-appear 180ms cubic-bezier(.2,.75,.25,1) both; }
+  .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon { animation: sa-refresh-spin 850ms linear infinite; }
+}
+@keyframes sa-refresh-appear { from { opacity: 0; transform: scale(.65); } }
+@keyframes sa-refresh-spin { to { transform: rotate(1turn); } }

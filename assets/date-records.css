@@ -42,3 +42,9 @@
 @media (forced-colors: active) {
   .day-grid button[aria-pressed="true"] { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
+
+/* Day filmstrip: date steps stay still; only resolved records for the selected day move. */
+.day-film-head { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; margin-top:8px; border-block:1px solid var(--line); }
+.day-film-head h3 { margin:0; text-align:center; font-variant-numeric:tabular-nums; }
+.day-film-head .ic { width:18px; height:18px; vertical-align:middle; }
+.day-film { overflow-x:clip; padding-inline:4px; margin-inline:-4px; touch-action:pan-y pinch-zoom; }

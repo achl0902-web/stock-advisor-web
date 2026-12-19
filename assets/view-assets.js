@@ -565,6 +565,39 @@ function goalBlock(a) {
   </div>`;
 }
 
+// Sort only the already-displayed holdings. Keep the configured order as the default,
+// rank unavailable values last, and leave cash and the chart's color keys alone.
+let holdingOrder = "configured";
+const holdingOrders = [["configured", "기본 순서"], ["value", "평가액 높은순"], ["return", "보유 수익률 높은순"]];
+const holdMotion = new WeakMap();
+const holdMetric = n => Number.isFinite(n) ? n : -Infinity;
+const holdingRank = (order, a, b) => order === "configured" ? a.i - b.i : (holdMetric(b[order]) - holdMetric(a[order]) || a.i - b.i);
+function reorderHoldings(select) {
+  const next = select.value;
+  if (!holdingOrders.some(([value]) => value === next)) return;
+  const list = select.closest(".split").querySelector(".holds");
+  const rows = Array.from(list.querySelectorAll("[data-hold-index]"), node => {
+    const d = node.dataset;
+    return { node, i: +d.holdIndex, value: d.holdValue === "" ? null : +d.holdValue, return: d.holdReturn === "" ? null : +d.holdReturn };
+  });
+  holdingOrder = next;
+  const ranked = rows.slice().sort((a, b) => holdingRank(next, a, b));
+  if (ranked.every((row, i) => row === rows[i])) return;
+  const animated = document.visibilityState === "visible" && (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === false) && typeof list.animate === "function";
+  const before = animated ? new Map(rows.map(({node}) => [node, node.getBoundingClientRect()])) : null;
+  for (const {node} of rows) holdMotion.get(node)?.cancel();
+  const tail = rows.at(-1)?.node.nextElementSibling || null; // cash, if present, stays last
+  for (const {node} of ranked) list.insertBefore(node, tail);
+  if (!before) return;
+  for (const {node} of ranked) {
+    const a = before.get(node), b = node.getBoundingClientRect(), dy = a.top - b.top;
+    if (Math.abs(dy) < 1 || !b.height || Math.max(a.bottom, b.bottom) < 0 || Math.min(a.top, b.top) > innerHeight) continue;
+    const motion = node.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}], {
+      duration: 320, easing: "cubic-bezier(.22,.78,.23,1)",
+    });
+    holdMotion.set(node, motion);
+  }
+}
 function holdBlock(v) {
   const { a } = v, m = state.model;
   const safe = a.safe_assets || {};
@@ -572,10 +605,12 @@ function holdBlock(v) {
   const slices = v.rows.map((r, i) => ({ key: r.h.symbol, label: m.names[r.h.symbol] || r.h.symbol, value: r.value || 0, color: SERIES[i % SERIES.length] }));
   if (Number.isFinite(v.cash) && v.cash !== 0) slices.push({ key: "cash", label: "현금", value: v.cash, color: CASH });
   const negativeComposition = Number.isFinite(v.cash) && v.cash < 0 || v.rows.some(r=>Number.isFinite(r.value) && r.value<0);
-  const rows = v.rows.map(({ h, q, value, pl, weight }, i) => {
+  const ranked = v.rows.map((r, i) => ({r, i, value: r.value, return: r.q?.price != null ? r.pl : null}))
+    .sort((a, b) => holdingRank(holdingOrder, a, b));
+  const rows = ranked.map(({r: { h, q, value, pl, weight }, i, return: ret}) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
-    return `<li class="hold"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
+    return `<li class="hold" data-hold-index="${i}" data-hold-value="${Number.isFinite(value) ? value : ""}" data-hold-return="${Number.isFinite(ret) ? ret : ""}"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
       <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${figure("holding-return", pct(pl))}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
     </li>`;
@@ -594,6 +629,7 @@ function holdBlock(v) {
   const expo = v.on || v.compositionUnavailable ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
   return `<div class="split">
       ${!v.compositionUnavailable && !negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
+      ${v.rows.length > 1 ? `<label class="hold-sort"><span>보유 종목 정렬</span><select data-hold-sort aria-label="보유 종목 정렬">${holdingOrders.map(([value, label]) => `<option value="${value}" ${value === holdingOrder ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <ul class="holds">${rows || (Number.isFinite(v.cash) && v.cash !== 0 || v.cashMissingFx ? "" : `<li class="hint">${v.mixedBasis || v.compositionUnavailable || v.historyMissing ? "동일 기준의 보유 구성 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
     </div>
     ${negativeComposition ? `<p class="hint tone-warn">음수 잔고 또는 보유액이 있어 도넛 비중을 표시하지 않습니다. 목록의 비중은 순자산 기준이며 100%를 넘을 수 있습니다.</p>` : ""}
@@ -798,6 +834,9 @@ function renderGroup() {
   trends=[];
   const liveView=()=>keys.length===1?live[0]:mergedView(live);
   view.innerHTML=`<div class="accounts">${accountPanel(selectedView(),keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
+  view.querySelector("[data-hold]").addEventListener("change", e => {
+    if (e.target.matches("[data-hold-sort]")) reorderHoldings(e.target);
+  });
   const comparison=view.querySelector("[data-asset-compare]");
   comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
@@ -918,7 +957,7 @@ function periodDock({ accounts = true } = {}) {
     <div class="period-dock-settings" id="period-dock-settings" data-dock-settings role="group" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}" hidden></div>
     <div class="period-dock-slider" data-dock-slider></div>
     <div class="period-dock-row">
-      <div class="period-dock-presets" role="group" aria-label="기간 빠르게 고르기">${src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("")}</div>
+      <div class="period-dock-presets${accounts ? " asset-period-presets" : ""}" role="group" aria-label="기간 빠르게 고르기">${src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("")}</div>
       <button type="button" class="period-dock-more" data-dock-more aria-expanded="false" aria-controls="period-dock-settings" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
     </div>`;
   // 단일 DOM을 옮긴다. 포커스가 옮기는 노드 안에 있으면 함께 따라간다.

@@ -16,8 +16,10 @@ html[data-nav="push"] { --way: 1; }
 html[data-nav="back"] { --way: -1; }
 @keyframes nav-out { to { transform: translateX(calc(var(--way) * -20px)); opacity: 0; } }
 @keyframes nav-in { from { transform: translateX(calc(var(--way) * 36px)); opacity: 0; } }
-::view-transition-group(thread) { animation-duration: .28s; animation-timing-function: var(--glide); z-index: 5; }
+::view-transition-group(thread), ::view-transition-group(record-symbol) { animation-duration: .28s; animation-timing-function: var(--glide); z-index: 5; }
 ::view-transition-old(thread), ::view-transition-new(thread) { height: 100%; width: auto; animation-duration: .2s; }
+::view-transition-old(record-symbol), ::view-transition-new(record-symbol) { height: 100%; width: 100%; animation-duration: .2s; }
+.record-symbol { display:inline-block; width:fit-content; max-width:100%; color:var(--sub); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .hero h1, .rr-main > b, .bar-main > b { width: fit-content; max-width: 100%; }
 .loading { animation: late .2s .18s both; }
 @keyframes late { from { opacity: 0; } }
