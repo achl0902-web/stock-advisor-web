@@ -23,8 +23,8 @@ for(const preference of ["no-preference","reduce"]) test("기존 자산·ETF 조
     await p.goto(origin+"/log.html#/assets");const button=p.getByRole("button",{name:"고점 대비"});
     await button.waitFor();assert.equal(await button.getAttribute("aria-pressed"),"false");
     await button.focus();await button.press("Enter");
-    assert.match(await p.locator(".depth-caption").innerText(),/2026-12-02 고점 120원 → 2026-12-03 저점 96원 · .20\.00%/);
-    assert.match(await p.locator(".depth-caption").innerText(),/무입출금/);
+    assert.match(await p.locator(".depth-caption").innerText(),/2026-11-30 고점 200원 → 2026-12-03 기말 96원 · −52\.00%/);
+    assert.match(await p.locator(".depth-caption").innerText(),/평가액 기준 · 입출금 포함 · 투자수익률 낙폭이 아님 · 기말: 마지막 확인 평가 기록/);
     assert.equal(await p.locator(".valuation-depth").isVisible(),true);
     assert.equal(await p.locator(".valuation-depth").evaluate(n=>getComputedStyle(n).animationName),preference==="reduce"?"none":"valuation-ink");
     await button.press("Enter");assert.equal(await p.locator(".depth-caption").isVisible(),false);
@@ -58,4 +58,79 @@ test("검증되지 않은 입출금에서 브리지와 낙폭은 나오지 않�
     await page.getByText(/입출금 기록이 누락된 계좌/).first().waitFor();
     assert.equal(await page.locator("[data-depth-toggle], .return-bridge, .valuation-depth").count(),0);
   }finally{await context?.close();await browser.close();await server.close();}
+});
+
+test("모바일 고점 대비: 새 고점 0%, 과거 저점이 아닌 선택 기말, 표시 통화만 비교",{timeout:45000},async()=>{
+  const srv=await serveDemo(),browser=await launchBrowser();let ctx;
+  try{
+    ctx=await browser.newContext({viewport:{width:320,height:780},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(srv.url).origin;
+    await mockProduction(ctx,origin,{configureBoard(board){
+      const w=board["networth--history.json"];
+      w.t=["2026-11-30","2026-12-01","2026-12-02","2026-12-03"];
+      w.v.main=[200,90,180,210]; w.f.main=[0,0,0,0];
+      w.fx=[100,100,200,200]; w.v.pension=[200,200,200,200]; w.f.pension=[0,0,0,0];
+      w.pos.main=[[0,{"SYN-A":2},0,0,{"SYN-A":80}]]; // Show latest confirmed value, not unrelated live positions.
+    }});
+    const p=await ctx.newPage(),errors=[]; p.on("pageerror", e=>errors.push(String(e)));
+    await p.goto(origin+"/log.html#/assets");
+    await p.getByRole("button",{name:"고점 대비"}).click();
+    const note=p.locator(".depth-caption"), shade=p.locator(".valuation-depth");
+    assert.match(await note.innerText(),/2026-12-03 고점·기말 210원 · 0\.00%/);
+    assert.equal(await shade.count(),0);
+    await p.locator("[data-dock-more]").click();
+    await p.locator(".period-dock-settings .range-fine summary").click();
+    await p.locator('.period-dock-settings [data-date="to"]').fill("2026-12-02");
+    assert.match(await note.innerText(),/2026-11-30 고점 200원 → 2026-12-02 기말 180원 · −10\.00%/);
+    assert.doesNotMatch(await note.innerText(),/마지막 확인|210원|90원/);
+    assert.equal(await shade.count(),1);
+    await p.locator("[data-unit=USD]").click();
+    assert.match(await note.innerText(),/2026-11-30 고점 \$2\.00 → 2026-12-02 기말 \$0\.90 · −55\.00%/);
+    assert.equal(await shade.count(),1);
+    assert.deepEqual(errors,[]);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+  }finally{await ctx?.close();await browser.close();await srv.close();}
+});
+
+test("모바일 고점 대비: 평가액 안쪽 빈 구간과 선택 기말 누락 시 숨은 고점을 추정하지 않는다",{timeout:45000},async()=>{
+  const srv=await serveDemo(),browser=await launchBrowser();
+  try{
+    for(const values of [[200,null,180,210],[200,90,180,null]]){
+      const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      const origin=new URL(srv.url).origin;
+      await mockProduction(ctx,origin,{configureBoard(board){
+        const w=board["networth--history.json"];
+        w.t=["2026-11-30","2026-12-01","2026-12-02","2026-12-03"];
+        w.v.main=values; w.f.main=[0,0,0,0]; w.fx=[100,100,200,200];
+        w.v.pension=[200,200,200,200]; w.f.pension=[0,0,0,0];
+        w.pos.main=[[0,{"SYN-A":2},0,0,{"SYN-A":80}]];
+      }});
+      const page=await ctx.newPage(); await page.goto(origin+"/log.html#/assets");
+      await page.getByRole("button",{name:"고점 대비"}).click();
+      assert.match(await page.locator(".depth-caption").innerText(),/평가 기록이 완전하지 않아.*계산을 보류/);
+      assert.equal(await page.locator(".valuation-depth").count(),0);
+      assert.equal(await page.locator(".return-bridge").count(),1,"기존 기초·기말·투자손익은 변경하지 않는다");
+      await ctx.close();
+    }
+  }finally{await browser.close();await srv.close();}
+});
+
+test("모바일 고점 대비: 기존 차트가 선택한 실제 최신 평가값과 같은 기말을 표시한다",{timeout:45000},async()=>{
+  const srv=await serveDemo(),browser=await launchBrowser();let ctx;
+  try{
+    ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+    const origin=new URL(srv.url).origin, fixedTime="2026-12-03T03:00:00Z";
+    await mockProduction(ctx,origin,{fixedTime,configureBoard(board){
+      const w=board["networth--history.json"];
+      w.v.main=[200,180]; w.f.main=[0,0];
+      board["market--snapshot.json"].watch[0].last=190;
+    }});
+    const p=await ctx.newPage();
+    await p.clock.setFixedTime(new Date(fixedTime)); await p.goto(origin+"/log.html#/assets");
+    await p.getByRole("button",{name:"고점 대비"}).click();
+    assert.match(await p.locator(".ln-selected").innerText(),/지금[\s\S]*190원/);
+    assert.match(await p.locator(".depth-caption").innerText(),
+      /2026-12-01 고점 200원 → 2026-12-03 기말 190원 · −5\.00%[\s\S]*기말: 최근 확보 시세/);
+    assert.match(await p.locator(".perf-facts").innerText(),/기말 평가금액[\s\S]*190원/);
+  }finally{await ctx?.close();await browser.close();await srv.close();}
 });

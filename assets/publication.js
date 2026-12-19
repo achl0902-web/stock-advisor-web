@@ -187,18 +187,22 @@ const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pendin
 // 작업 성공은 게시 증거가 아니며, 실패하거나 대기 중이어도 요청을 반복하지 않는다.
 export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, kind = viewKind() } = {}) {
   const listeners = new Set();
-  let pending = null, status = {}, docs = {};
+  let pending = null, status = {}, docs = {}, phase = null;
+  const notify = () => {
+    for (const cb of listeners) { try { cb(status, docs, phase); } catch { /* 한 화면의 오류가 확인을 멈추지 않는다 */ } }
+  };
   const emit = (key, state, detail, document = null) => {
     status = { ...status, [key]: statusFor(key, state, detail) };
     if (document) docs = { ...docs, [key]: document };
-    for (const cb of listeners) { try { cb(status, docs); } catch { /* 한 화면의 오류가 확인을 멈추지 않는다 */ } }
+    notify();
   };
   function subscribe(cb) {
     listeners.add(cb);
-    if (Object.keys(status).length) cb(status, docs);
+    if (Object.keys(status).length) cb(status, docs, phase);
     return () => listeners.delete(cb);
   }
   async function run(token, shown) {
+    phase = "requesting";
     const keys = Object.keys(LABEL);
     for (const key of keys) emit(key, "pending");
     const req = reader(token, kind);
@@ -226,6 +230,10 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
         return;
       }
     }
+    // A dispatch reply (often 204) or a joined job is not evidence of execution.
+    // The next confirmed milestone is a newer, validated data publication.
+    phase = "waiting";
+    notify();
     const runConclusion = async () => {
       if (!Number.isSafeInteger(id) || id <= 0) return null;
       try {

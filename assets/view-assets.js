@@ -491,7 +491,8 @@ function paintTrends(m, t) {
     const verifiedLive = !hypothetical && !!nowU && livePositionsMatch(m.worth, m.accounts, keys);
     const source = inU ? inUsd(basis) : basis;
     el.closest(".asset-workspace")?.classList.toggle("is-virtual", hypothetical);
-    const { points, marks, sum, missing, invalid, coverage, missingFlow, archiveGaps } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
+    const today = todayKST();
+    const { points, marks, sum, missing, invalid, coverage, missingFlow, archiveGaps, liveEnd } = worthSeries(source, key, w, hypothetical ? null : nowU, today, { verifiedLive });
     const realSeries = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w) : null;
     const real = realSeries?.sum;
     const comparisonValues = hypothetical ? giftComparison(points, realSeries?.points, sum, real) : null;
@@ -522,27 +523,17 @@ function paintTrends(m, t) {
       `;
     const wasDepth = chart.querySelector("[data-depth-toggle]")?.getAttribute("aria-pressed") === "true";
     const wasBridge = detail?.querySelector(".return-bridge")?.open;
-    let depth = null;
-    if (!hypothetical) {
-      // Check per-account flows as well: equal and opposite transfers can
-      // vanish in the displayed aggregate net flow.
-      const flowDays = new Set(), i0 = t.indexOf(w.from), i1 = t.indexOf(w.to);
-      for (const k of keys) {
-        for (let i = Math.max(0, i0); i <= i1; i++) {
-          const f = m.worth.f?.[k]?.[i];
-          if (Number.isFinite(f) && f !== 0) flowDays.add(t[i]);
-        }
-      }
-      depth = valuationDepth(points, w, flowDays);
-    }
+    const depth = hypothetical ? null : valuationDepth(points, w, t, sum);
     const depthId = "valuation-depth-" + el.dataset.trend;
-    const depthLabel = !depth ? "" : depth.state === "missing" ? "선택 기간에 확인되지 않은 평가 기록이 있어 낙폭을 계산하지 않았습니다."
-      : depth.state === "short" ? "입출금 없이 이어진 평가 기록이 두 건 이상 있어야 낙폭을 비교할 수 있습니다."
-      : depth.percent < 0 ? `${esc(points[depth.high].t)} 고점 ${esc(full(points[depth.high].v))} → ${esc(points[depth.low].t)} 저점 ${esc(full(points[depth.low].v))} · ${esc(pct(depth.percent, 2))}`
-      : "비교 가능한 관측 구간에서 고점 대비 하락이 없었습니다.";
-    const depthCaption = depth?.state !== "ok" ? "" : depth.split
-      ? "입출금이 있는 날은 기준을 새로 잡았습니다. 무입출금 구간별 최대 하락이며, 전체 기간의 투자수익률 낙폭은 아닙니다."
-      : "선택 기간의 날짜별 평가액 고점과 그 뒤 저점을 비교합니다. 장중 최대 하락은 아닙니다.";
+    const valueDay = point => esc(point.t === "지금" ? today : point.t);
+    const valueText = point => esc(money(point.v, inU ? "USD" : "KRW"));
+    const depthLabel = !depth ? "" : depth.state === "missing" ? "선택 기간 평가 기록이 완전하지 않아 고점 대비 하락률 계산을 보류합니다."
+      : depth.state === "noPeak" ? "양수인 평가액 고점이 없어 고점 대비 하락률 계산을 보류합니다."
+      : depth.high === depth.end ? `${valueDay(points[depth.end])} 고점·기말 ${valueText(points[depth.end])} · 0.00%`
+      : `${valueDay(points[depth.high])} 고점 ${valueText(points[depth.high])} → ${valueDay(points[depth.end])} 기말 ${valueText(points[depth.end])} · ${esc(pct(depth.percent, 2))}`;
+    const depthCaption = depth?.state !== "ok" ? "" : "평가액 기준 · 입출금 포함 · 투자수익률 낙폭이 아님" +
+      (liveEnd ? " · 기말: 최근 확보 시세" : w.to === t.at(-1) ? " · 기말: 마지막 확인 평가 기록" : "") +
+      (w.from === w.to && sum.to !== "지금" ? " · 평가 기록 1건" : "");
     const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
       ${line(points, { seriesId: el.dataset.trend, assetReadout: true, depth, comparisonValues, valueLabel: hypothetical ? "가상 평가액" : "평가액", fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}

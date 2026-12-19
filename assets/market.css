@@ -512,6 +512,10 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 
 /* The original refresh control changes shape without guessing progress. */
 .refresh-publication { overflow-wrap: anywhere; }
+.refresh-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.refresh-capsule-copy { display:grid; justify-items:center; min-width:0; gap:1px;
+  line-height:1.13; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+.refresh-capsule-stage { font-size:.88em; font-weight:600; color:var(--sub); }
 /* The button's footprint is independent of status text and platform font metrics. */
 .refresh-capsule {
   position: relative; box-sizing: border-box; flex: 0 0 auto; inline-size: max(96px, 7.68em);
@@ -531,7 +535,8 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
   border: 1px solid currentColor; border-radius: 50%; background: var(--panel);
 }
 .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon {
-  inset-inline-start: .55em; border: 1px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+  inset-inline-end: .28em; inset-block-start: .28em; width: 9px; height: 9px;
+  border: 1px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {
   .refresh-capsule { transition: border-radius 200ms cubic-bezier(.2,.75,.25,1), border-color 160ms, background-color 160ms; }

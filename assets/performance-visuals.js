@@ -2,31 +2,29 @@
 // No return chaining, synthetic prices, or extra fetching.
 import { esc } from "./md.js";
 
-// A flow between two valuations makes its exact intraday return unknowable.
-// Reset at the POST-flow observation instead of subtracting money from prices
-// or reporting a withdrawal as a loss. A new high thereafter is comparable.
-export function valuationDepth(points, { from, to }, flowDays = new Set()) {
-  let peak = -1, before = -1, observations = 0, intervals = 0, split = false;
-  let worst = 0, high = -1, low = -1;
+// Account valuation at the chart's selected end versus that period's peak.
+// Account flows are part of the observed valuation, not investment returns.
+export function valuationDepth(points, { from, to }, dates, sum) {
+  const first = dates.indexOf(from), last = dates.indexOf(to), live = sum?.to === "지금";
+  if (first < 0 || last < first || (live ? last !== dates.length - 1 : sum?.to !== to)) return {state:"missing"};
+  // Use only the in-period dates already expected by the chart. No performance
+  // baseline before the range, future records, or interpolation across gaps.
+  const count = last - first + 1 + Number(live);
+  let seen = 0, high = -1, end = -1;
   for (let i = 0; i < points.length; i++) {
     const q = points[i];
-    if (q.t === "지금" || q.t < from || q.t > to) continue;
-    if (!Number.isFinite(q.v) || q.v < 0 || !Number.isFinite(q.p) ||
-        (before >= 0 && q.t <= points[before].t)) return { state:"missing" };
-    observations++;
-    if (before >= 0 && (flowDays.has(q.t) || q.p !== points[before].p)) {
-      peak = -1; split = true;
-    }
-    if (peak >= 0) {
-      intervals++;
-      const drop = (q.v - points[peak].v) / points[peak].v;
-      if (drop < worst) { worst = drop; high = peak; low = i; }
-    }
-    if (q.v > 0 && (peak < 0 || q.v >= points[peak].v)) peak = i;
-    before = i;
+    if (q.t === "지금" ? !live : q.t < from || q.t > to) continue;
+    const expected = first + seen <= last ? dates[first + seen] : "지금";
+    if (seen >= count || q.t !== expected || !Number.isFinite(q.v) || q.v < 0 ||
+        (end >= 0 && q.t !== "지금" && q.t <= points[end].t)) return {state:"missing"};
+    seen++;
+    end = i;
+    // Include the endpoint, so a new/equal peak is exactly zero, never a gain.
+    if (high < 0 || q.v >= points[high].v) high = i;
   }
-  if (observations < 2 || !intervals) return {state:"short", split};
-  return {state:"ok", percent: worst * 100, high, low, split};
+  if (seen !== count || points[end]?.t !== sum.to || points[end]?.v !== sum.end) return {state:"missing"};
+  if (points[high].v <= 0) return {state:"noPeak"};
+  return {state:"ok", percent:(points[end].v / points[high].v - 1) * 100, high, end};
 }
 
 // The store already reconciled these four amounts. The graph ONLY positions
