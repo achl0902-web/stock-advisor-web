@@ -163,7 +163,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .heat { --heat-depth: 56%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); font-variant-numeric: tabular-nums; }
 :root[data-palette="obsidian"] .heat { --heat-depth: 84%; }
 :root[data-palette="silver"] .heat, :root[data-palette="graphite"] .heat { --heat-depth: 68%; }
-:root[data-palette="porcelain"] .heat, :root[data-palette="editorial"] .heat { --heat-depth: 72%; }
+:root[data-palette="porcelain"] .heat, :root:is([data-palette="editorial"],[data-palette="swiss"],[data-palette="grain"],[data-palette="folio"]) .heat { --heat-depth: 72%; }
 .heat :is(button, summary), .heat-return { min-height: 44px; touch-action: manipulation; }
 .heat :is(button, summary, h3, p) { overflow-wrap: anywhere; }
 .heat :is(button, summary, svg):focus-visible, .heat-return:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -3px; }

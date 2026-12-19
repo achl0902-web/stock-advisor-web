@@ -93,7 +93,7 @@ test("좁은 폭과 낮은 화면에서 화면 모양 메뉴·달력 선택과 �
     const y=await p.evaluate(()=>window.scrollY);
     await p.keyboard.press("ArrowUp");
     const focused=menu.locator(":focus");
-    assert.equal(await focused.getAttribute("data-palette"),"silver");
+    assert.equal(await focused.getAttribute("data-palette"),palettes.at(-1));
     assert.equal(await p.evaluate(()=>window.scrollY),y,"마지막 모양을 보려고 문서가 스크롤되지 않는다");
     assert.ok(await focused.evaluate(hit));
     assert.equal(await focused.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
@@ -158,14 +158,14 @@ test("평가액과 투자원금은 실제·가상의 선과 범례가 일치한�
   }
 },{gift:true}));
 
-test("실버·옵시디언: 실제 메뉴 선택과 새로고침 후에도 모양·기기 색·계좌 값이 일치한다",{timeout:60000},()=>stage(390,844,async(p,o)=>{
+test("실버·옵시디언·스위스·그레인·폴리오: 실제 메뉴 선택과 새로고침 후에도 모양·기기 색·계좌 값이 일치한다",{timeout:60000},()=>stage(390,844,async(p,o)=>{
   await p.goto(o+"/log.html#/assets");
   const opener=p.locator("header.top .theme-btn");
   const menu=p.getByRole("menu",{name:"화면 모양"});
   const total=p.locator(".asset-header .fig.total").first();
   await total.waitFor();
   const amount=await total.textContent();
-  for(const [id,label,scheme,base] of [["silver","실버","light","#F1F4F8"],["obsidian","옵시디언","dark","#101011"]]){
+  for(const [id,label,scheme,base] of [["silver","실버","light","#F1F4F8"],["obsidian","옵시디언","dark","#101011"],["swiss","A 스위스","light","#FFFFFF"],["grain","B 그레인","light","#F8F6EB"],["folio","C 폴리오","light","#F4F5EE"]]){
     await opener.click();
     await menu.getByRole("menuitemradio",{name:label}).click();
     for(const refresh of [false,true]){
@@ -178,6 +178,27 @@ test("실버·옵시디언: 실제 메뉴 선택과 새로고침 후에도 모�
         document.documentElement.dataset.palette,localStorage.getItem("sa:theme"),
         getComputedStyle(document.documentElement).colorScheme,document.querySelector('meta[name="theme-color"]').content,
       ]),[id,id,scheme,base]);
+    }
+  }
+}));
+
+test("인쇄 테마의 제목과 계좌 선택은 기간 도크와 겹치지 않는다", {timeout:60000},()=>stage(1024,844,async(p,o)=>{
+  await p.goto(o+"/log.html#/assets");
+  await p.locator(".period-dock .slider").waitFor();
+  for(const width of [1024,1440,390,320]){
+    await p.setViewportSize({width,height:844});
+    for(const id of ["swiss","grain","folio"]){
+      await p.evaluate(t=>window.saTheme.set(t),id);
+      const print=p.locator(".portfolio-print");
+      assert.equal(await print.isVisible(),id!=="grain");
+      const dock=await p.locator(".period-dock").boundingBox();
+      for(const selector of [".portfolio-print b",".asset-scope-line",".asset-header .fig.total"]){
+        const box=await p.locator(selector).boundingBox();
+        if(!box && selector===".portfolio-print b" && id==="grain")continue;
+        assert.ok(box && box.x+box.width<=width && (box.x+box.width<=dock.x || box.y+box.height<=dock.y),
+          JSON.stringify({id,width,selector,box,dock}));
+      }
+      assert.ok(await p.locator("[data-open-accounts]").evaluate(hit));
     }
   }
 }));

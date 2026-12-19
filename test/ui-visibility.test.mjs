@@ -76,7 +76,7 @@ test("브랜드 포인트는 테마 선택기와 실제 토큰이 일치한다",
       // 옵시디언의 선택 강조는 밝은 본문 잉크가 아닌 샴페인색이다.
       const mark = id === "obsidian" ? values["--gilt"] : values["--accent"];
       assert.equal(accent.toLowerCase(), mark.toLowerCase(), id);
-      if (id === "obsidian" || id === "silver") {
+      if (["obsidian", "silver", "swiss", "grain", "folio"].includes(id)) {
         for (const color of ["--up", "--down"]) {
           assert.ok(contrast(values[color], "#FFFFFF") >= 4.5, id + ": 캔들 현재가 흰 글자");
           assert.ok(contrast(values[color], values["--panel"]) >= 3, id + ": 캔들과 시세판 배경");
