@@ -592,7 +592,15 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   await line.press("End");
   assert.equal(await chart.locator(".asset-reels").count(),0);
   const motionText = await p.locator(".perf b").allTextContents();
+  // WebKit can acknowledge emulation before it delivers the real change event.
+  assert.equal(await p.evaluate(() => {
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    media.addEventListener("change", event => { window.assetReduceApplied = event.matches; }, {once:true});
+    return media.matches;
+  }),false);
   await p.emulateMedia({reducedMotion:"reduce"});
+  await p.waitForFunction(() => window.assetReduceApplied === true && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  assert.equal(await p.locator(".asset-reels").count(),0,"진행 중인 롤링은 설정 반영 시 제거");
   await p.locator("[data-compare-key=pension]").evaluate(el=>{el.click();el.click();});
   assert.deepEqual(await p.locator(".perf b").allTextContents(), motionText,"감소 설정에서도 같은 표시 금액과 부호");
   assert.equal(await p.locator(".asset-reels").count(),0);
