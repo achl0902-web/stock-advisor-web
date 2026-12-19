@@ -161,7 +161,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 /* Heat map: use the same directional palettes in HTML sectors and the SVG
    stock map. Bound saturation to keep the foreground readable in each theme. */
 .heat { --heat-depth: 56%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); font-variant-numeric: tabular-nums; }
-:root[data-palette="obsidian"] .heat { --heat-depth: 84%; }
+:root:is([data-palette="obsidian"],[data-palette="folio"]) .heat { --heat-depth: 84%; }
 :root[data-palette="silver"] .heat, :root[data-palette="graphite"] .heat { --heat-depth: 68%; }
 :root[data-palette="porcelain"] .heat, :root[data-palette="editorial"] .heat { --heat-depth: 72%; }
 .heat :is(button, summary), .heat-return { min-height: 44px; touch-action: manipulation; }

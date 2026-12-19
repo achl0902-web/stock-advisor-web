@@ -216,7 +216,14 @@ const cases=[
       await quiet(n);n=trees();
       m.failNext({path:"commits",status});await p.locator("#refresh").click();
       if(status===500){await p.locator("#retry").waitFor();await p.locator("#retry").click();}
-      else {await p.locator("#setup-form").waitFor();assert.equal(await p.locator(".account").count(),0);await p.reload();}
+      else {
+        await p.locator("#setup-form").waitFor();
+        assert.equal(await p.locator(".account").count(),0);
+        // 새로고침이 함께 시작한 모의 시세 요청이 끝나기 전에 문서를 폐기하면
+        // WebKit에서 정상 응답까지 네트워크 오류로 보고한다.
+        await p.waitForFunction(()=>!window.saShell?.ownerRefresh?.busy);
+        await p.reload();
+      }
       await p.locator(".period-dock .slider").waitFor();assert.equal(await amount(p),180);
     }
     m.failNext({path:"commits",delay:250});
