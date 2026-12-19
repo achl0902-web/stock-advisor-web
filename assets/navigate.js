@@ -68,7 +68,7 @@ export function arrive(from, to) {
     : sameTab ? "swap" : "none";
   // 새로 여는 화면은 처음부터, 돌아온 화면은 보던 자리부터
   const y = back || asked === "tab" || asked == null ? spots.get(to) || 0 : 0;
-  return { kind, y, source: (back || asked === "tab") && previous?.source?.from === to ? previous.source : null };
+  return { kind, y, openingSource: kind === "push" ? source : null, source: (back || asked === "tab") && previous?.source?.from === to ? previous.source : null };
 }
 
 export const goBackTo = path => {
@@ -76,21 +76,65 @@ export const goBackTo = path => {
   return { to, label: PLACE[to] || PLACE[to.split("/")[0]] || "기록" };
 };
 
-// 이동을 그린다. names는 앞뒤 화면에서 같은 것으로 이어질 요소를 찾는 함수.
+// A record has two real identities already on both screens: the name and exact security identifier.
+// Never pair the first matching symbol from another account/date or hold a private DOM snapshot.
+export function recordOrigin(path, source) {
+  const href = "#/" + path;
+  const exact = source && document.querySelectorAll(source.selector)[source.index];
+  const row = exact?.matches("a") && exact.getAttribute("href") === href ? exact : null;
+  return {title:row?.querySelector("[data-record-name]"), symbol:row?.querySelector("[data-record-symbol]")};
+}
+let activeNav = null;
 export function play(kind, draw, names) {
-  if (kind === "none" || calm.matches || !document.startViewTransition || document.visibilityState !== "visible") { draw(); return; }
-  const root = document.documentElement;
-  const mark = el => { if (el) el.style.viewTransitionName = "thread"; return el; };
-  const seen = el => { const r = el?.getBoundingClientRect(); return r && r.bottom > 0 && r.top < innerHeight ? el : null; };
-  root.dataset.nav = kind;
-  const old = kind === "swap" ? null : mark(seen(names?.before()));
-  let next = null;
-  const t = document.startViewTransition(() => {
-    if (old) old.style.viewTransitionName = "";
+  activeNav?.cancel();
+  if (kind === "none" || calm.matches || document.visibilityState !== "visible") { draw(); return; }
+  const seen = el => {
+    const r = el?.getBoundingClientRect();
+    return r?.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? el : null;
+  };
+  const entries = name => ({title:seen(name?.title),symbol:seen(name?.symbol)});
+  const old = entries(kind === "swap" ? null : names?.before());
+  if (!document.startViewTransition) {
+    // Older Safari: move the real destination, not a cloned overlay with focusable controls.
+    const points = Object.entries(old).filter(([,el])=>el).map(([k,el])=>[k,el.getBoundingClientRect()]);
     draw();
-    if (old) next = mark(seen(names?.after()));
-  });
-  t.finished.finally(() => { if (next) next.style.viewTransitionName = ""; if (root.dataset.nav === kind) delete root.dataset.nav; });
+    const dest = points.length && entries(names?.after());
+    for (const [k,r] of points) {
+      const el=dest[k], d=el?.getBoundingClientRect();
+      if (!d || !el.animate) continue;
+      el.animate([{transformOrigin:"0 0",transform:`translate(${r.x-d.x}px,${r.y-d.y}px) scale(${Math.max(.4, Math.min(2,r.width/d.width))})`,opacity:.72},
+        {transformOrigin:"0 0",transform:"none",opacity:1}],{duration:265,easing:"cubic-bezier(.22,.74,.12,1)"});
+    }
+    return;
+  }
+  const root = document.documentElement;
+  const keys={title:"thread",symbol:"record-symbol"};
+  const clear=el=>{if(el)el.style.viewTransitionName="";};
+  let next={}, t;
+  // Superseding a native transition (including a no-motion tab switch) retires all of its
+  // marks immediately. A late rejection/completion must not clear a newer identical push.
+  const mine={cancel:()=>{finish();t?.skipTransition?.();}};
+  const finish=()=>{
+    if(activeNav!==mine)return;
+    activeNav=null;
+    Object.values(old).forEach(clear); Object.values(next).forEach(clear);
+    delete root.dataset.nav;
+  };
+  activeNav=mine;
+  root.dataset.nav=kind;
+  for(const [k,el] of Object.entries(old)) if(el)el.style.viewTransitionName=keys[k];
+  try {
+    t=document.startViewTransition(()=>{
+      if(activeNav!==mine)return;
+      Object.values(old).forEach(clear);
+      draw();
+      if(activeNav!==mine)return;
+      next=entries(kind === "swap" ? null : names?.after());
+      for(const [k,el] of Object.entries(next)) if(old[k] && el)el.style.viewTransitionName=keys[k];
+    });
+    t.ready?.catch(()=>{}); // skipTransition rejects ready even if the new view succeeds.
+    t.finished.then(finish,finish);
+  } catch { finish(); draw(); }
 }
 
 export const go = (path, how = "link", replace = false, from = null) => { intent = { how, source: sourceOf(from) }; replace ? location.replace("#/" + path) : location.hash = "#/" + path; };

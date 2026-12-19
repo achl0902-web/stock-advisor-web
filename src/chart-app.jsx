@@ -11,6 +11,8 @@ import { LineChart } from "@funnest/charts-react";
 import { HeatmapPanel } from "./heatmap-panel.jsx";
 import { cachedMarketHeatmap } from "./use-market-heatmap.js";
 import { createPublicationRefresh } from "../assets/publication.js";
+import { attachCloseMorph } from "./market-chart-morph.js";
+import { MarketRefresh, PublicationStatus } from "./market-refresh-capsule.jsx";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
@@ -225,6 +227,7 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
         attribution: !0,
       });
       o.current = c;
+      const detachCloseMorph = attachCloseMorph(c.chart, a.current);
       let d = !0,
         h = c.chart.on("symbolChange", (u) => {
           if (d) {
@@ -237,7 +240,7 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
           (s(u.symbol), l.current(u.symbol));
         });
       return () => {
-        (h(), c.destroy(), (o.current = null));
+        (h(), detachCloseMorph(), c.destroy(), (o.current = null));
       };
     }, [t, i]),
     React.useEffect(() => {
@@ -861,23 +864,14 @@ function StockBoardApp() {
                 "data-theme-switch": !0,
                 ref: (x) => x && window.saTheme?.mount(x),
               }),
-              jsx("button", {
-                type: "button",
-                className: "btn",
-                onClick: o,
-                disabled: !!a || Object.values(ownerResult?.status ?? {}).some(s => s.state === "pending"),
-                children: a || Object.values(ownerResult?.status ?? {}).some(s => s.state === "pending") ? "수집 중" : "새로 불러오기",
-              }),
+              jsx(MarketRefresh, { onRefresh: o, busy: a, result: ownerResult, renderedAsOf: t.asof }),
 
             ],
           }),
         ],
       }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
-      ownerResult && jsx("p", { className: "sub", role: "status",
-        children: Object.entries(ownerResult.status).map(([k,s]) =>
-          k === "board" && s.state === "done" && t.asof !== ownerResult.docs.board?.snapshot.asof
-            ? "시세판·평가손익 게시 확인 · 화면 반영 중" : s.text).join(" · ") }),
+      ownerResult && jsx(PublicationStatus, { result: ownerResult, renderedAsOf: t.asof }),
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."

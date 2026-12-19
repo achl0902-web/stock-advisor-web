@@ -8,11 +8,11 @@ import { marketWires } from "../test/fixtures/market-heatmap.mjs";
 // 2026-12-17 10:00 KST: 국내 장중, 미국 장 마감 뒤. 국내 자료는 전날 종가라 오래됐다.
 const NOW = "2026-12-17T01:00:00Z";
 
-async function market(run, { family = false, width = 390, wires = marketWires() } = {}) {
+async function market(run, { family = false, width = 390, wires = marketWires(), reducedMotion = "reduce" } = {}) {
   const browser = await launchBrowser(), server = await serveDemo(), origin = new URL(server.url).origin;
   try {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width < 761,
-      hasTouch: width < 761, reducedMotion: "reduce" });
+      hasTouch: width < 761, reducedMotion });
     const io = await mockProduction(context, origin, { expanded: true, f3History: true, fixedTime: NOW,
       share: family, connected: !family, marketHeatmap: wires, configureBoard: board => addHeatmap(board, "ok") });
     const p = await context.newPage(), errors = [];
@@ -118,3 +118,46 @@ test("시세 없는 종목은 사선 타일로 남고 수집 수에서 빠진다
     assert.equal(await h.locator(".nested-stock.is-missing").count(), 1);
     assert.match(await h.locator(".market-heat-summary").innerText(), /수집 39\/40종목/);
   }, { wires: marketWires({ kr: { missing: ["900005"] } }) }));
+
+test("히트맵 섹터 포털·시장 폭 리본은 초점과 실제 수치를 보존하고 동작 줄이기를 따른다", { timeout: 90_000 }, () =>
+  market(async (p, h) => {
+    await p.evaluate(() => {
+      const animate = Element.prototype.animate;
+      window.heatMotionEvidence = [];
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches(".heat-nested, .nested-box")) {
+          window.heatMotionEvidence.push({ target: this.className, from: frames[0].transform, origin: frames[0].transformOrigin });
+        }
+        return animate.call(this, frames, options);
+      };
+      document.addEventListener("transitionrun", event => {
+        if (event.target.matches(".heat-rail i") && event.propertyName === "width") {
+          window.heatMotionEvidence.push({ target: "ribbon" });
+        }
+      });
+    });
+    await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
+    await choose(h, "S&P 500");
+    const ix = marketWires().US.indexes.sp500;
+    assert.deepEqual(await h.locator(".heat-breadth .heat-counts b").allTextContents(),
+      [ix.counts.down, ix.counts.flat, ix.counts.up].map(String));
+    await p.waitForFunction(() => window.heatMotionEvidence.some(e => e.target === "ribbon"));
+    const sector = h.locator(".heat-map .nested-sector").filter({ hasText: "정보기술" }).first();
+    await sector.focus();
+    await p.keyboard.press("Enter");
+    await focused(p, h.locator(".heat-detail button"));
+    await p.waitForFunction(() => window.heatMotionEvidence.some(e =>
+      e.target.includes("heat-nested") && /^translate/.test(e.from) && e.origin === "0 0"
+    ));
+    await p.keyboard.press("Escape");
+    await focused(p, sector);
+    await p.waitForFunction(() => window.heatMotionEvidence.some(e => e.target === "nested-box"));
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await h.locator(".heat-rail i").first().evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+    await p.evaluate(() => { window.heatMotionEvidence.length = 0; });
+    await p.keyboard.press("Enter");
+    await focused(p, h.locator(".heat-detail button"));
+    await p.keyboard.press("Escape");
+    await focused(p, sector);
+    assert.deepEqual(await p.evaluate(() => window.heatMotionEvidence), []);
+  }, { reducedMotion: "no-preference" }));

@@ -82,7 +82,7 @@ function runLine(r, model) {
   const t = r.at?.toLocaleTimeString("en-GB", {timeZone: "Asia/Seoul", hour:"2-digit", minute:"2-digit"});
   const acct = r.account?.id;
   return `<li><a class="rr" href="#/run/${encodeURIComponent(r.id)}">
-    ${mark(r.dec?.decision)}<span class="rr-main"><b>${esc(model.names[r.symbol] || r.name || r.symbol)}</b><small>
+    ${mark(r.dec?.decision)}<span class="rr-main"><b data-record-name>${esc(model.names[r.symbol] || r.name || r.symbol)}</b><small>
     <span>${esc(acct ? accountLabel(acct) : "계좌 미확인")}</span><span>${esc(t || "")} KST</span>
     <span class="sr">${esc(DEC[r.dec?.decision]?.label || "")} 판단</span></small></span>
     <span class="rr-side"><small>판단 원문</small></span></a></li>`;
@@ -144,8 +144,10 @@ export function mountCalendar(disclosure, docPromise) {
       <b data-month-label aria-live="polite"></b><button type="button" data-date-month="1" aria-label="다음 달">${icon("next")}</button></div>
     <div class="day-grid" role="group" aria-label="달력 날짜" data-month-grid></div>
     <div class="day-caption"><span>점은 불러온 일정·기록이 있는 날</span><button type="button" data-date-today>오늘</button></div>
-    <h3 data-day-label></h3><p class="hint">시각은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
-    <div data-day-body></div>`;
+    <div class="day-film-head"><button type="button" data-date-step="-1" aria-label="전날 기록">${icon("back")}</button>
+      <h3 data-day-label aria-live="polite"></h3><button type="button" data-date-step="1" aria-label="다음 날 기록">${icon("next")}</button></div>
+    <div class="day-film" data-day-film><p class="hint">시각은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
+    <div data-day-body></div></div>`;
   const label = where.querySelector("[data-month-label]"), grid = where.querySelector("[data-month-grid]"),
     heading = where.querySelector("[data-day-label]"), out = where.querySelector("[data-day-body]");
   const accounts = () => allAccounts();
@@ -178,9 +180,34 @@ export function mountCalendar(disclosure, docPromise) {
       else if (box.top < ceiling) scrollBy({top: box.top - ceiling, behavior: "instant"});
     }
   }
+  const film = where.querySelector("[data-day-film]");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let entry = null, pen = null;
+  // Sliding belongs to the selected day's supported facts. Old financial records must never
+  // be shown/announced under a new heading, even when that date's source is delayed.
+  function reveal(direction) {
+    if (!direction || calm.matches || !out.animate || !out.isConnected) return;
+    entry = out.animate([{transform:`translateX(${direction * 32}px)`,opacity:.3},
+      {transform:"none",opacity:1}],{duration:260,easing:"cubic-bezier(.22,.74,.12,1)"});
+  }
+  film.addEventListener("pointerdown", e => {
+    pen = e.isPrimary && e.button === 0 && e.clientX > 24 && e.clientX < innerWidth-24 &&
+      !e.target.closest("a,button,input,summary") ? {id:e.pointerId,x:e.clientX,y:e.clientY} : null;
+  });
+  film.addEventListener("pointercancel", () => { pen=null; });
+  film.addEventListener("pointerup", e => {
+    const a=pen; pen=null;
+    if (!a || a.id !== e.pointerId) return;
+    const dx=e.clientX-a.x, dy=e.clientY-a.y;
+    if(Math.abs(dx)>=48 && Math.abs(dx)>Math.abs(dy)*1.5 && !window.getSelection()?.toString())
+      pick(shiftDay(date, dx<0 ? 1 : -1));
+  });
   async function pick(d, focus = false) {
     if (!isDay(d)) return;
+    const direction = Math.sign(d.localeCompare(date));
     const current = ++token; date = d;
+    entry?.cancel(); entry = null;
+    delete out.dataset.dateRendered;
     drawGrid(focus); heading.textContent = dayName(date);
     out.innerHTML = `<p class="hint" role="status">이 날짜의 기록을 읽는 중…</p>`;
     resolved ??= Promise.all([docPromise, inputs(accounts()).catch(() => null)]).then(([p, q]) => { doc = p; loaded = q; });
@@ -196,11 +223,13 @@ export function mountCalendar(disclosure, docPromise) {
     }
     out.innerHTML = marketRows(doc,d) + forecastRows(d) + alertRows(d) + rows;
     out.dataset.dateRendered = d;
+    reveal(direction);
   }
   disclosure.addEventListener("toggle", () => { if (disclosure.open && out.dataset.dateRendered !== date) pick(date); });
   where.addEventListener("click", e => {
     const b = e.target.closest("button");
     if (b?.dataset.dateDay) pick(b.dataset.dateDay, true);
+    else if (b?.dataset.dateStep) pick(shiftDay(date,+b.dataset.dateStep));
     else if (b?.dataset.dateMonth) pick(shiftMonth(date,+b.dataset.dateMonth));
     else if (b?.hasAttribute("data-date-today")) pick(today);
   });

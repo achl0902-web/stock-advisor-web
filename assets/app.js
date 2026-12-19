@@ -7,9 +7,9 @@ import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
-import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource } from "./navigate.js";
+import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource, recordOrigin } from "./navigate.js";
 import { finishAmountRolls, rollAmounts } from "./asset-motion.js";
-import { showMarket, dropMarket } from "./market-host.js";
+import { showMarket, dropMarket, restoreMarketSpot } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
 
@@ -108,7 +108,7 @@ function route({ keep = false } = {}) {
     clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
     setTab(tab);
     showMarket(path === "market");
-    if (path === "market") { scrollTo(0, move.y); return; }
+    if (path === "market") { restoreMarketSpot(move.y, from !== path); return; }
     document.body.classList.toggle("narrow", !!width); // 목록 화면은 넓은 모니터에서도 읽기 좋은 폭으로
     const restored = from !== path && takeOut(path);
     if (!restored) {
@@ -119,10 +119,10 @@ function route({ keep = false } = {}) {
     restoreSource(move.source);
     if (restored && path === "assets") rollAmounts(view);
   };
-  const row = p => view.querySelector(`a[href="#/${p.replace(/["\\]/g, "")}"] b`);
+  const detailIdentity = () => ({ title:view.querySelector(".run .hero h1"), symbol:view.querySelector(".run [data-record-symbol]") });
   play(move.kind, draw, {
-    before: () => move.kind === "push" ? row(path) : view.querySelector(".hero h1"),
-    after: () => move.kind === "push" ? view.querySelector(".hero h1") : row(from),
+    before: () => move.kind === "push" ? recordOrigin(path, move.openingSource) : detailIdentity(),
+    after: () => move.kind === "push" ? detailIdentity() : recordOrigin(from, move.source),
   });
 }
 

@@ -67,7 +67,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const readValue = (field, n) => assetReadout
     ? `<span data-asset-figure="chart-${field}"><span>${esc(readFmt(n))}</span></span>`
     : esc(readFmt(n));
-  return `<div class="line" data-line="${id}" role="group" aria-label="${esc(label)}. 날짜를 터치하거나 좌우 방향키로 탐색할 수 있습니다.">
+  return `<div class="line${assetReadout ? " asset-lens" : ""}" data-line="${id}" role="group" aria-label="${esc(label)}. 날짜를 터치하거나 좌우 방향키로 탐색할 수 있습니다.">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
       ${referenceMode === "line" ? "" : `<defs><linearGradient class="ln-wash" id="${wash}-wash" x2="0" y2="1" gradientUnits="objectBoundingBox">
         <stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
@@ -80,7 +80,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
     </svg>
     ${marks.map(m => { const i = points.findIndex(p => p.t === m.t); return i < 0 || points[i].v == null ? "" : `<i class="ln-pt ln-mark" style="${pos(i)}" title="${esc(m.label)}"></i>`; }).join("")}
     <i class="ln-pt ln-end" style="${pos(last)}"></i>
-    <i class="ln-pt ln-dot" hidden></i>
+    <i class="ln-pt ln-dot" hidden>${assetReadout ? `<i class="ln-lens-halo" aria-hidden="true"></i>` : ""}</i>
     <span class="ln-x"><span>${dayText(points[0].t)}</span><span>${dayText(points[last].t)}</span></span>
     <span class="ln-y"><span class="fig">${esc(fmt(hi - span * 0.12))}</span><span class="fig">${esc(fmt(lo + span * 0.12))}</span></span>
     <output class="ln-tip" hidden></output>
@@ -112,7 +112,14 @@ export function bindLines(root, onRead) {
     const latest = inspector?.querySelector("[data-line-last]");
     const valid = c.points.map((p, i) => p.v == null ? -1 : i).filter(i => i >= 0);
     if (!valid.length) return;
-    let idx = valid.at(-1);
+    const halo = dot.querySelector(".ln-lens-halo");
+    const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: true };
+    let idx = valid.at(-1), pulse, lastPulse = -Infinity, reading = false;
+    const stopRead = () => {
+      if (!reading) return;
+      reading = false;
+      onRead?.(null);
+    };
     const step = direction => {
       const nextIdx = direction < 0 ? valid.findLast(i => i < idx) : valid.find(i => i > idx);
       if (nextIdx != null) show(nextIdx);
@@ -120,12 +127,24 @@ export function bindLines(root, onRead) {
     const show = i => {
       // 비어 있는 날짜는 가까운 유효 거래일로 정렬한다. 이전/다음은 값이 있는 날만 이동한다.
       if (c.points[i]?.v == null) i = valid.reduce((best, j) => Math.abs(j - i) < Math.abs(best - i) ? j : best);
+      // Don't rebuild live-region text or re-measure the tooltip for pointer pixels
+      // that still map to the same observation. Re-entering a hidden tooltip is fine.
+      if (halo && idx === i && el.classList.contains("is-on")) { tip.hidden = false; return false; }
       idx = i;
       const p = c.points[i], X = c.xs[i];
       cross.setAttribute("x1", X); cross.setAttribute("x2", X);
       dot.hidden = false;
       dot.style.left = `${X / c.W * 100}%`; dot.style.top = `${c.ys[i] / c.H * 100}%`;
       el.classList.add("is-on");
+      // Glow identifies the selected observation; its position never trails the data.
+      // Throttle the cosmetic pulse, not the selected date, cursor, or valuation.
+      if (halo && !calm.matches && typeof halo.animate === "function" && document.visibilityState === "visible" && performance.now() - lastPulse > 45) {
+        pulse?.cancel();
+        lastPulse = performance.now();
+        pulse = halo.animate([{transform: "scale(.82)", opacity: .58}, {transform: "scale(1.28)", opacity: .17}, {transform: "none", opacity: .26}], {
+          duration: 215, easing: "ease-out",
+        });
+      }
       tip.hidden = false;
       tip.textContent = "";
       const b = document.createElement("b"); b.className = "fig"; b.textContent = (c.referenceMode === "line" ? c.valueLabel+" " : "") + c.fmt(p.v);
@@ -149,6 +168,7 @@ export function bindLines(root, onRead) {
       if (first) first.disabled = idx === valid[0];
       if (latest) latest.disabled = idx === valid.at(-1);
       if (next) next.disabled = idx === valid.at(-1);
+      return true;
     };
     const hide = () => { tip.hidden = true; }; // 읽어 둔 날짜와 선택 점은 유지한다.
     const pick = e => {
@@ -157,14 +177,15 @@ export function bindLines(root, onRead) {
       // SVG 안쪽 여백을 제외한 실제 기록 구간에 포인터를 맞춘다.
       const X = (e.clientX - r.left) * c.W / r.width;
       const fraction = (X - c.xs[0]) / (c.xs.at(-1) - c.xs[0]);
-      show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))));
-      onRead?.(c.points[idx]);
+      const changed = show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))));
+      if (changed || !reading) onRead?.(c.points[idx]);
+      reading = true;
     };
     el.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons === 1) pick(e); });
     el.addEventListener("pointerdown", pick);
-    el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); onRead?.(null); });
-    el.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") onRead?.(null); });
-    el.addEventListener("pointercancel", () => onRead?.(null));
+    el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); stopRead(); });
+    el.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") stopRead(); });
+    el.addEventListener("pointercancel", stopRead);
     el.tabIndex = 0;
     el.addEventListener("keydown", e => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;

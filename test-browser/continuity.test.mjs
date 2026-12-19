@@ -629,15 +629,18 @@ test("자산 탭 복귀와 확정 기간 변경에서 다시 롤링하되 드래
   assert.equal(await dock.locator("[data-dock-period='7']").getAttribute("aria-pressed"), "true");
 
   const end = dock.locator('input[data-end="to"]');
-  await end.evaluate(async el => {
+  const duringDrag = await end.evaluate(async el => {
     el.value = +el.value - 2;
     el.dispatchEvent(new Event("input", {bubbles:true}));
     await new Promise(requestAnimationFrame);
+    return document.querySelectorAll(".asset-reels").length;
   });
-  assert.equal(await profit.locator(".asset-reels").count(),0);
-  assert.equal((await take()).length,0,"드래그 중에는 수치를 즉시 표시");
+  assert.equal(duringDrag,0,"드래그 중에는 수치를 즉시 표시");
   const dragged = await profit.textContent();
   assert.notEqual(dragged, after);
+  // Ignore delayed observations from off-screen values on tab return. Only the
+  // freshly committed result should be counted below.
+  await take();
   await end.dispatchEvent("change");
   await rolls();
   assert.ok((await take()).some(([k,v]) => k === "profit" && v === dragged));
