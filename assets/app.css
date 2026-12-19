@@ -521,7 +521,7 @@ html { overflow-anchor: none; scroll-padding-top: calc(112px + env(safe-area-ins
 /* 투자성과: 손익을 크게, 수익률을 옆에. 아래 네 칸은 증권사 투자성과 화면과 같은 이름 */
 .perf { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin: 2px 0 6px; }
 .perf > div { display: grid; gap: 0; min-width: 0; }
-.perf span { font-size: 13px; color: var(--sub); }
+.perf > div > span { font-size: 13px; color: var(--sub); }
 .perf b { font-size: 24px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; white-space: nowrap; }
 .perf > div:last-child { justify-items: end; }
 .perf > div:last-child b { font-size: 20px; }
@@ -655,6 +655,18 @@ details.rung { display: block; }
    Keep the holdings container query off ancestors of the fixed range controls. */
 .accounts .asset-workspace { container: none; min-width: 0; padding-block: 0 24px; }
 .asset-workspace .asset-header { display: grid; gap: 4px; margin: 0 0 12px; }
+/* 금액의 원래 글자가 너비·기준선을 정한다. 롤러는 읽기·선택·터치 대상에서 제외한다. */
+.asset-reels { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .asset-roll { position: relative; display: inline-block; }
+  .asset-roll > :first-child { opacity: 0; }
+  .asset-roll > .asset-reels {
+    display: flex; position: absolute; inset: 0; overflow: hidden; white-space: pre;
+    pointer-events: none; user-select: none; -webkit-user-select: none;
+  }
+  .asset-reels > span { flex: none; height: 100%; }
+  .asset-reels > span::before { content: attr(data-reel); }
+}
 .asset-header .asset-scope { font-size: 17px; line-height: 1.4; font-weight: 650; }
 .asset-header .account-selection { margin: 0; color: var(--sub); font-size: 14px; font-weight: 500; }
 .asset-basis,.asset-period-label { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
@@ -786,7 +798,7 @@ details.rung { display: block; }
 .asset-header .fig.total { display: block; margin: 6px 0 2px; font-size: clamp(36px, 11vw, 46px); font-weight: 600; letter-spacing: -.02em; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
 .asset-workspace .perf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 5px 0 0; }
 .asset-workspace .perf > div { display: contents; }
-.asset-workspace .perf span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 라벨은 낭독기에 남기고, 화면은 숫자 한 줄 + 아래 기간 줄 */
+.asset-workspace .perf > div > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 라벨은 낭독기에 남기고, 화면은 숫자 한 줄 + 아래 기간 줄 */
 /* 성과의 금액과 수익률은 같은 크기로, 공간이 부족하면 다음 줄에 둔다. */
 .asset-workspace .perf b, .asset-workspace .perf > div:last-child b {
   font-size: clamp(18px, 5vw, 21px); font-weight: 600; letter-spacing: var(--type-figure-spacing);

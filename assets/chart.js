@@ -36,7 +36,7 @@ export function dayText(d) {
 const charts = new Map();
 let seq = 0;
 
-export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step" } = {}) {
+export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step", assetReadout = false } = {}) {
   const id = `ln${++seq}`;
   const wash = seriesId == null ? id : "trend-" + esc(seriesId);
   const vals = points.map(p => p.v).filter(v => v != null);
@@ -63,6 +63,10 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const pos = i => `left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(points[i].v) / H * 100).toFixed(2)}%`;
   charts.set(id, { points, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)), lo, hi, plot: { l: pad.l, r: W - pad.r, t: pad.t, b: H - pad.b } });
   const latest = points[last];
+  // Only the resting asset readout can roll. All interactive dates use immediate plain text.
+  const readValue = (field, n) => assetReadout
+    ? `<span data-asset-figure="chart-${field}"><span>${esc(readFmt(n))}</span></span>`
+    : esc(readFmt(n));
   return `<div class="line" data-line="${id}" role="group" aria-label="${esc(label)}. 날짜를 터치하거나 좌우 방향키로 탐색할 수 있습니다.">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
       ${referenceMode === "line" ? "" : `<defs><linearGradient class="ln-wash" id="${wash}-wash" x2="0" y2="1" gradientUnits="objectBoundingBox">
@@ -84,7 +88,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   <div class="ln-inspect" role="group" aria-label="차트 기록 날짜 탐색">
     <button type="button" data-line-first aria-label="처음 기록으로 이동">처음</button>
     <button type="button" data-line-step="-1" aria-label="이전 기록 날짜">이전</button>
-    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">${esc(valueLabel)}</span><b class="fig">${referenceMode === "line" ? esc(valueLabel)+" " : ""}${esc(readFmt(latest.v))}</b>${latest.p != null ? `<small class="fig">${esc(referenceLabel)} ${esc(readFmt(latest.p))}</small>` : ""}</output>
+    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">${esc(valueLabel)}</span><b class="fig">${referenceMode === "line" ? esc(valueLabel)+" " : ""}${readValue("value", latest.v)}</b>${latest.p != null ? `<small class="fig">${esc(referenceLabel)} ${readValue("principal", latest.p)}</small>` : ""}</output>
     <button type="button" data-line-step="1" aria-label="다음 기록 날짜" disabled>다음</button>
     <button type="button" data-line-last aria-label="최근 기록으로 이동" disabled>최근</button>
   </div>`;
