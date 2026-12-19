@@ -1,3 +1,4 @@
+import { priceGap, isNewGapObservation } from "./price-gap.js";
 /**
  * 시세판 React 앱의 복구 소스. 최초 작성자의 JSX는 Git 이력에 없었습니다.
  * 2026-11-27 배포본에서 앱 로직만 분리하고 라이브러리는 npm 패키지로 교체했습니다.
@@ -475,7 +476,10 @@ function Watchlist({ reg: t, active: e, pick: n }) {
     }),
   });
 }
-function PriceLadder({ e: t, feed: e, crypto: n }) {
+function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
+  const gap = priceGap(t, snapshot);
+  const observed = React.useRef(null), gapMarker = React.useRef(null);
+  const gapFlight = React.useRef(null);
   let [i, a] = React.useState(null);
   React.useEffect(() => {
     let x = !0;
@@ -484,6 +488,7 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
         if (!x || !S.length) return;
         let g = S.slice(-252);
         a({
+          sym: t.sym,
           hi: Math.max(...g.map((m) => m.high)),
           lo: Math.min(...g.map((m) => m.low)),
         });
@@ -497,8 +502,8 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
   for (let x of t.watch?.accounts ?? [])
     if (x.avg) o.push({ price: x.avg, label: "내 평단", kind: "avg" });
   for (let x of t.lines ?? [])
-    o.push({ price: x.price, label: x.label, kind: "line" });
-  if (i)
+    o.push({ price: x.price, label: x.label, kind: "line", op: x.op, reference: x.reference_only });
+  if (i?.sym === t.sym && Number.isFinite(i.hi) && Number.isFinite(i.lo))
     (o.push({ price: i.hi, label: "52주 최고", kind: "hi" }),
       o.push({ price: i.lo, label: "52주 최저", kind: "lo" }));
   let r = Math.min(...o.map((x) => x.price)),
@@ -513,6 +518,36 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
   let u = s + 24,
     p = t.watch?.accounts[0],
     y = p?.avg ? (t.last / p.avg - 1) * 100 : null;
+  const nowY = d.find(x => x.kind === "now")?.y;
+  const lineY = gap && d.find(x => x.kind === "line" && !x.reference &&
+    x.price === gap.price && x.label === gap.label && x.op === gap.op)?.y;
+  const span = Number.isFinite(nowY) && Number.isFinite(lineY);
+  const { sym, date, last, label, price, op } = gap ?? {};
+  React.useLayoutEffect(() => {
+    const before = observed.current;
+    const next = date && span ? {sym, date, last, label, price, op, nowY} : null;
+    observed.current = next;
+    if (before?.sym !== sym || before?.date !== date || !span) {
+      gapFlight.current?.cancel();
+      gapFlight.current = null;
+    }
+    const marker = gapMarker.current;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!isNewGapObservation(before, next) || motion.matches || document.hidden ||
+        typeof marker?.animate !== "function") return;
+    const offset = before.nowY - nowY;
+    if (!offset) return; // identical layout: no fabricated direction or distance
+    gapFlight.current = marker.animate(
+      [{transform: `translateY(${offset}px)`, opacity: .7}, {transform: "none", opacity: 1}],
+      {duration: 270, easing: "ease-out"},
+    );
+  }, [sym, date, last, label, price, op, span, nowY]);
+  React.useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stop = () => gapFlight.current?.cancel();
+    motion.addEventListener("change", stop);
+    return () => { stop(); motion.removeEventListener("change", stop); };
+  }, []);
   return jsxs("div", {
     className: "ladder",
     children: [
@@ -629,6 +664,13 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
             }),
           ],
         }),
+      gap && jsxs("div", {
+        className: "price-gap",
+        children: [
+          jsxs("span", {children: ["관심가 간격 · ", gap.label, " ", jsx("b", {children: $n(gap.distance)})]}),
+          jsx("small", {children: `${gap.date} 관측가 대비 · 체결 여부와 별개`}),
+        ],
+      }),
       jsxs("div", {
         className: "rail",
         style: { height: u },
@@ -636,6 +678,13 @@ function PriceLadder({ e: t, feed: e, crypto: n }) {
         "aria-label": "내 가격선",
         children: [
           jsx("span", { className: "rail-bar", "aria-hidden": "true" }),
+          span && jsx("span", {
+            className: "price-gap-bracket", "aria-hidden": "true",
+            style: { top: Math.min(nowY, lineY), height: Math.abs(nowY - lineY) },
+          }),
+          span && jsx("span", {
+            className: "price-gap-marker", ref: gapMarker, "aria-hidden": "true", style: { top: nowY },
+          }),
           d.map((x, S) => {
             let g = (x.price / t.last - 1) * 100;
             return jsxs(
@@ -971,7 +1020,7 @@ function StockBoardApp() {
               (!r || c === "levels") &&
                 jsx("div", {
                   className: "panel panel-ladder",
-                  children: jsx(PriceLadder, { e: p, feed: n, crypto: t.crypto }),
+                  children: jsx(PriceLadder, { e: p, feed: n, crypto: t.crypto, snapshot: t }),
                 }),
             ],
           }),

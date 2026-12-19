@@ -392,7 +392,10 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     const gates = await p.evaluate(async () => {
       const {state} = await import("/assets/store.js");
       const fetchHere = window.fetch.bind(window), reads = [];
-      const control = window.foregroundReadTest = {state, reads, first:state.model};
+      const control = window.foregroundReadTest = {state, reads, first:state.model, startedRefresh:false};
+      window.saShell.ownerRefresh.subscribe(status => {
+        if (status.board?.state === "pending") control.startedRefresh = true;
+      });
       window.fetch = async (url,opts) => {
         if (new URL(url,location.href).pathname === "/repos/achl0902-web/stock-advisor/commits") {
           const fail = await new Promise(resolve=>reads.push(resolve));
@@ -449,7 +452,11 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await from.getAttribute("aria-valuetext"),date);
+    // The foreground repository read and the publication run are separate.
+    // A load-state milestone can precede the Runner's POST or its completion.
+    await p.waitForFunction(()=>window.foregroundReadTest.startedRefresh && !window.saShell.ownerRefresh.busy);
     assert.equal(mock.seen.filter(x=>x.method==="POST").length,1,"헤더의 불러오기는 기록을 다시 읽고 Runner 수집을 한 번 요청한다");
+    assert.deepEqual(mock.dispatched,[{ref:"main",inputs:{target:"refresh"}}]);
     assert.deepEqual(mock.unexpected,[]);
   }));
 }

@@ -1,11 +1,12 @@
 // 종목 들여다보기: 오늘·자산에서 종목을 누르면 화면을 떠나지 않고 이미 있는 정보를 그 자리에서 편다.
-// 새 계산은 없다. 보유 줄·관심가 사다리·미체결 주문·판단 줄은 원래 화면의 조각을 그대로 쓴다.
+// 기존 보유·주문·관심가·판단은 유지하고 달러 종목의 가격 환산만 별도로 설명한다.
 import { state, accountKeys, accountView, accountLabel, levelItems, shownRuns, todayKST } from "./store.js";
-import { esc, view, money, pct, tone, dday, qtyText, krwShort, nf, icon, runRow } from "./ui.js";
+import { esc, view, money, pct, pp, tone, dday, qtyText, krwShort, nf, icon, runRow } from "./ui.js";
 import { levelBody, holdingsShown } from "./view-assets.js";
 import { openSheet, closeSheet, refillSheet } from "./sheet.js";
 import { go } from "./navigate.js";
 import { dayText } from "./chart.js";
+import { fxPriceLayers } from "./fx-layers.js";
 
 const row = (left, sub, right, rsub) => `<li><span><b>${left}</b><small>${sub}</small></span><span class="pk-r"><b class="fig">${right}</b><small>${rsub}</small></span></li>`;
 
@@ -19,6 +20,24 @@ function held(code, { views, show }) {
     return row(esc(v.a?.label || accountLabel(v.key)), `${qtyText(h.qty, h.market === "CRYPTO" ? h.symbol : "주")}${h.avg_price ? ` · 평단 ${money(h.avg_price, h.currency)}` : ""}`,
       Number.isFinite(value) ? show(value, v.fx) : "시세 없음", [pl != null ? `<span class="fig tone-${tone(pl)}">${pct(pl)}</span>` : "", !v.compositionUnavailable && weight != null ? `계좌의 ${nf(1).format(weight)}%` : ""].filter(Boolean).join(" · "));
   });
+}
+function fxDisclosure(code, basis, keepOpen) {
+  if (!basis.priceKeys?.some(k => basis.views.some(v => v.key === k &&
+      v.rows.some(x => x.h.symbol === code && x.h.currency === "USD" && x.h.qty > 0)))) return "";
+  const fx = fxPriceLayers(state.model.worth, code, basis.pricePeriod);
+  const change = n => `<b class="fig tone-${tone(n)}">${pct(n, 2)}</b>`;
+  return `<details class="pk-fx" data-peek-fx${keepOpen ? " open data-fx-restored" : ""}>
+    <summary>환율 영향 <span>종목 가격 기준</span></summary>
+    <div class="pk-fx-layers">
+      ${fx ? `<p class="hint">${fx.from} → ${fx.to} · 공통 관측일</p>
+      ${fx.from !== basis.pricePeriod.from || fx.to !== basis.pricePeriod.to ? `<p class="hint">선택 기간 ${basis.pricePeriod.from} → ${basis.pricePeriod.to} · 두 값이 확인되는 날짜만 비교</p>` : ""}
+      <dl><div><dt>달러 주당 가격 변화</dt><dd>${change(fx.local)}</dd></div>
+      <div><dt>USD/KRW 변화</dt><dd>${change(fx.currency)} <small>${nf(2).format(fx.a.fx)} → ${nf(2).format(fx.b.fx)}원/$</small></dd></div>
+      <div><dt>원화 환산 주당 가격 변화</dt><dd>${change(fx.translated)}</dd></div></dl>
+      <p class="hint">달러 가격 배율에 환율 배율을 곱해 환산합니다(교차효과 ${pp(fx.interaction,2)}). 같은 관측일이라도 종가·환율의 시각은 달라 환산값은 참고용입니다. 분할 기준은 평가 이력에 따르며 배당 포함 총수익률, 보유 손익이나 계좌의 환율 노출이 아닙니다.</p>`
+      : `<p class="hint">선택 기간에 두 값이 모두 확인된 공통 관측일이 2개 이상 필요합니다.</p>`}
+    </div>
+  </details>`;
 }
 function waiting(code, failed) {
   // 가볍게 연 자산 화면은 주문을 아직 읽지 않았다. 없는 것과 모르는 것을 구분한다.
@@ -36,20 +55,22 @@ function runsPart(code, failed) {
 }
 const part = (name, html, label = name) => html ? `<section class="pk" data-part="${name}"><h3>${esc(label)}</h3>${html}</section>` : "";
 
-function content(code, dated, failed = false) {
+function content(code, dated, failed = false, keepFxOpen = false) {
   const m = state.model, q = m.quotes[code], items = levelItems().filter(x => x.code === code);
   const cur = q?.currency || items[0]?.currency || "KRW", name = m.names[code] || items[0]?.name || code;
   const basis = dated ? holdingsShown() : nowShown(), own = held(code, basis), today = todayKST(), past = basis.on;
+  const holding = own.length ? `<ul class="pk-list">${own.join("")}</ul>${dated ? fxDisclosure(code, basis, keepFxOpen) : ""}` : "";
   const title = `<h2>${esc(name)}</h2><p><span>${esc(code)}</span>${past ? "<span>현재</span>" : ""}${q?.price != null ? `<b class="fig">${money(q.price, cur)}</b>${q.chg != null && !q.invalid ? `<span class="fig tone-${tone(q.chg)}">${pct(q.chg, 2)}</span>` : ""}<small>${q.barDate ? `${q.invalid ? "지연 종가" : "종가"} ${esc(dayText(q.barDate))}` : "가격일 미확인"}</small>` : `<small class="tone-warn">시세 미확인</small>`}</p>`;
   return { title, html: `<nav class="pk-go" aria-label="이 종목으로 이동"><a href="#/market" data-go="chart">차트에서 보기${icon("next")}</a><a href="#/log/search/${encodeURIComponent(code)}" data-go="log">기록에서 찾기${icon("next")}</a></nav>`
-    + (past ? part("보유", own.length ? `<ul class="pk-list">${own.join("")}</ul>` : `<p class="hint">이 날짜에는 보유하지 않았습니다.</p>`, `${past} 보유`) : "")
+    + (past ? part("보유", holding || `<p class="hint">이 날짜에는 보유하지 않았습니다.</p>`, `${past} 보유`) : "")
     + part("체결 대기 주문", waiting(code, failed), past ? "현재 체결 대기 주문" : undefined)
     + part("관심가", items.map(it => levelBody(it, today)).join(""), past ? "현재 관심가" : undefined)
-    + (past ? "" : part("보유", own.length ? `<ul class="pk-list">${own.join("")}</ul>` : ""))
+    + (past ? "" : part("보유", holding))
     + part("최근 판단", `<div data-runs>${runsPart(code, failed)}</div>`) };
 }
 
 export function bindPeek(complete) {
+  const fxBound = new WeakSet();
   let shown = null; // 지금 열린 시트 {code, dated, body}
   // 표에 실제로 보이는 종목만, 현재 묶음 안에서. 현금·다른 계좌·다른 종류의 조건은 섞지 않는다.
   const steps = from => {
@@ -66,9 +87,21 @@ export function bindPeek(complete) {
       if (next?.isConnected && state.model) open(next.dataset.peek, next, dir);
     } };
   };
+  const refill = ({ code, dated, body }, failed, selection) => {
+    const fx = body.querySelector("[data-peek-fx]");
+    const focused = fx?.querySelector("summary") === document.activeElement;
+    refillSheet(content(code, dated, failed, fx?.open), selection);
+    if (focused) body.querySelector("[data-peek-fx] summary")?.focus({ preventScroll: true });
+  };
   const open = (code, from, dir = 0) => {
     const dated = !!from.closest(".asset-workspace");
     const body = openSheet({ ...content(code, dated), from, steps: steps(from), dir }), mine = shown = { code, dated, body, from };
+    if (!fxBound.has(body)) {
+      fxBound.add(body);
+      body.addEventListener("toggle", e => {
+        if (e.target.matches("[data-peek-fx]") && !e.target.open) e.target.removeAttribute("data-fx-restored");
+      }, { capture: true });
+    }
     body.onclick = e => {
       const a = e.target.closest('a[href^="#/"]');
       if (!a) return;
@@ -79,14 +112,14 @@ export function bindPeek(complete) {
       go(a.getAttribute("href").slice(2), "link", modal, mine.from); // 시트가 쌓은 기록 칸을 새 화면으로 바꿔, 뒤로 가면 보던 화면이 나온다
     };
     // 다 읽으면 판단뿐 아니라 주문까지 시트 전체를 새로 채운다
-    const again = failed => { if (shown === mine && body.isConnected && state.model) refillSheet(content(code, dated, failed)); };
+    const again = failed => { if (shown === mine && body.isConnected && state.model) refill(mine, failed); };
     if (partial()) complete().then(() => again(partial()), () => again(true));
   };
   view.addEventListener("sa:assets-drawn", () => {
     if (!shown?.dated || !shown.body.isConnected) return;
     // 날짜·계좌 변경 시 사라진 종목의 이웃으로 이동하지 않는다.
     shown.from = [...view.querySelectorAll(".holds [data-peek]")].find(el => el.dataset.peek === shown.code);
-    refillSheet(content(shown.code, true), { from: shown.from, steps: steps(shown.from) });
+    refill(shown, false, { from: shown.from, steps: steps(shown.from) });
   });
   view.addEventListener("click", e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // 새 탭으로 열면 원래 주소로 간다

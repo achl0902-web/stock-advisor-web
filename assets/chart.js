@@ -36,7 +36,7 @@ export function dayText(d) {
 const charts = new Map();
 let seq = 0;
 
-export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step", assetReadout = false } = {}) {
+export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step", assetReadout = false, depth = null, commonZero = false } = {}) {
   const id = `ln${++seq}`;
   const wash = seriesId == null ? id : "trend-" + esc(seriesId);
   const vals = points.map(p => p.v).filter(v => v != null);
@@ -63,6 +63,16 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const pos = i => `left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(points[i].v) / H * 100).toFixed(2)}%`;
   charts.set(id, { points, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)), lo, hi, plot: { l: pad.l, r: W - pad.r, t: pad.t, b: H - pad.b } });
   const latest = points[last];
+  // Exact positions come from this chart's existing coordinate system.
+  let depthOverlay = "";
+  if (depth?.state === "ok" && depth.percent < 0) {
+    const {high, low} = depth;
+    const px=x(high).toFixed(1), tx=x(low).toFixed(1), py=y(points[high].v).toFixed(1), ty=y(points[low].v).toFixed(1);
+    const segment = Array.from({length: low-high+1}, (_,k)=>k+high);
+    depthOverlay = `<g class="valuation-depth" aria-hidden="true"><path class="depth-area" d="${path(segment)}L${tx},${py}Z"/><path class="depth-line" d="M${px},${py}H${tx}V${ty}"/></g>`;
+  }
+  const zeroDock = commonZero && points.length >= 2 && points[0].v === 0 && points[0].p === 0
+    ? `<g class="zero-dock" aria-hidden="true" transform="translate(${x(0)},${y(0)})"><path class="dock-stroke" d="M0,0h18"/><path class="dock-ring dock-active" d="M-4,0a4,4 0 0 1 8,0"/><path class="dock-ring dock-passive" d="M-4,0a4,4 0 0 0 8,0"/><circle class="dock-core" r="2"/></g>` : "";
   // Only the resting asset readout can roll. All interactive dates use immediate plain text.
   const readValue = (field, n) => assetReadout
     ? `<span data-asset-figure="chart-${field}"><span>${esc(readFmt(n))}</span></span>`
@@ -76,6 +86,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
       ${referenceMode === "line" ? "" : runs.map(r => `<path class="ln-area" fill="url(#${wash}-wash)" d="${area(r)}"/>`).join("")}
       ${refPath ? `<path class="ln-ref" d="${refPath}"/>` : ""}
       ${runs.map(r => `<path class="ln-path" d="${path(r)}"/>`).join("")}
+      ${depthOverlay}${zeroDock}
       <line class="ln-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}"/>
     </svg>
     ${marks.map(m => { const i = points.findIndex(p => p.t === m.t); return i < 0 || points[i].v == null ? "" : `<i class="ln-pt ln-mark" style="${pos(i)}" title="${esc(m.label)}"></i>`; }).join("")}
