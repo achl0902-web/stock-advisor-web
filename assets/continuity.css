@@ -1,6 +1,7 @@
 /* 화면 사이의 이어짐: 이동 방향, 선택 표시의 자리 옮김, 종목 시트, 도크가 물러나는 움직임.
    색·글꼴은 tokens.css 역할만 쓴다. 판단 일지와 시장 두 모드에서 모두 켜져 있다. */
 :root { --glide: cubic-bezier(.32, .72, 0, 1); }
+html[data-restoring-market] { overflow-anchor:none; }
 html.in-market #view, html.in-market header.top[hidden] { display: none; }
 #root[hidden] { display: none !important; }
 
