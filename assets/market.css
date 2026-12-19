@@ -512,7 +512,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 
 /* The original refresh control changes shape without guessing progress. */
 .refresh-publication { overflow-wrap: anywhere; }
-.refresh-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.refresh-feedback:not([data-has-detail="true"]), .refresh-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .refresh-capsule-copy { display:grid; justify-items:center; min-width:0; gap:1px;
   line-height:1.13; text-align:center; white-space:normal; overflow-wrap:anywhere; }
 .refresh-capsule-stage { font-size:.88em; font-weight:600; color:var(--sub); }

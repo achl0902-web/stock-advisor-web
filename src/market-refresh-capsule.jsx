@@ -1,4 +1,4 @@
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { jsx, jsxs } from "react/jsx-runtime";
 
 const LABELS = {
   requesting: ["요청 중", "새로 수집을 요청하는 중이에요."],
@@ -52,9 +52,11 @@ export function PublicationStatus({ result, busy, renderedAsOf }) {
   const {entries, rendering, phase} = viewState(result, busy, renderedAsOf);
   const detail = entries.map(([key, status]) => key === "board" && rendering
     ? "시세판·평가손익 게시 확인 · 화면 반영 중" : status.text).join(" · ");
-  return jsxs(Fragment, { children: [
-    jsx("p", { role: "status", "aria-atomic": true, className: "refresh-announcement",
-      children: [LABELS[phase]?.[1], detail].filter(Boolean).join(" ") }),
-    detail && jsx("p", { className: "refresh-publication sub", children: detail }),
-  ] });
+  return jsxs("div", { role: "status", "aria-atomic": true, className: "refresh-feedback",
+    "data-has-detail": !!detail,
+    children: [
+      jsx("span", { className: "refresh-announcement", children: LABELS[phase]?.[1] }),
+      detail && jsx("p", { className: "refresh-publication sub", children: detail }),
+    ],
+  });
 }
