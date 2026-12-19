@@ -213,8 +213,33 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     show(a, b);
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
-  let raf = 0;
-  const scheduleDraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (view.querySelector(".slider")) redraw(); }); };
+  let raf = 0, draft;
+  const slider = view.querySelector(".slider");
+  // Keep the pre-drag text only for the final animation; never animate draft updates.
+  const beginDraft = () => {
+    if (selection !== win || draft) return;
+    draft = snapshotAmounts(view);
+    stopWatchingAmounts();
+  };
+  const scheduleDraw = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => { if (view.contains(slider)) redraw(); });
+  };
+  const commitDraft = (animate = true) => {
+    cancelAnimationFrame(raf);
+    const before = draft;
+    draft = null;
+    redraw();
+    if (animate && before) rollAmounts(view, before);
+  };
+  const commit = update => {
+    const before = draft ?? (selection === win ? snapshotAmounts(view) : null);
+    draft = null;
+    cancelAnimationFrame(raf);
+    update();
+    redraw();
+    if (before) rollAmounts(view, before);
+  };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
     rangeStepDays = Number(button.dataset.stepDays);
@@ -230,10 +255,15 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     let a = +box.querySelector('[data-end="from"]').value, b = +box.querySelector('[data-end="to"]').value;
     if (a > b) { if (input.dataset.end === "from") a = b; else b = a; }
     selectEnd(input.dataset.end);
+    beginDraft();
     customWindow(a, b);
     scheduleDraw(); // 끄는 동안 한 화면에 한 번만 다시 그린다
   }));
-  view.querySelectorAll(".slider input").forEach(input => input.addEventListener("pointerdown", () => selectEnd(input.dataset.end)));
+  view.querySelectorAll(".slider input").forEach(input => {
+    input.addEventListener("pointerdown", () => selectEnd(input.dataset.end));
+    input.addEventListener("change", () => { if (draft) commitDraft(); });
+    input.addEventListener("pointercancel", () => { if (draft) commitDraft(false); });
+  });
   // 막대의 빈 곳도 탭·가로 드래그로 조작한다. 손잡이를 누르면 native range가 처리한다.
   // 터치가 세로로 움직일 때는 브라우저의 본문 스크롤을 막지 않는다.
   view.querySelectorAll(".slider").forEach(box => {
@@ -246,7 +276,11 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
       const current = presetWindow(t, selection);
       const a = t.indexOf(current.from), b = t.indexOf(current.to);
       const end = activeRangeEnd;
-      customWindow(end === "from" ? Math.min(value, b) : a, end === "to" ? Math.max(value, a) : b);
+      const nextA = end === "from" ? Math.min(value, b) : a;
+      const nextB = end === "to" ? Math.max(value, a) : b;
+      if (nextA === a && nextB === b) return;
+      beginDraft();
+      customWindow(nextA, nextB);
       scheduleDraw();
     };
     box.addEventListener("pointerdown", e => {
@@ -256,7 +290,11 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
       move(e);
     });
     box.addEventListener("pointermove", move);
-    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { pointer = null; });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, e => {
+      if (pointer !== e.pointerId) return;
+      pointer = null;
+      if (draft) commitDraft(event === "pointerup");
+    });
   });
   // 긴 이력의 1픽셀 차이가 며칠씩 벌어지는 모바일에서 7일 단위로 조정한다.
   view.querySelectorAll("[data-step-end]").forEach(btn => btn.addEventListener("click", () => {
@@ -267,8 +305,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     else b = Math.max(shiftDateIndexByDays(t, b, delta), a);
     selectEnd(btn.dataset.stepEnd);
     if (selection === win) moving = "window";
-    customWindow(a, b);
-    redraw();
+    commit(() => customWindow(a, b));
   }));
   view.querySelectorAll("[data-date]").forEach(input => input.addEventListener("change", () => {
     const current = presetWindow(t, selection);
@@ -276,9 +313,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     const b = view.querySelector('[data-date="to"]').value || current.to;
     const w = normalizeDateRange(t, a, b, input.dataset.date);
     if (selection === win) moving = "window";
-    customWindow(w.start, w.end);
-    cancelAnimationFrame(raf);
-    redraw();
+    commit(() => customWindow(w.start, w.end));
   }));
   if (accounts) view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
     const before = snapshotAmounts(view);
@@ -292,14 +327,13 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
   // 프리셋 상태 변경은 한 함수에서만 한다. 숨긴 원본 버튼과 도크 버튼이
   // 같은 함수를 부르므로, 도크 버튼이 원본 버튼을 대신 눌러 줄 필요가 없다.
   // 원본 버튼은 syncPeriodDock()이 읽는 눌림 상태 원본으로만 남는다.
-  const applyPreset = value => {
+  const applyPreset = value => commit(() => {
     if (selection === win) moving = "window";
     selection.preset = value;
     const w = presetWindow(t, selection);
     show(t.indexOf(w.from), t.indexOf(w.to));
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.period === value)));
-    redraw();
-  };
+  });
   applyPeriodPreset = applyPreset;
   view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.period)));
 }

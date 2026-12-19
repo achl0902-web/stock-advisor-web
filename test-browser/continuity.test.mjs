@@ -590,3 +590,65 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   assert.deepEqual(await p.locator(".perf b").allTextContents(), motionText,"감소 설정에서도 같은 표시 금액과 부호");
   assert.equal(await p.locator(".asset-reels").count(),0);
 },{reducedMotion:"no-preference"}));
+
+test("자산 탭 복귀와 확정 기간 변경에서 다시 롤링하되 드래그와 동작 줄이기는 즉시 표시한다", {timeout:45000}, () => stage({
+  configureBoard(board) { board["networth--history.json"].v.main[0] -= 20; },
+}, async ({page:p,origin}) => {
+  await p.addInitScript(() => {
+    window.assetRollEvents = [];
+    new MutationObserver(changes => {
+      for (const {addedNodes} of changes) for (const strip of addedNodes) {
+        if (!strip.classList?.contains("asset-reels")) continue;
+        const el = strip.parentElement;
+        const key = el?.dataset.assetFigure ?? (el?.closest("[data-actual-total]") ? "total" : null);
+        if (key) window.assetRollEvents.push([key, el.textContent]);
+      }
+    }).observe(document, {subtree:true,childList:true});
+  });
+  await p.goto(origin + "/log.html#/assets");
+  const profit = p.locator('[data-asset-figure="profit"]');
+  await profit.waitFor();
+  const take = () => p.evaluate(() => window.assetRollEvents.splice(0));
+  const rolls = () => p.waitForFunction(() => window.assetRollEvents.some(([k]) => k === "profit"), null, {timeout:4000});
+  const dock = p.locator(".period-dock");
+  const before = await profit.textContent();
+  await take();
+  await dock.locator("[data-dock-period='7']").click();
+  await rolls();
+  const after = await profit.textContent();
+  assert.notEqual(after, before, "기간이 바뀌어 실제 표시 손익이 달라진다");
+  assert.ok((await take()).some(([k, v]) => k === "profit" && v === after));
+
+  await tab(p, "sise");
+  await p.locator("#view").waitFor({state:"hidden"});
+  await tab(p, "assets");
+  await rolls();
+  const returned = await take();
+  assert.ok(returned.some(([k,v]) => k === "profit" && v === after), "같은 값으로 돌아와도 다시 롤링");
+  assert.equal(await profit.textContent(), after);
+  assert.equal(await dock.locator("[data-dock-period='7']").getAttribute("aria-pressed"), "true");
+
+  const end = dock.locator('input[data-end="to"]');
+  await end.evaluate(async el => {
+    el.value = +el.value - 2;
+    el.dispatchEvent(new Event("input", {bubbles:true}));
+    await new Promise(requestAnimationFrame);
+  });
+  assert.equal(await profit.locator(".asset-reels").count(),0);
+  assert.equal((await take()).length,0,"드래그 중에는 수치를 즉시 표시");
+  const dragged = await profit.textContent();
+  assert.notEqual(dragged, after);
+  await end.dispatchEvent("change");
+  await rolls();
+  assert.ok((await take()).some(([k,v]) => k === "profit" && v === dragged));
+
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await dock.locator("[data-dock-period='all']").click();
+  await tab(p,"sise");
+  await p.locator("#view").waitFor({state:"hidden"});
+  await tab(p,"assets");
+  await profit.waitFor();
+  assert.equal(await profit.textContent(),before);
+  assert.equal((await take()).length,0);
+  assert.equal(await p.locator(".asset-reels").count(),0);
+},{reducedMotion:"no-preference"}));

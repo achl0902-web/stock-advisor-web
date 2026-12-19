@@ -24,7 +24,7 @@ export function stopWatchingAmounts() {
   pending = null;
 }
 
-export function rollAmounts(view, before) {
+export function rollAmounts(view, before = new Map()) {
   stopWatchingAmounts();
   if (!enabled() || !Element.prototype.animate) return;
   // 휴대폰에서 보유 목록이 화면 아래에 있으면 처음 보일 때 한 번만 재생한다.
