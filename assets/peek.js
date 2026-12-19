@@ -21,19 +21,79 @@ function held(code, { views, show }) {
       Number.isFinite(value) ? show(value, v.fx) : "시세 없음", [pl != null ? `<span class="fig tone-${tone(pl)}">${pct(pl)}</span>` : "", !v.compositionUnavailable && weight != null ? `계좌의 ${nf(1).format(weight)}%` : ""].filter(Boolean).join(" · "));
   });
 }
-function fxDisclosure(code, basis, keepOpen) {
+const FX_FOCUS = { usd: "달러 기준", krw: "원화 기준" };
+
+function fxChart(fx, focus) {
+  const rows = [
+    ["usd", "달러 가격", "달러 주당 가격 변화", fx.local, pct(fx.local, 2)],
+    ["fx", "환율", "USD/KRW 변화", fx.currency, pct(fx.currency, 2)],
+    ["cross", "교차효과", "달러 가격과 환율의 교차효과", fx.interaction, pp(fx.interaction, 2)],
+    ["krw", "원화 환산", "원화 환산 주당 가격 변화", fx.translated, pct(fx.translated, 2)],
+  ];
+  const max = Math.max(...rows.map(row => Math.abs(row[3]))) || 1, zero = 72;
+  const bins = rows.map(([, , , value], i) => {
+    const h = 47 * (Math.abs(value) / max);
+    return { x:40 + i * 80, h, tip:value < 0 ? zero + h : zero - h };
+  });
+  const bars = rows.map(([key, , , value], i) => {
+    // One shared zero and linear scale. A hairline marks a sub-pixel endpoint,
+    // not a minimum bar size. Keep the exact displayed value in the HTML legend.
+    const { x, h, tip } = bins[i];
+    return `<g class="pk-fx-bar tone-${tone(value)}" data-fx-bar="${key}">
+      <rect x="${x-21}" y="${Math.min(tip,zero)}" width="42" height="${h}" rx="2"/>
+      ${h < 1.2 ? `<path class="pk-fx-end" d="M${x-8},${tip}H${x+8}"/>` : ""}
+    </g>`;
+  }).join("");
+  const [, , , activeValue, activeLabel] = rows[focus === "krw" ? 3 : 0];
+  return `<figure class="pk-fx-chart${rows.some(row => row[4].length > 9) ? " is-dense" : ""}" aria-label="환율과 주당 가격 변화 비교">
+    <div class="pk-fx-plot" aria-hidden="true">
+      <svg viewBox="0 0 320 144" preserveAspectRatio="none" focusable="false">
+        <path class="pk-fx-grid" d="M0 20H320M0 124H320"/>
+        <path class="pk-fx-zero" d="M0 72H320"/>
+        ${bars}
+      </svg>
+      <span class="pk-fx-axis fig">0</span>
+    </div>
+    <dl class="pk-fx-values">${rows.map(([key, label, spoken, value, formatted], i) =>
+      `<div data-fx-part="${key}" data-fx-negative="${value < 0}" style="--fx-tip:${bins[i].tip + (value < 0 ? 4 : -4)}px"><dt><span aria-hidden="true">${label}</span><span class="sr">${spoken}</span></dt><dd><b class="fig tone-${tone(value)}">${formatted}</b></dd></div>`).join("")}</dl>
+  </figure>
+  <div class="pk-fx-controls">
+    <div class="pk-fx-metric" aria-live="polite" aria-atomic="true">
+      <span data-fx-base>${FX_FOCUS[focus]}</span>
+      <b class="fig tone-${tone(activeValue)}" data-fx-value>${activeLabel}</b>
+    </div>
+    <div class="pk-fx-switch" role="group" aria-label="환율 영향 강조 기준">
+      <button type="button" data-fx-mode="usd" aria-pressed="${focus === "usd"}">달러</button>
+      <button type="button" data-fx-mode="krw" aria-pressed="${focus === "krw"}">원화</button>
+    </div>
+  </div>`;
+}
+
+function setFxFocus(button) {
+  const details = button.closest("[data-peek-fx]"), focus = button.dataset.fxMode;
+  if (!details || (focus !== "usd" && focus !== "krw") || details.dataset.fxFocus === focus) return;
+  const value = details.querySelector(`[data-fx-part="${focus}"] b`), readout = details.querySelector("[data-fx-value]");
+  if (!value || !readout) return;
+  details.dataset.fxFocus = focus;
+  details.querySelector("[data-fx-base]").textContent = FX_FOCUS[focus];
+  readout.className = value.className;
+  readout.textContent = value.textContent;
+  for (const option of details.querySelectorAll("[data-fx-mode]"))
+    option.setAttribute("aria-pressed", String(option === button));
+}
+
+function fxDisclosure(code, basis, kept) {
   if (!basis.priceKeys?.some(k => basis.views.some(v => v.key === k &&
       v.rows.some(x => x.h.symbol === code && x.h.currency === "USD" && x.h.qty > 0)))) return "";
   const fx = fxPriceLayers(state.model.worth, code, basis.pricePeriod);
-  const change = n => `<b class="fig tone-${tone(n)}">${pct(n, 2)}</b>`;
-  return `<details class="pk-fx" data-peek-fx${keepOpen ? " open data-fx-restored" : ""}>
+  const focus = kept?.focus === "krw" ? "krw" : "usd";
+  return `<details class="pk-fx" data-peek-fx data-fx-focus="${focus}"${kept?.open ? " open data-fx-restored" : ""}>
     <summary>환율 영향 <span>종목 가격 기준</span></summary>
     <div class="pk-fx-layers">
       ${fx ? `<p class="hint">${fx.from} → ${fx.to} · 공통 관측일</p>
       ${fx.from !== basis.pricePeriod.from || fx.to !== basis.pricePeriod.to ? `<p class="hint">선택 기간 ${basis.pricePeriod.from} → ${basis.pricePeriod.to} · 두 값이 확인되는 날짜만 비교</p>` : ""}
-      <dl><div><dt>달러 주당 가격 변화</dt><dd>${change(fx.local)}</dd></div>
-      <div><dt>USD/KRW 변화</dt><dd>${change(fx.currency)} <small>${nf(2).format(fx.a.fx)} → ${nf(2).format(fx.b.fx)}원/$</small></dd></div>
-      <div><dt>원화 환산 주당 가격 변화</dt><dd>${change(fx.translated)}</dd></div></dl>
+      ${fxChart(fx, focus)}
+      <p class="pk-fx-rate hint">USD/KRW 기준 환율 <span class="fig">${nf(2).format(fx.a.fx)} → ${nf(2).format(fx.b.fx)}원/$</span></p>
       <p class="hint">달러 가격 배율에 환율 배율을 곱해 환산합니다(교차효과 ${pp(fx.interaction,2)}). 같은 관측일이라도 종가·환율의 시각은 달라 환산값은 참고용입니다. 분할 기준은 평가 이력에 따르며 배당 포함 총수익률, 보유 손익이나 계좌의 환율 노출이 아닙니다.</p>`
       : `<p class="hint">선택 기간에 두 값이 모두 확인된 공통 관측일이 2개 이상 필요합니다.</p>`}
     </div>
@@ -55,11 +115,11 @@ function runsPart(code, failed) {
 }
 const part = (name, html, label = name) => html ? `<section class="pk" data-part="${name}"><h3>${esc(label)}</h3>${html}</section>` : "";
 
-function content(code, dated, failed = false, keepFxOpen = false) {
+function content(code, dated, failed = false, keptFx = null) {
   const m = state.model, q = m.quotes[code], items = levelItems().filter(x => x.code === code);
   const cur = q?.currency || items[0]?.currency || "KRW", name = m.names[code] || items[0]?.name || code;
   const basis = dated ? holdingsShown() : nowShown(), own = held(code, basis), today = todayKST(), past = basis.on;
-  const holding = own.length ? `<ul class="pk-list">${own.join("")}</ul>${dated ? fxDisclosure(code, basis, keepFxOpen) : ""}` : "";
+  const holding = own.length ? `<ul class="pk-list">${own.join("")}</ul>${dated ? fxDisclosure(code, basis, keptFx) : ""}` : "";
   const title = `<h2>${esc(name)}</h2><p><span>${esc(code)}</span>${past ? "<span>현재</span>" : ""}${q?.price != null ? `<b class="fig">${money(q.price, cur)}</b>${q.chg != null && !q.invalid ? `<span class="fig tone-${tone(q.chg)}">${pct(q.chg, 2)}</span>` : ""}<small>${q.barDate ? `${q.invalid ? "지연 종가" : "종가"} ${esc(dayText(q.barDate))}` : "가격일 미확인"}</small>` : `<small class="tone-warn">시세 미확인</small>`}</p>`;
   return { title, html: `<nav class="pk-go" aria-label="이 종목으로 이동"><a href="#/market" data-go="chart">차트에서 보기${icon("next")}</a><a href="#/log/search/${encodeURIComponent(code)}" data-go="log">기록에서 찾기${icon("next")}</a></nav>`
     + (past ? part("보유", holding || `<p class="hint">이 날짜에는 보유하지 않았습니다.</p>`, `${past} 보유`) : "")
@@ -89,9 +149,14 @@ export function bindPeek(complete) {
   };
   const refill = ({ code, dated, body }, failed, selection) => {
     const fx = body.querySelector("[data-peek-fx]");
-    const focused = fx?.querySelector("summary") === document.activeElement;
-    refillSheet(content(code, dated, failed, fx?.open), selection);
-    if (focused) body.querySelector("[data-peek-fx] summary")?.focus({ preventScroll: true });
+    const active = document.activeElement;
+    const focused = fx?.contains(active) ? (active.dataset.fxMode || "summary") : null;
+    refillSheet(content(code, dated, failed, fx ? { open: fx.open, focus: fx.dataset.fxFocus } : null), selection);
+    if (focused) {
+      const next = body.querySelector("[data-peek-fx]");
+      const control = focused === "summary" ? null : next?.querySelector(`[data-fx-mode="${focused}"]`);
+      (control || next?.querySelector("summary"))?.focus({ preventScroll: true });
+    }
   };
   const open = (code, from, dir = 0) => {
     const dated = !!from.closest(".asset-workspace");
@@ -103,6 +168,8 @@ export function bindPeek(complete) {
       }, { capture: true });
     }
     body.onclick = e => {
+      const choice = e.target.closest("[data-fx-mode]");
+      if (choice) { setFxFocus(choice); return; }
       const a = e.target.closest('a[href^="#/"]');
       if (!a) return;
       e.preventDefault(); e.stopPropagation();
