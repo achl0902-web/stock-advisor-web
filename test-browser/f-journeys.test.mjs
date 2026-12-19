@@ -328,7 +328,7 @@ const cases=[
     await market(p,o);assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
     const old=await p.locator(".fresh").innerText();
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
-    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor({timeout:5000});
+    await p.getByRole("button",{name:"갱신 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
     assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));

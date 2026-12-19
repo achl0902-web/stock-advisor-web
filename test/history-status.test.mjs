@@ -7,8 +7,8 @@ const bundle = readFileSync(new URL("../src/chart-app.jsx", import.meta.url), "u
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
 
 test("시세 완료시각과 자산 이력 완료시각을 독립적으로 보여준다", () => {
-  assert.match(bundle, /시세 \$\{formatUpdateTime\(t\.asof\)\} 완료/);
-  assert.match(bundle, /자산 이력 \$\{formatUpdateTime\(t\.history_asof\)\} 완료/);
+  assert.match(bundle, /시세 수집 \$\{formatUpdateTime\(t\.asof\)\}/);
+  assert.match(bundle, /자산 이력 \$\{formatUpdateTime\(t\.history_asof\)\}/);
   assert.match(bundle, /historyIsPrevious\(t\)/);
   assert.match(bundle, /자산 이력 갱신 대기/);
   assert.match(bundle, /className: "fresh-times"/);

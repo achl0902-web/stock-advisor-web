@@ -630,11 +630,13 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   rows = rows.slice(lead);
   // 최신 계좌 평가액이 하나라도 누락되면 과거 총액과 섞지 않는다.
   const activeKeys = keys.filter(k => first[k] >= 0);
+  let liveEnd = false; // Existing endpoint uses current quotes, even if it has today's dated slot.
   if (verifiedLive && now && end >= worth.t.at(-1) && activeKeys.length &&
       activeKeys.every(k => Number.isFinite(now[k]))) {
     const by = Object.fromEntries(activeKeys.map(k => [k, now[k]]));
     if (rows.at(-1).t === today) rows.at(-1).by = { ...rows.at(-1).by, ...by };
     else rows.push({ t: "지금", by, fl: {} });
+    liveEnd = true;
   }
   // 생긴 계좌 중 하나라도 그날 값이 비면 그날 합계도 비운다
   const total = by => { const v = Object.values(by); const sum = v.reduce((a, b) => a + b, 0); return v.length && v.every(Number.isFinite) && Number.isFinite(sum) ? sum : null; };
@@ -677,7 +679,8 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
     .filter(m => chartDays.has(m.t));
   const coverage = keys.filter(k=>lifecycle[k] && lifecycle[k].first>startAt)
     .map(k=>({key:k,from:worth.t[lifecycle[k].first]}));
-  return { points, marks, sum, ...(coverage.length ? {coverage} : {}), ...(archiveGaps.size ? {archiveGaps:[...archiveGaps]} : {}) };
+  return { points, marks, sum, ...(liveEnd && i1 === points.length - 1 ? {liveEnd} : {}),
+    ...(coverage.length ? {coverage} : {}), ...(archiveGaps.size ? {archiveGaps:[...archiveGaps]} : {}) };
 }
 
 /* ---------- 관심가·일정 (config/price_alerts.json) ---------- */

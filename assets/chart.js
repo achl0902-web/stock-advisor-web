@@ -71,9 +71,9 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   // Exact positions come from this chart's existing coordinate system.
   let depthOverlay = "";
   if (depth?.state === "ok" && depth.percent < 0) {
-    const {high, low} = depth;
-    const px=x(high).toFixed(1), tx=x(low).toFixed(1), py=y(points[high].v).toFixed(1), ty=y(points[low].v).toFixed(1);
-    const segment = Array.from({length: low-high+1}, (_,k)=>k+high);
+    const {high, end} = depth;
+    const px=x(high).toFixed(1), tx=x(end).toFixed(1), py=y(points[high].v).toFixed(1), ty=y(points[end].v).toFixed(1);
+    const segment = Array.from({length: end-high+1}, (_,k)=>k+high);
     depthOverlay = `<g class="valuation-depth" aria-hidden="true"><path class="depth-area" d="${path(segment)}L${tx},${py}Z"/><path class="depth-line" d="M${px},${py}H${tx}V${ty}"/></g>`;
   }
   const zeroDock = commonZero && points.length >= 2 && points[0].v === 0 && points[0].p === 0

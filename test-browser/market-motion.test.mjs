@@ -69,7 +69,7 @@ test("시장 갱신 캡슐은 새 게시의 실제 시세 반영만 완료로 �
     const initialWidth = await width();
     await button.click();
     await page.locator('.refresh-capsule[data-refresh-mode="pending"]').waitFor();
-    assert.match(await capsule.innerText(), /수집 중/);
+    assert.match(await capsule.innerText(), /갱신 중/);
     assert.ok(Math.abs(await width()-initialWidth) <= 1, "iPhone: pending must not push the header to another line");
     assert.doesNotMatch(await capsule.innerText(), /완료/);
     await page.waitForFunction(() => document.querySelector(".selected-price b")?.innerText.includes("171"));

@@ -23,7 +23,7 @@ function heat(market, collected_at) {
 const heatTree = (kr, us) => ({ "heatmap-kr.json": heat("KR", kr), "heatmap-us.json": heat("US", us) });
 
 // A fake GitHub holding the two data branches and the runner's runs.
-function github({ runs = [], failBlobOnce = null } = {}) {
+function github({ runs = [], failBlobOnce = null, receipt = 200 } = {}) {
   const blobs = new Map(), trees = new Map(), heads = {}, calls = [];
   const commit = (branch, files) => {
     const rows = Object.entries(files).map(([path, doc]) => {
@@ -55,7 +55,7 @@ function github({ runs = [], failBlobOnce = null } = {}) {
       return new Response(blobs.get(id), { status: 200 });
     }
     if (path === WORKFLOW + "/runs?per_page=10") return json(200, { workflow_runs: runs });
-    if (path === WORKFLOW + "/dispatches") return json(200, { workflow_run_id: 7 });
+    if (path === WORKFLOW + "/dispatches") return json(receipt, { workflow_run_id: 7 });
     if (/\/actions\/runs\/\d+$/.test(path)) return json(200, { id: +path.split("/").pop(), status: "in_progress" });
     return json(404, {});
   };
@@ -90,4 +90,33 @@ test("히트맵 파일을 한 번 못 읽어도 같은 게시 커밋을 다시 �
   const gh = github({ failBlobOnce: "heatmap-kr.json" });
   assert.deepEqual(await refresh(gh), { board: "done", KR: "done", US: "done" });
   assert.equal(posts(gh), 1);
+});
+
+test("실행 ID 없는 접수는 게시 대기이고 이미 진행 중인 요청을 중복 실행하지 않는다", async () => {
+  const gh = github({receipt:204});
+  globalThis.localStorage = { getItem: () => JSON.stringify({ owner:"achl0902-web", repo:"stock-advisor", token:TOKEN }) };
+  let publish;
+  const waiting = new Promise(resolve => { publish = resolve; });
+  const job = createPublicationRefresh({sleep:async()=>{ await waiting; gh.publish(); }, attempts:2, kind:"owner"});
+  let pending, ready;
+  const waitingSignal = new Promise(resolve=>{ ready=resolve; });
+  const observations=[];
+  job.subscribe((status, docs, phase)=>{
+    observations.push({phase, board:status.board?.state, published:!!docs.board});
+    if (phase==="waiting") { pending=status.board?.state; ready(); }
+  });
+  const first = job.start({token:TOKEN});
+  const second = job.start({token:TOKEN});
+  assert.equal(first,second);
+  try {
+    await waitingSignal;
+    assert.equal(pending,"pending");
+    assert.equal(job.busy,true);
+    assert.ok(observations.some(x=>x.phase==="requesting" && !x.published));
+    assert.equal(observations.some(x=>x.published),false);
+    assert.equal(posts(gh),1);
+    assert.equal(gh.calls.some(x=>/GET .*\/actions\/runs\/\d+$/.test(x)),false);
+  } finally { publish(); await first; }
+  assert.equal(job.busy,false);
+  assert.deepEqual(observations.at(-1),{phase:"waiting",board:"done",published:true});
 });

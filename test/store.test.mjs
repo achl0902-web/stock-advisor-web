@@ -91,6 +91,14 @@ test("worthSeries: 입출금을 뺀 투자손익·수익률, 기간 중 생긴 �
   assert.deepEqual(worthSeries(worth, "a", { from: "2026-11-03", to: "2026-11-03" }, null, "2026-11-04").sum,
     { from: "2026-11-02", to: "2026-11-03", base: 120, end: 230, flows: 100, principal: 220, pnl: 10, rate: 10 / 220 * 100 });
   const live = worthSeries(worth, "a", {}, { a: 250 }, "2026-11-05", { verifiedLive: true });
+  assert.equal(live.liveEnd, true);
+  const sameDate = worthSeries(worth, "a", {}, { a: 250 }, worth.t.at(-1), { verifiedLive: true });
+  assert.equal(sameDate.liveEnd, true, "the live amount can replace the last dated slot");
+  assert.equal(sameDate.sum.to, worth.t.at(-1));
+  assert.equal(sameDate.sum.end, 250);
+  const historical = worthSeries(worth, "a", {to:worth.t[1]}, {a:250}, "2026-11-05", {verifiedLive:true});
+  assert.equal(historical.liveEnd, undefined);
+  assert.equal(historical.sum.to, worth.t[1]);
   assert.equal(live.points.at(-1).t, "지금");
   assert.equal(live.sum.pnl, 50);
   // 그 계좌가 생기기 전 날은 앞에서 잘라 낸다

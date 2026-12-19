@@ -351,7 +351,7 @@ test("새로 불러오기: 같은 문서의 자산·오늘이 시장의 새 가�
     await tab(p,"sise");
     const refresh=p.getByRole("button",{name:"새로 불러오기",exact:true});
     await refresh.click();
-    await p.getByRole("button",{name:"수집 중",exact:true}).waitFor();
+    await p.getByRole("button",{name:"갱신 중",exact:true}).waitFor();
     await refresh.waitFor();
     assert.equal(mock.seen.filter(r=>r.method==="POST").length,1);
     const requests=mock.seen.length;

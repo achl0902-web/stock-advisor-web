@@ -154,10 +154,10 @@ function useBoardData() {
       }
       d.current = new GithubBoard(S);
       d.current.requestRefresh = () => !window.saFamily && collect();
-      const unlisten = owner.subscribe((status, docs) => {
+      const unlisten = owner.subscribe((status, docs, phase) => {
         const board = d.current, pair = status.board?.state === "done" ? docs.board : null;
         if (pair && board?.seed(pair)) y(board).catch(() => {});
-        setOwnerResult({ status, docs });
+        setOwnerResult({ status, docs, phase });
       });
       // 판단 일지 안의 시장 탭: 방금 읽은 수집분을 먼저 그리고 새 게시는 그 위에서 확인한다.
       const seed = window.saShell?.seed();
@@ -944,19 +944,13 @@ function StockBoardApp() {
                     className: "fresh-times",
                     children: [
                       jsx("span", {
-                        children: a
-                          ? `시세 ${formatUpdateTime(t.asof)} · ${a}`
-                          : t.stale_quotes?.length
-                            ? `시세 ${formatUpdateTime(t.asof)} 수집 · ${t.stale_quotes.length}종목 지연`
-                            : t.errors?.length
-                              ? `시세 ${formatUpdateTime(t.asof)} 수집 · 일부 실패 ${t.errors.length}건`
-                              : i
-                                ? `시세 ${formatUpdateTime(t.asof)} · 기존 데이터`
-                                : `시세 ${formatUpdateTime(t.asof)} 완료`,
+                        children: `시세 수집 ${formatUpdateTime(t.asof)}${t.stale_quotes?.length
+                          ? ` · ${t.stale_quotes.length}종목 지연`
+                          : t.errors?.length ? ` · 일부 실패 ${t.errors.length}건` : i ? " · 기존 데이터" : ""}`,
                       }),
                       jsx("span", {
                         children: Number.isFinite(Date.parse(t.history_asof))
-                          ? `자산 이력 ${formatUpdateTime(t.history_asof)} 완료${historyIsPrevious(t) ? " · 이전 수집분" : ""}`
+                          ? `자산 이력 ${formatUpdateTime(t.history_asof)}${historyIsPrevious(t) ? " · 이전 수집분" : ""}`
                           : "자산 이력 갱신 대기",
                       }),
                     ],
@@ -974,7 +968,7 @@ function StockBoardApp() {
         ],
       }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
-      ownerResult && jsx(PublicationStatus, { result: ownerResult, renderedAsOf: t.asof }),
+      jsx(PublicationStatus, { result: ownerResult, busy: a, renderedAsOf: t.asof }),
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
