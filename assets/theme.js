@@ -12,9 +12,7 @@
     { id: "editorial", label: "에디토리얼", base: "#f5f2ec", panel: "#fbf9f5", accent: "#1a1a18" },
     { id: "obsidian", label: "옵시디언", base: "#101011", panel: "#1B1B1D", accent: "#DAC7A2" },
     { id: "silver", label: "실버", base: "#F1F4F8", panel: "#FFFFFF", accent: "#334A60" },
-    { id: "swiss", label: "A 스위스", base: "#FFFFFF", panel: "#FAFAFA", accent: "#101010" },
-    { id: "grain", label: "B 그레인", base: "#F8F6EB", panel: "#FCFBF3", accent: "#13523C" },
-    { id: "folio", label: "C 폴리오", base: "#0D1016", panel: "#16191F", accent: "#DCE7FF" },
+    { id: "folio", label: "스틸블루", base: "#0D1016", panel: "#16191F", accent: "#DCE7FF" },
   ];
   var LEGACY = { black: "graphite", cobalt: "midnight", espresso: "stone", storm: "graphite" };
   var byId = function (id) { return THEMES.filter(function (t) { return t.id === id; })[0]; };
