@@ -233,15 +233,15 @@
   --warn: #604100; --virtual: #563282;
 }
 :root[data-palette="folio"] {
-  --bloom: radial-gradient(ellipse 63% 52% at 102% 4%, #B3D5BD, transparent 95%),
-           radial-gradient(ellipse 55% 36% at 0% 45%, #CBE4D0, transparent);
-  color-scheme: light;
-  --bg: #F4F5EE; --panel: #FCFCF7; --raised: #E6EADF;
-  --ink: #111E19; --sub: #35463D; --dim: #34463B; --flat: #34463B;
-  --line: #C5CEC5; --grid: #E1E7DF; --line-strong: #5D6D63;
-  --accent: #172F26; --accent-ink: #FFFFFF; --focus: #172F26; --print-mark: #136A4C;
-  --up: #B32B25; --down: #2054AB; --up-ink: #911E19; --down-ink: #123D88;
-  --warn: #604100; --virtual: #563282;
+  --bloom: radial-gradient(ellipse 63% 52% at 102% 4%, #283D59, transparent 95%),
+           radial-gradient(ellipse 55% 36% at 0% 45%, #222635, transparent);
+  color-scheme: dark;
+  --bg: #0D1016; --panel: #16191F; --raised: #1D2026;
+  --ink: #F6F8FD; --sub: #C3C5CA; --dim: #C3C5CA; --flat: #C3C5CA;
+  --line: #3C3E44; --grid: #22252B; --line-strong: #9DA0A5;
+  --accent: #DCE7FF; --accent-ink: #0D1016; --focus: #DCE7FF; --print-mark: #B3CCFF;
+  --up: #CC4B40; --down: #3C72C6; --up-ink: #FFAAA4; --down-ink: #ADD3FF;
+  --warn: #FFD27A; --virtual: #E2C6FF;
 }
 
 :root:is([data-palette="swiss"], [data-palette="grain"], [data-palette="folio"]) {
@@ -377,9 +377,9 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
   background-image: linear-gradient(176deg, color-mix(in srgb, var(--ink) 3%, transparent), transparent 54px);
 }
 /* 캔들 현재가표는 흰 글자 고정. 숫자와 가는 추세선은 밝은 잉크를 쓴다. */
-:root[data-palette="obsidian"] .fnc-up { color: var(--up-ink); }
-:root[data-palette="obsidian"] .fnc-down { color: var(--down-ink); }
-:root[data-palette="obsidian"] :is(.w-spark,.tick-spark) { --up: var(--up-ink); --down: var(--down-ink); }
+:root:is([data-palette="obsidian"],[data-palette="folio"]) .fnc-up { color: var(--up-ink); }
+:root:is([data-palette="obsidian"],[data-palette="folio"]) .fnc-down { color: var(--down-ink); }
+:root:is([data-palette="obsidian"],[data-palette="folio"]) :is(.w-spark,.tick-spark) { --up: var(--up-ink); --down: var(--down-ink); }
 
 /* 실버 · 얇은 그리드와 은빛 조작면 */
 :root[data-palette="silver"] .asset-header .fig.total {

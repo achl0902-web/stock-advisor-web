@@ -14,7 +14,7 @@
     { id: "silver", label: "실버", base: "#F1F4F8", panel: "#FFFFFF", accent: "#334A60" },
     { id: "swiss", label: "A 스위스", base: "#FFFFFF", panel: "#FAFAFA", accent: "#101010" },
     { id: "grain", label: "B 그레인", base: "#F8F6EB", panel: "#FCFBF3", accent: "#13523C" },
-    { id: "folio", label: "C 폴리오", base: "#F4F5EE", panel: "#FCFCF7", accent: "#172F26" },
+    { id: "folio", label: "C 폴리오", base: "#0D1016", panel: "#16191F", accent: "#DCE7FF" },
   ];
   var LEGACY = { black: "graphite", cobalt: "midnight", espresso: "stone", storm: "graphite" };
   var byId = function (id) { return THEMES.filter(function (t) { return t.id === id; })[0]; };

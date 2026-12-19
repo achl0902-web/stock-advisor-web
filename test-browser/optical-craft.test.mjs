@@ -165,7 +165,7 @@ test("실버·옵시디언·스위스·그레인·폴리오: 실제 메뉴 선�
   const total=p.locator(".asset-header .fig.total").first();
   await total.waitFor();
   const amount=await total.textContent();
-  for(const [id,label,scheme,base] of [["silver","실버","light","#F1F4F8"],["obsidian","옵시디언","dark","#101011"],["swiss","A 스위스","light","#FFFFFF"],["grain","B 그레인","light","#F8F6EB"],["folio","C 폴리오","light","#F4F5EE"]]){
+  for(const [id,label,scheme,base] of [["silver","실버","light","#F1F4F8"],["obsidian","옵시디언","dark","#101011"],["swiss","A 스위스","light","#FFFFFF"],["grain","B 그레인","light","#F8F6EB"],["folio","C 폴리오","dark","#0D1016"]]){
     await opener.click();
     await menu.getByRole("menuitemradio",{name:label}).click();
     for(const refresh of [false,true]){
