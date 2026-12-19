@@ -566,6 +566,13 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .rung-controls button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--line);
   border-radius: 6px; color: var(--ink); background: var(--raised); font: inherit; text-align: left; }
 .rung-controls small { color: var(--sub); margin-inline-start: .5em; font-variant-numeric: tabular-nums; }
+.rung-details { margin-block: 12px 8px; padding-block-start: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.rung-details-title { margin: 0; font-size: 13px; font-weight: 700; }
+.rung-details ul { list-style: none; margin: 0; padding: 0; }
+.rung-details li { display: grid; gap: 2px; min-width: 0; padding: 6px 0; }
+.rung-details li + li { border-top: 1px solid var(--line); }
+.rung-details-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.rung-details-meta b { font-variant-numeric: tabular-nums; }
 .selected-extended { grid-column: 1 / -1; border-top: 1px solid var(--line); min-width: 0; }
 .selected-extended summary { min-height: 44px; cursor: pointer; padding: 8px 0; align-content: center; }
 .selected-extended summary strong { font-family: var(--font-fig); font-variant-numeric: tabular-nums; margin-inline-start: .65em; }
