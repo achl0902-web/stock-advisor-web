@@ -209,6 +209,13 @@ if (window.saShell) window.saShell.ownerRefresh = ownerRefresh;
 ownerRefresh.subscribe((status, docs) => {
   const states = Object.values(status), isPending = states.some(item => item.state === "pending");
   if (status.board?.state === "done") applyPair(docs.board);
+  // Market publication can finish before the independent foreground repository read.
+  // Apply the validated pair immediately, but only the read can end its pending header.
+  if (!isPending && booting) {
+    setSync("불러오는 중", "busy");
+    syncEl.title = "저장소 기록을 불러오는 중이에요.";
+    return;
+  }
   setSync(isPending ? "시장 데이터 갱신 중" : states.every(item => item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지",
       isPending ? "busy" : "");
   syncEl.title = states.filter(item => item.state !== "pending").map(item => item.text).join(" · ") || "시세판·평가손익·국내외 히트맵을 확인 중이에요.";
@@ -373,7 +380,9 @@ document.getElementById("refresh").addEventListener("click", () => {
   const shown = state.model?.boardAt ? {snapshot:{asof:state.model.boardAt, history_asof:latestPair?.snapshot?.history_asof}} : null;
   // 저장소 기록(판단·장부)을 다시 읽고, 시세판·히트맵은 새 수집을 요청한다.
   boot();
-  if (cfg?.token) ownerRefresh.start(cfg, { board: shown })?.catch(() => setSync("갱신 실패 · 기존 데이터 유지", "off"));
+  if (cfg?.token) ownerRefresh.start(cfg, { board: shown })?.catch(() => {
+    if (!booting) setSync("갱신 실패 · 기존 데이터 유지", "off");
+  });
 });
 document.getElementById("settings-link").innerHTML = icon("gear");
 document.addEventListener("visibilitychange", () => {
