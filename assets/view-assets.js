@@ -1,6 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
+import { snapshotAmounts, rollAmounts, stopWatchingAmounts } from "./asset-motion.js";
 import { snapshotLine, moveLine } from "./chart-motion.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
@@ -279,11 +280,13 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     redraw();
   }));
   if (accounts) view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
+    const before = snapshotAmounts(view);
     unit = btn.dataset.unit;
     view.querySelectorAll("[data-unit]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
     view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw, Number(x.dataset.fx)); }); // 합계·계좌·종목 평가액
     holds?.();
     redraw();
+    rollAmounts(view, before);
   }));
   // 프리셋 상태 변경은 한 함수에서만 한다. 숨긴 원본 버튼과 도크 버튼이
   // 같은 함수를 부르므로, 도크 버튼이 원본 버튼을 대신 눌러 줄 필요가 없다.
@@ -407,7 +410,11 @@ function readDay(p) {
     const s = document.createElement("i"); s.textContent = text; if (cls) s.className = cls;
     el.replaceChildren(s);
   };
-  resting ||= [];
+  if (!resting) {
+    // 차트를 바로 짚었다 떼더라도 읽기 전의 중간 프레임으로 돌아가지 않는다.
+    box.querySelector("[data-actual-total] .asset-reels")?.getAnimations({ subtree: true }).forEach(a => a.finish());
+    resting = [];
+  }
   box.classList.add("is-reading");
   const day = p.t === "지금" ? "지금" : p.t;
   put(virtual ? "[data-virtual-total]" : "[data-actual-total]", cur === "USD" ? usdShort(p.v) : p.v >= 1e8 ? `${(p.v / 1e8).toFixed(2)}억원` : krwShort(p.v)); // 끄는 동안 자릿수가 들쭉날쭉하지 않게 둘째 자리까지
@@ -608,6 +615,7 @@ function accountPanel(v, keys, live, now, controls) {
 }
 function refreshPanel(panel, v, keys) {
   if (!panel || !v) return;
+  stopWatchingAmounts();
   panel.dataset.key=v.key;
   panel.querySelector(".asset-header").innerHTML=assetHeader(v,keys);
   panel.querySelector("[data-hold]").innerHTML=holdBlock(v);
@@ -729,6 +737,7 @@ function worthNote(keys) {
 
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
 function renderGroup() {
+  const before = snapshotAmounts(view);
   const fam = !!window.saFamily;
   const options = activeKeys();
   restoreMarketHandoff(options);
@@ -755,6 +764,7 @@ function renderGroup() {
   comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
   const redrawSelection = button => {
+    const previous = snapshotAmounts(view);
     moving = "values";
     keys = selectedKeys();
     live = keys.map(accountView);
@@ -773,6 +783,7 @@ function renderGroup() {
     // 도크 안에 있는 계좌 선택이 진행 중이면, 바뀐 요약·보유 높이에 맞춰
     // 페이지 스크롤을 보정하지 않는다.
     if (button.closest(".period-dock")) redraw(); else keepPlace(redraw);
+    rollAmounts(view, previous);
   };
   view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {
     const k = button.dataset.compareKey;
@@ -799,6 +810,7 @@ function renderGroup() {
   periodDock();
   bindRange();
   drawTrends();
+  rollAmounts(view, before);
 }
 
 // 도크 실제 높이에 맞춰 하단 여백을 잡는다. 고정 210px은 설정 패널이
@@ -813,6 +825,7 @@ function syncDockHeight() {
   root.style.setProperty("--period-dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
 }
 export function clearPeriodDock() {
+  stopWatchingAmounts();
   dockHeightObserver?.disconnect(); dockHeightObserver = null;
   const root = document.documentElement;
   root.classList.remove("has-period-dock");

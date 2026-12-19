@@ -655,6 +655,18 @@ details.rung { display: block; }
    Keep the holdings container query off ancestors of the fixed range controls. */
 .accounts .asset-workspace { container: none; min-width: 0; padding-block: 0 24px; }
 .asset-workspace .asset-header { display: grid; gap: 4px; margin: 0 0 12px; }
+/* 금액의 원래 글자가 너비·기준선을 정한다. 롤러는 읽기·선택·터치 대상에서 제외한다. */
+.asset-reels { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .asset-roll { position: relative; display: inline-block; }
+  .asset-roll > :first-child { opacity: 0; }
+  .asset-roll > .asset-reels {
+    display: flex; position: absolute; inset: 0; overflow: hidden; white-space: pre;
+    pointer-events: none; user-select: none; -webkit-user-select: none;
+  }
+  .asset-reels > span { flex: none; height: 100%; }
+  .asset-reels > span::before { content: attr(data-reel); }
+}
 .asset-header .asset-scope { font-size: 17px; line-height: 1.4; font-weight: 650; }
 .asset-header .account-selection { margin: 0; color: var(--sub); font-size: 14px; font-weight: 500; }
 .asset-basis,.asset-period-label { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
