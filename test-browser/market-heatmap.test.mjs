@@ -4,6 +4,7 @@ import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { addHeatmap } from "../test/fixtures/heatmap.mjs";
 import { marketWires } from "../test/fixtures/market-heatmap.mjs";
+import { palettes } from "../test/fixtures/palettes.mjs";
 
 // 2026-12-17 10:00 KST: 국내 장중, 미국 장 마감 뒤. 국내 자료는 전날 종가라 오래됐다.
 const NOW = "2026-12-17T01:00:00Z";
@@ -161,3 +162,64 @@ test("히트맵 섹터 포털·시장 폭 리본은 초점과 실제 수치를 �
     await focused(p, sector);
     assert.deepEqual(await p.evaluate(() => window.heatMotionEvidence), []);
   }, { reducedMotion: "no-preference" }));
+
+
+test("면적과 색 설명: 지도를 바꾸지 않고 동일 면적 대체를 명시하며 키보드와 동작 줄이기를 지원한다", { timeout: 90_000 }, () =>
+  market(async (p, h, io) => {
+    const map = h.locator(".heat-nested");
+    const readGeometry = () => h.locator(".nested-stock").evaluateAll(els =>
+      els.map(e => [e.dataset.symbol, e.getAttribute("style")]));
+    await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
+    assert.equal(await map.getAttribute("data-area"), "cap");
+    const positions = await readGeometry(), reads = io.seen.length;
+    const counts = await h.locator(".heat-breadth .heat-counts b").allTextContents();
+    const button = h.getByRole("button", { name: "히트맵 정보" });
+    const panel = h.getByRole("region", { name: "히트맵 데이터 기준과 출처" });
+    await button.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await button.getAttribute("aria-expanded"), "true");
+    const area = panel.locator('[data-meaning="area"]'), color = panel.locator('[data-meaning="color"]');
+    assert.match(await area.innerText(), /면적 · 시가총액 비례\s+합성 시가총액/);
+    assert.match(await color.innerText(), /색 · 종목 등락률\s+하락 · 보합 · 상승/);
+    assert.match(await area.evaluate(e => getComputedStyle(e).animationName), /heat-meaning-in/);
+    assert.deepEqual(await readGeometry(), positions);
+    assert.deepEqual(await h.locator(".heat-breadth .heat-counts b").allTextContents(), counts);
+    assert.equal(io.seen.length, reads);
+
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await area.evaluate(e => getComputedStyle(e).animationName), "none");
+    for (const palette of palettes) {
+      await p.evaluate(theme => window.saTheme.set(theme), palette);
+      assert.equal(await p.locator("html").getAttribute("data-palette"), palette);
+      for (const key of [area, color]) {
+        assert.ok(await key.evaluate(e => e.scrollWidth <= e.clientWidth + 1), palette);
+      }
+    }
+
+    // A partial index uses the existing floor; a missing quote must not
+    // count towards breadth or look like zero return.
+    await choose(h, "나스닥 100");
+    assert.equal(await map.getAttribute("data-area"), "cap");
+    assert.match(await area.innerText(), /면적 · 시가총액 비례.*합성 시가총액.*시총을 모르는 종목은 지수 내 가장 작은 시총과 같은 크기/s);
+    assert.match(await color.innerText(), /종목 등락률/);
+    assert.equal(await h.locator(".nested-stock.is-missing").count(), 1);
+    assert.equal((await h.locator(".heat-breadth .heat-counts b").allTextContents()).map(Number).reduce((a,b)=>a+b,0), 19);
+    await choose(h, "코스닥 150");
+    assert.match(await area.innerText(), /면적 · 동일 면적\s+시총 비중 없이 종목별 면적을 같게 표시합니다/);
+    assert.match(await panel.innerText(), /섹터·지수 등락률: 동일가중 평균/);
+    assert.equal(await h.locator(".nested-stock").count(), 30);
+    await button.focus();
+    await p.keyboard.press("Escape");
+    assert.equal(await button.getAttribute("aria-expanded"), "false");
+    assert.equal(await panel.count(), 0);
+    await focused(p, button);
+    await button.tap();
+    assert.equal(await button.getAttribute("aria-expanded"), "true");
+  }, { width: 320, reducedMotion: "no-preference", wires: (() => {
+    const wires = marketWires({
+      kr: { collectedAt: "2026-12-17T00:55:00Z", tradeDate: "2026-12-17", session: "open" },
+      us: { missing: ["NC0"] },
+    });
+    for (const id of wires.KR.indexes.kosdaq150.members) wires.KR.securities[id].cap = null;
+    return wires;
+  })() }));

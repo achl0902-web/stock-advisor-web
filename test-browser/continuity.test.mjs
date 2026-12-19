@@ -370,7 +370,10 @@ test("새로 불러오기: 같은 문서의 자산·오늘이 시장의 새 가�
 // Freeze idle scheduling and pause the first read of each operation before
 // network I/O. This reproduces both settlement orders without timer guesses.
 for (const mode of ["idle-first", "foreground-first", "foreground-already-running", "obsolete-idle-error"]) {
-  test(`다시 읽기가 연결을 소유한다: ${mode}`, { timeout: 60000 }, () => stage({ gift: true }, async ({ page:p, origin, mock, ctx }) => {
+  test(`다시 읽기가 연결을 소유한다: ${mode}`, { timeout: 60000 }, () => stage({
+    gift: true,
+    onPublish: mode === "idle-first" ? snapshot => { snapshot.watch[0].last = 171; } : undefined,
+  }, async ({ page:p, origin, mock, ctx }) => {
     await ctx.addInitScript(() => {
       const idle = [];
       window.requestIdleCallback = cb => idle.push(cb);
@@ -392,9 +395,10 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     const gates = await p.evaluate(async () => {
       const {state} = await import("/assets/store.js");
       const fetchHere = window.fetch.bind(window), reads = [];
-      const control = window.foregroundReadTest = {state, reads, first:state.model, startedRefresh:false};
+      const control = window.foregroundReadTest = {state, reads, first:state.model, startedRefresh:false, publishedBoard:false};
       window.saShell.ownerRefresh.subscribe(status => {
         if (status.board?.state === "pending") control.startedRefresh = true;
+        if (status.board?.state === "done") control.publishedBoard = true;
       });
       window.fetch = async (url,opts) => {
         if (new URL(url,location.href).pathname === "/repos/achl0902-web/stock-advisor/commits") {
@@ -438,17 +442,26 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
       const began = broken ? null : p.waitForRequest(r=>r.url().includes("/commits?per_page=1"));
       await take(0,broken);
       await began;
+      if (mode === "idle-first") {
+        // Let market data actually reach the current model while the foreground
+        // repository read remains held by its independent fetch gate.
+        await p.waitForFunction(() => window.foregroundReadTest.publishedBoard && !window.saShell.ownerRefresh.busy);
+        assert.equal(await p.evaluate(() => window.foregroundReadTest.state.model.quotes["SYN-A"].price),171);
+      }
       await p.waitForLoadState("networkidle");
       assert.equal(await p.evaluate(()=>{
         const c=window.foregroundReadTest;
         return c.state.repo===c.owner && c.state.model===c.first;
       }),true);
-      assert.equal(await p.locator("#sync i.busy").count(),1);
+      assert.equal(await p.locator("#sync i.busy").count(),1,"전경 읽기가 끝나기 전 시장 게시 완료가 헤더를 지우면 안 된다");
       await take(1);
       await expectForeground();
     }
     await p.waitForLoadState("networkidle");
     await expectForeground();
+    if (mode === "idle-first") {
+      assert.equal(await p.evaluate(() => window.foregroundReadTest.state.model.quotes["SYN-A"].price),171);
+    }
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await from.getAttribute("aria-valuetext"),date);

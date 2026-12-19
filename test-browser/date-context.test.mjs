@@ -146,3 +146,35 @@ test("달력의 코드·스타일·거래내역은 오늘에서 펼치기 전까
   assert.equal(hasBooks(),true);
   assert.equal(new Set(calendarFiles.map(url=>new URL(url).pathname)).size,3);
 }));
+
+const clockRaw = structuredClone(extraRaw);
+clockRaw["reports/events.json"].items.push({
+  date,title:"합성 고용 발표",kind:"jobs",time:"04:30",status:"scheduled",url:"https://www.bls.gov/schedule/news_release/bls.ics",
+});
+test("발표의 KST 날짜를 유지하면서 검증된 현지 시각만 펼친다 (320px)",{timeout:60000},()=>stage(320,async({p,origin})=>{
+  await p.goto(origin+"/log.html#/today");
+  const events = p.locator("[data-today-events]");
+  const row = events.locator(".today-order").filter({hasText:"합성 고용 발표"});
+  const disclosure = row.locator(".event-clock"), trigger = disclosure.locator("summary");
+  const local = disclosure.locator(".event-clock-local");
+  await trigger.waitFor();
+  assert.match(await trigger.innerText(),/2026-12-02 04:30 KST/);
+  assert.equal(await local.isVisible(),false);
+  assert.ok(await trigger.evaluate(el=>el.getBoundingClientRect().height>=44));
+  await trigger.tap();
+  assert.equal(await local.isVisible(),true);
+  assert.match(await local.innerText(),/2026-12-01 14:30 GMT-5 · America\/New_York/);
+  assert.equal(await local.evaluate(el=>getComputedStyle(el).animationName),"none");
+  assert.equal(await row.getByRole("link",{name:"원문"}).getAttribute("href"),"https://www.bls.gov/schedule/news_release/bls.ics");
+  assert.equal(await events.locator(".today-order").filter({hasText:"잠정 실적"}).locator(".event-clock").count(),0);
+  const panel=p.locator("[data-date-calendar]");
+  await panel.locator(":scope > summary").tap();
+  const dayClock=panel.locator("[data-day-body] .day-row").filter({hasText:"합성 고용 발표"}).locator(".event-clock");
+  await dayClock.locator("summary").press("Enter");
+  assert.match(await dayClock.locator(".event-clock-local").innerText(),/2026-12-01 14:30/);
+  assert.match(await panel.locator("[data-day-label]").innerText(),/2026년 12월 2일/);
+  assert.equal(await dayClock.locator("summary").evaluate(el=>document.activeElement===el),true);
+  await dayClock.locator("summary").press("Space");
+  assert.equal(await dayClock.locator(".event-clock-local").isVisible(),false);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320);
+},{extraRaw:clockRaw}));

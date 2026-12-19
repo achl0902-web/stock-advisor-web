@@ -88,10 +88,33 @@ const money = (value, market) => {
   return value >= 1e12 ? "$" + (value / 1e12).toFixed(2) + "T" : "$" + (value / 1e9).toFixed(1) + "B";
 };
 
+function TileMeaning({ point, area }) {
+  const hasCap = point.members.some(row => row.capKnown);
+  const isCap = area === "cap" && hasCap;
+  const hasMissingCap = point.members.some(row => !row.capKnown);
+  return <div className="heat-tile-meaning">
+    <div className="heat-meaning-item" data-meaning="area">
+      <span className={"heat-meaning-area " + (isCap ? "is-cap" : "is-equal")} aria-hidden="true"><i /><i /></span>
+      <span><b>면적</b> · {isCap ? "시가총액 비례" : "동일 면적"}</span>
+      <small>{isCap ? (point.capBasis || "시가총액 기준 미기록") +
+        (hasMissingCap ? " · 시총을 모르는 종목은 지수 내 가장 작은 시총과 같은 크기로 표시합니다." : "")
+        : "시총 비중 없이 종목별 면적을 같게 표시합니다."}</small>
+    </div>
+    <div className="heat-meaning-item" data-meaning="color">
+      <span className="heat-meaning-color" aria-hidden="true"><i /><i /><i /></span>
+      <span><b>색</b> · 종목 등락률</span>
+      <small>하락 · 보합 · 상승. ±4%에서 가장 진합니다.</small>
+    </div>
+  </div>;
+}
+
 function DataBasis({ point, area }) {
   const zone = point.market === "KR" ? "KST" : "ET";
   const c = point.classification;
+  const hasCap = point.members.some(row => row.capKnown);
+  const hasImputedWeights = hasCap && point.rows.some(row => !row.capKnown);
   return <>
+    <TileMeaning point={point} area={area} />
     <dl className="heat-source-lines">
       <dt>시세 기준</dt><dd>
         <span>{point.provider} · {point.priceBasis}</span>
@@ -103,9 +126,9 @@ function DataBasis({ point, area }) {
         <span>{point.roster.source ?? "출처 미기록"}{point.roster.effective && " · 확인 " + point.roster.effective}</span>
         <span>구성 {shareNumber(point.total)}종목 · 시세 수집 {shareNumber(point.eligible)} · 시세 없음 {shareNumber(point.excluded)}</span>
       </dd>
-      <dt>면적과 색</dt><dd>
-        <span>면적: {area === "cap" ? "시가총액 비례" : "동일 면적"} · {point.capBasis}</span>
-        <span>색: 종목 등락률(±4%에서 가장 진함) · 섹터·지수 등락률: 시가총액 가중 평균</span>
+      <dt>집계 방법</dt><dd>
+        <span>섹터·지수 등락률: {hasCap ? "시가총액 가중 평균" : "동일가중 평균"}
+          {hasImputedWeights ? " (시총 미확인은 지수 내 최소 시총 적용)" : ""}</span>
         <span>시세가 없는 종목은 사선으로 표시합니다.</span>
       </dd>
       <dt>업종 분류</dt><dd>

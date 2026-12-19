@@ -1,3 +1,4 @@
+import { bindAllocation, animateGiftBasis, giftComparison } from "./asset-basis-motion.js";
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
@@ -491,7 +492,9 @@ function paintTrends(m, t) {
     const source = inU ? inUsd(basis) : basis;
     el.closest(".asset-workspace")?.classList.toggle("is-virtual", hypothetical);
     const { points, marks, sum, missing, invalid, coverage, missingFlow, archiveGaps } = worthSeries(source, key, w, hypothetical ? null : nowU, todayKST(), { verifiedLive });
-    const real = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w).sum : null;
+    const realSeries = hypothetical ? worthSeries(inU ? inUsd(m.worth) : m.worth, key, w) : null;
+    const real = realSeries?.sum;
+    const comparisonValues = hypothetical ? giftComparison(points, realSeries?.points, sum, real) : null;
     paintScenarioHeader(el.closest(".asset-workspace")?.querySelector(".asset-header"), hypothetical, sum, real);
     if (!sum) {
       const message = missingFlow?.length ? "입출금 기록이 누락된 계좌: "+missingFlow.map(accountShort).join(" · ")+". 전체 투자성과 계산을 보류합니다." : missing?.length ? "선택한 기간의 계좌 이력이 없거나 연속성을 확인할 수 없는 계좌: " + missing.map(accountShort).join(" · ") + ". 전체 투자성과 계산을 보류합니다."
@@ -542,8 +545,9 @@ function paintTrends(m, t) {
       : "선택 기간의 날짜별 평가액 고점과 그 뒤 저점을 비교합니다. 장중 최대 하락은 아닙니다.";
     const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
-      ${line(points, { seriesId: el.dataset.trend, assetReadout: true, depth, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
-      <div class="ln-key depth-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span>${depth ? `<button type="button" class="depth-toggle" data-depth-toggle aria-pressed="${wasDepth}" aria-controls="${depthId}">고점 대비</button>` : ""}</div>
+      ${line(points, { seriesId: el.dataset.trend, assetReadout: true, depth, comparisonValues, valueLabel: hypothetical ? "가상 평가액" : "평가액", fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
+      <div class="ln-key depth-key"><span><i class="k-v"></i>${hypothetical ? "가상 평가액" : "평가액"}</span>${comparisonValues ? '<span><i class="k-actual"></i>같은 날짜의 실제 평가액</span>' : ""}<span><i class="k-p"></i>투자원금(기초 + 입출금)</span>${depth ? `<button type="button" class="depth-toggle" data-depth-toggle aria-pressed="${wasDepth}" aria-controls="${depthId}">고점 대비</button>` : ""}</div>
+      ${hypothetical && !comparisonValues ? '<p class="hint">같은 기간·통화로 대조할 실제 이력이 부족해 비교선을 표시하지 않습니다.</p>' : ""}
       ${depth ? `<p class="depth-caption hint" id="${depthId}" ${wasDepth ? "" : "hidden"}>${depthLabel}${depthCaption ? `<small>${depthCaption}</small>` : ""}</p>` : ""}
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
@@ -645,20 +649,26 @@ function holdBlock(v) {
   const slices = v.rows.map((r, i) => ({ key: r.h.symbol, label: m.names[r.h.symbol] || r.h.symbol, value: r.value || 0, color: SERIES[i % SERIES.length] }));
   if (Number.isFinite(v.cash) && v.cash !== 0) slices.push({ key: "cash", label: "현금", value: v.cash, color: CASH });
   const negativeComposition = Number.isFinite(v.cash) && v.cash < 0 || v.rows.some(r=>Number.isFinite(r.value) && r.value<0);
+  const showDonut = !v.compositionUnavailable && !negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null);
+  // The separate swatch is only an action for a positive, drawable slice.
+  const swatch = i => {
+    const slice = slices[i], mark = `<i class="sw" style="background:${slice.color}" aria-hidden="true"></i>`;
+    return showDonut && slice.value > 0 ? `<button type="button" class="allocation-swatch" tabindex="-1" data-arc-pick="${i}" aria-pressed="false" aria-label="${esc(slice.label)} 도넛에서 강조">${mark}</button>` : mark;
+  };
   const ranked = v.rows.map((r, i) => ({r, i, value: r.value, return: r.q?.price != null ? r.pl : null}))
     .sort((a, b) => holdingRank(holdingOrder, a, b));
   const rows = ranked.map(({r: { h, q, value, pl, weight }, i, return: ret}) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
     return `<li class="hold" data-hold-index="${i}" data-hold-value="${Number.isFinite(value) ? value : ""}" data-hold-return="${Number.isFinite(ret) ? ret : ""}"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
-      <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
+      <div class="hold-top"><b>${swatch(i)}${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${figure("holding-return", pct(pl))}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
     </li>`;
   }).join("");
   const cashText = [a.cash_krw ? money(a.cash_krw, "KRW") : null, a.cash_usd ? money(a.cash_usd, "USD") : null].filter(Boolean).join(", ");
   const cashRow = v.cashMissingFx
     ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="tone-warn">환율 확인 필요</span></div><div class="hold-sub"><span>${cashText}</span><span>원화 환산·비중 계산 대기</span></div></li>`
-    : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="background:${CASH}"></i>현금</b><span class="fig">${amt(v.cash,v.fx)}<small>${!v.compositionUnavailable && v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
+    : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b>${swatch(slices.length-1)}현금</b><span class="fig">${amt(v.cash,v.fx)}<small>${!v.compositionUnavailable && v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div></li>` : "";
   const basis = v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액·보유 구성을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요." : v.compositionUnavailable ? "평가액과 같은 기준의 보유 구성·비중을 확인할 수 없습니다." : v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다."
     : v.on
     ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 실제 종가일은 평가일과 다를 수 있습니다(미국·코인 거래일 및 휴장일 포함). ${v.lifecycleSource ? `보유 출처: ${v.lifecycleSource === "trade_history" ? "증권사 거래내역" : "계좌 설정 기록"}. ` : ""}${v.fx ? v.fxDate ? `실제 환율 관측일 ${esc(v.fxDate)}.` : "실제 환율 관측일 미확인." : ""}`
@@ -668,7 +678,7 @@ function holdBlock(v) {
     : v.snap ? `시세가 없는 종목이 있어 ${dateLabel(v.snap.at)} 분석 시점 값입니다. 시세 탭을 한 번 열면 새로 수집합니다.` : "시세가 일부 없어 현재 평가총액을 계산하지 못했습니다. 시세판에서 수집을 확인해 주세요.";
   const expo = v.on || v.compositionUnavailable ? null : v.snap?.brief.portfolio?.effective_exposure_pct;
   return `<div class="split">
-      ${!v.compositionUnavailable && !negativeComposition && v.total > 0 && slices.length && v.cash != null && v.rows.every(r => r.value != null) ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
+      ${showDonut ? donut(slices, { size: 180, center: `${v.rows.length}종목`, sub: v.cash > 0 ? "현금 포함" : "" }) : ""}
       ${v.rows.length > 1 ? `<label class="hold-sort"><span>보유 종목 정렬</span><select data-hold-sort aria-label="보유 종목 정렬">${holdingOrders.map(([value, label]) => `<option value="${value}" ${value === holdingOrder ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <ul class="holds">${rows || (Number.isFinite(v.cash) && v.cash !== 0 || v.cashMissingFx ? "" : `<li class="hint">${v.mixedBasis || v.compositionUnavailable || v.historyMissing ? "동일 기준의 보유 구성 미확인" : "그날은 이 계좌에 들고 있던 것이 없습니다."}</li>`)}${cashRow}</ul>
     </div>
@@ -874,6 +884,7 @@ function renderGroup() {
   trends=[];
   const liveView=()=>keys.length===1?live[0]:mergedView(live);
   view.innerHTML=`<div class="accounts">${accountPanel(selectedView(),keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
+  bindAllocation(view.querySelector("[data-hold]"));
   view.querySelector("[data-hold]").addEventListener("change", e => {
     if (e.target.matches("[data-hold-sort]")) reorderHoldings(e.target);
   });
@@ -914,9 +925,14 @@ function renderGroup() {
     redrawSelection(button);
   }));
   view.querySelectorAll("[data-gift-mode]").forEach(button => button.addEventListener("click", () => {
+    const next = button.dataset.giftMode;
+    if (giftMode === next) return;
+    const panel = view.querySelector(".asset-workspace");
+    const wasVirtual = panel.classList.contains("is-virtual");
     giftMode = button.dataset.giftMode;
     view.querySelectorAll("[data-gift-mode]").forEach(x => x.setAttribute("aria-pressed", String(x === button)));
     drawTrends();
+    animateGiftBasis(panel, wasVirtual);
   }));
   // 끝 손잡이를 옮기면 선택 계좌의 평가액·종목도 그날 것으로 변경한다.
   holds = () => {

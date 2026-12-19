@@ -1,11 +1,7 @@
 // 날짜를 비교하는 데만 쓰는 어댑터. 장부·투자판단·평가액은 변경하지 않는다.
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+import { isDay } from "./calendar-day.js";
+export { isDay };
 const kst = {timeZone: "Asia/Seoul"};
-export function isDay(d) {
-  if (typeof d !== "string" || !DAY.test(d)) return false;
-  const t = new Date(d + "T00:00:00Z");
-  return Number.isFinite(+t) && t.toISOString().slice(0, 10) === d;
-}
 export const kstDay = at => at instanceof Date && Number.isFinite(+at) ? at.toLocaleDateString("sv-SE", kst) : null;
 export const shiftDay = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 export const monthFirst = d => d.slice(0, 7) + "-01";
