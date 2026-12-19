@@ -11,16 +11,18 @@ export function donut(slices, { size = 160, center = "", sub = "" } = {}) {
   const r = 50, w = 14, c = 2 * Math.PI * r;
   const gap = slices.length > 1 ? 1.2 : 0; // 조각 사이 바탕색 틈
   let at = 0;
-  const arcs = total ? slices.map(x => {
+  const arcs = total ? slices.map((x, i) => {
     const len = Math.max(0, x.value) / total * c;
-    const seg = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${x.color}" stroke-width="${w}"
+    const seg = `<circle data-arc-index="${i}" data-arc-end="${(at + len) / c}" data-arc-share="${len / c}" r="${r}" cx="60" cy="60" fill="none" stroke="${x.color}" stroke-width="${w}"
       stroke-dasharray="${Math.max(0, len - gap).toFixed(2)} ${(c - Math.max(0, len - gap)).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"
       ><title>${esc(x.label)}</title></circle>`;
     at += len;
     return seg;
   }).join("") : `<circle r="${r}" cx="60" cy="60" fill="none" stroke="var(--raised)" stroke-width="${w}"/>`;
-  return `<figure class="donut" style="--size:${size}px" role="img" aria-label="${esc(slices.map(x => `${x.label} ${total ? Math.round(x.value / total * 100) : 0}%`).join(", "))}">
+  const choices = total ? slices.map((x,i) => x.value > 0 ? `<option value="${i}">${esc(x.label)} · ${(x.value/total*100).toLocaleString("ko-KR",{maximumFractionDigits:1})}%</option>` : "").join("") : "";
+  return `<figure class="donut" style="--size:${size}px" role="${choices ? "group" : "img"}" aria-label="${esc(slices.map(x => `${x.label} ${total ? Math.round(x.value / total * 100) : 0}%`).join(", "))}">
     <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
+    ${choices ? `<label class="allocation-picker"><span aria-hidden="true">종목 선택</span><select class="allocation-select" aria-label="도넛에서 강조할 보유 종목"><option value="">전체 구성</option>${choices}</select></label>` : ""}
     <figcaption><b class="fig">${esc(center)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</figcaption>
   </figure>`;
 }
@@ -36,14 +38,15 @@ export function dayText(d) {
 const charts = new Map();
 let seq = 0;
 
-export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step", assetReadout = false, depth = null, commonZero = false } = {}) {
+export function line(points, { height = 240, fmt = String, readFmt = fmt, seriesId, marks = [], label = "", valueLabel = "평가액", referenceLabel = "투자원금", referenceMode = "step", assetReadout = false, depth = null, commonZero = false, comparisonValues = null } = {}) {
   const id = `ln${++seq}`;
   const wash = seriesId == null ? id : "trend-" + esc(seriesId);
   const vals = points.map(p => p.v).filter(v => v != null);
   if (vals.length < 2) return `<p class="hint">추이를 그릴 만큼 기록이 아직 없습니다.</p>`;
   const refs = points.map(p => p.p).filter(v => v != null);
   const W = 600, H = height, pad = { t: 10, r: 8, b: 22, l: 8 };
-  let lo = Math.min(...vals, ...refs), hi = Math.max(...vals, ...refs);
+  const comps = comparisonValues?.filter(Number.isFinite) || [];
+  let lo = Math.min(...vals, ...refs, ...comps), hi = Math.max(...vals, ...refs, ...comps);
   const span = hi - lo || hi * 0.02 || 1;
   lo -= span * 0.12; hi += span * 0.12;
   const x = i => pad.l + (points.length === 1 ? 0 : i / (points.length - 1)) * (W - pad.l - pad.r);
@@ -54,6 +57,8 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   points.forEach((p, i) => { if (p.v == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push(i); });
   if (cur.length) runs.push(cur);
   const path = r => r.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(points[i].v).toFixed(1)}`).join("");
+  const actualPath = comparisonValues?.map((v,i) => Number.isFinite(v)
+    ? `${i && Number.isFinite(comparisonValues[i-1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : "").join("");
   const area = r => `${path(r)}L${x(r.at(-1)).toFixed(1)},${H - pad.b}L${x(r[0]).toFixed(1)},${H - pad.b}Z`;
   const grid = [0.25, 0.5, 0.75].map(f => pad.t + f * (H - pad.t - pad.b));
   // 투자원금은 입출금이 있는 날만 바뀌는 계단
@@ -61,7 +66,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const last = points.length - 1 - [...points].reverse().findIndex(p => p.v != null);
   // 점은 SVG가 가로로 늘어나도 동그랗게 남도록 HTML로 얹는다
   const pos = i => `left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(points[i].v) / H * 100).toFixed(2)}%`;
-  charts.set(id, { points, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)), lo, hi, plot: { l: pad.l, r: W - pad.r, t: pad.t, b: H - pad.b } });
+  charts.set(id, { points, comparisonValues, fmt: readFmt, marks, valueLabel, referenceLabel, referenceMode, W, H, xs: points.map((_, i) => x(i)), ys: points.map(p => p.v == null ? null : y(p.v)), lo, hi, plot: { l: pad.l, r: W - pad.r, t: pad.t, b: H - pad.b } });
   const latest = points[last];
   // Exact positions come from this chart's existing coordinate system.
   let depthOverlay = "";
@@ -85,6 +90,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
       ${grid.map(g => `<line class="ln-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${g}" y2="${g}"/>`).join("")}
       ${referenceMode === "line" ? "" : runs.map(r => `<path class="ln-area" fill="url(#${wash}-wash)" d="${area(r)}"/>`).join("")}
       ${refPath ? `<path class="ln-ref" d="${refPath}"/>` : ""}
+      ${actualPath ? `<path class="ln-actual" d="${actualPath}"/>` : ""}
       ${runs.map(r => `<path class="ln-path" d="${path(r)}"/>`).join("")}
       ${depthOverlay}${zeroDock}
       <line class="ln-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}"/>
@@ -99,7 +105,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   <div class="ln-inspect" role="group" aria-label="차트 기록 날짜 탐색">
     <button type="button" data-line-first aria-label="처음 기록으로 이동">처음</button>
     <button type="button" data-line-step="-1" aria-label="이전 기록 날짜">이전</button>
-    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">${esc(valueLabel)}</span><b class="fig">${referenceMode === "line" ? esc(valueLabel)+" " : ""}${readValue("value", latest.v)}</b>${latest.p != null ? `<small class="fig">${esc(referenceLabel)} ${readValue("principal", latest.p)}</small>` : ""}</output>
+    <output class="ln-selected" aria-live="polite" aria-atomic="true"><span aria-label="선택 날짜 ${esc(latest.t)}">${esc(dayText(latest.t))}</span><span class="sr">${esc(valueLabel)}</span><b class="fig">${referenceMode === "line" ? esc(valueLabel)+" " : ""}${readValue("value", latest.v)}</b>${latest.p != null ? `<small class="fig">${esc(referenceLabel)} ${readValue("principal", latest.p)}</small>` : ""}${Number.isFinite(comparisonValues?.[last]) ? `<small class="fig">같은 날 실제 ${esc(readFmt(comparisonValues[last]))}</small>` : ""}</output>
     <button type="button" data-line-step="1" aria-label="다음 기록 날짜" disabled>다음</button>
     <button type="button" data-line-last aria-label="최근 기록으로 이동" disabled>최근</button>
   </div>`;
@@ -174,6 +180,10 @@ export function bindLines(root, onRead) {
         const valueLabel = document.createElement("span"); valueLabel.className = "sr"; valueLabel.textContent = c.valueLabel;
         output.append(date, valueLabel, value);
         if (p.p != null) { const principal = document.createElement("small"); principal.className = "fig"; principal.textContent = `${c.referenceLabel} ${c.fmt(p.p)}`; output.append(principal); }
+        if (Number.isFinite(c.comparisonValues?.[i])) {
+          const actual = document.createElement("small"); actual.className = "fig";
+          actual.textContent = `같은 날 실제 ${c.fmt(c.comparisonValues[i])}`; output.append(actual);
+        }
       }
       if (prev) prev.disabled = idx === valid[0];
       if (first) first.disabled = idx === valid[0];

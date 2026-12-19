@@ -6,6 +6,7 @@ import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 import { marketEvents, calendarNotice } from "./publication.js";
+import { eventClockDetails, eventKstClock } from "./event-clock.js";
 
 const marketLevels = "#/market/levels";
 const dayOnly = d => d ? d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "알 수 없음";
@@ -110,7 +111,15 @@ function eventsPanel(doc) {
   const chosen = new Set();
   for (const x of [...urgent.slice(0,6), ...major]) { if (chosen.size >= 8) break; chosen.add(x); }
   const first = major.filter(x => chosen.has(x)), rest = major.filter(x => !chosen.has(x));
-  const rows = items => `<ul class="today-list">${items.map(x => `<li class="today-order"><span><b>${esc(x.title)}</b><small>${esc(x.date)}${x.end_date && x.end_date !== x.date ? ` ~ ${esc(x.end_date)}` : ""}${x.time ? ` ${esc(x.time)} KST` : x.kind !== "holiday" ? (x.date_zone ? ` (${x.date_zone === "ET" || x.date_zone.startsWith("America/") ? "미국" : "현지"} 날짜) · 시간 미정` : " · 시간 미정") : ""}${x.sub ? ` · ${esc(x.sub)}` : ""}${x.stale ? " · 갱신 실패(이전 일정)" : x.status === "tentative" ? " · 잠정" : ""}</small></span><span class="today-result">${dday(x.date, now)}</span></li>`).join("")}</ul>`;
+  const rows = items => `<ul class="today-list">${items.map(x => {
+    const time = eventKstClock(x);
+    const local = eventClockDetails(x, { sourceLink: true });
+    const date = `${esc(x.date)}${x.end_date && x.end_date !== x.date ? ` ~ ${esc(x.end_date)}` : ""}`;
+    const basis = time ? ` ${esc(time)} KST` : x.kind === "holiday" ? "" :
+      `${typeof x.date_zone === "string" && x.date_zone ? ` (${x.date_zone === "ET" || x.date_zone.startsWith("America/") ? "미국" : "현지"} 날짜)` : ""} · 시간 미정`;
+    const note = `${x.sub ? esc(x.sub) : ""}${x.stale ? " · 갱신 실패(이전 일정)" : x.status === "tentative" ? " · 잠정" : ""}`;
+    return `<li class="today-order"><div><b>${esc(x.title)}</b>${local || `<small>${date}${basis}${note ? " · " + note.replace(/^ · /, "") : ""}</small>`}${local && note ? `<small>${note}</small>` : ""}</div><span class="today-result">${dday(x.date, now)}</span></li>`;
+  }).join("")}</ul>`;
   return `${major.length ? rows(first) : '<p class="hint">확인된 주요 발표 일정이 없습니다.</p>'}
     ${rest.length ? `<details><summary>그 외 발표 일정 ${rest.length}건</summary>${rows(rest)}</details>` : ""}
     ${holidays.length ? `<details><summary>거래소 운영 일정 ${holidays.length}건</summary>${rows(holidays)}</details>` : ""}

@@ -47,7 +47,7 @@ test("iPhone 가격선 간격: 날짜 있는 갱신과 동작 줄이기, 종목 
       const marker = rail.querySelector(".price-gap-marker");
       const bracket = rail.querySelector(".price-gap-bracket");
       const now = rail.querySelector(".rung-now");
-      const other = [...rail.querySelectorAll(".rung-line")].find(el => el.textContent.includes("합성 관심가"));
+      const other = [...rail.querySelectorAll(".rung-line")].find(el => el.dataset.priceLabel === "합성 관심가");
       return {cursor:parseFloat(marker.style.top), now:parseFloat(now.style.top), target:parseFloat(other.style.top),
         top:parseFloat(bracket.style.top), bottom:parseFloat(bracket.style.top)+parseFloat(bracket.style.height),
         color:getComputedStyle(bracket).borderLeftColor, border:getComputedStyle(bracket).borderLeftWidth};

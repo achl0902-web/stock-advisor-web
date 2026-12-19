@@ -385,8 +385,34 @@ html.family #settings-link[hidden] { display: none; }
 .split > ul { width: 100%; }
 @container acct (min-width: 520px) { .split { grid-template-columns: auto minmax(0, 1fr); align-items: start; justify-items: stretch; gap: 20px; } }
 .account, .accounts .panel { container: acct / inline-size; }
+/* Separate 44px color keys leave the original stock sheet click target intact. */
+.allocation-swatch { position:relative; z-index:1; display:inline-grid; place-items:center; width:44px; min-height:44px; margin-block:-5px; padding:0; border:0; border-radius:var(--r-item); vertical-align:middle; color:var(--ink); background:none; cursor:pointer; }
+.hold-top .allocation-swatch .sw { margin:0; }
+.allocation-swatch:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.hold.is-allocation-current .allocation-swatch .sw { outline:2px solid var(--ink); outline-offset:3px; }
+.ln-actual { fill:none; stroke:var(--ink); stroke-width:1.5; stroke-linecap:round; stroke-dasharray:1 3; vector-effect:non-scaling-stroke; }
+.ln-key i.k-actual { border-top:2px dotted var(--ink); }
+.asset-lens.is-moving .ln-actual { visibility:hidden; }
+.donut .is-allocation-current { stroke-width:18; }
+.donut.has-allocation figcaption { max-width:64%; margin-inline:auto; }
+.donut.has-allocation figcaption small { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:no-preference) {
+  .donut [data-arc-index] { transition:stroke-width 160ms ease-out; }
+  .asset-workspace[data-gift-turn="virtual"].is-virtual [data-virtual-total]:not([hidden]),
+  .asset-workspace[data-gift-turn="actual"]:not(.is-virtual) [data-actual-total]:not([hidden]) {
+    display:inline-block; animation:asset-basis-leaf 230ms cubic-bezier(.18,.74,.24,1) backwards;
+  }
+  .asset-workspace[data-gift-turn="virtual"].is-virtual .ln-path { animation:gift-comparison-ink 220ms ease-out both; }
+}
+@keyframes gift-comparison-ink { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+@keyframes asset-basis-leaf { from { transform:translateY(4px) rotateX(-10deg); } to { transform:none; } }
 .donut { position: relative; width: var(--size); height: var(--size); margin: 0; flex: none; }
 .donut svg { width: 100%; height: 100%; display: block; }
+/* One native keyboard/VoiceOver control for all slices. Row buttons retain their original tab order. */
+.allocation-picker { position:absolute; z-index:1; inset:20% 19%; display:grid; justify-items:center; align-content:end; }
+.allocation-picker span { font-size:10px; color:var(--dim); white-space:nowrap; }
+.allocation-select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.allocation-picker:focus-within { outline:2px solid var(--accent); outline-offset:1px; border-radius:50%; }
 .donut figcaption { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 0; pointer-events: none; }
 .donut figcaption b { font-size: 17px; font-weight: 700; line-height: 1.2; }
 .donut figcaption small { font-size: 12px; color: var(--dim); }
@@ -1114,3 +1140,19 @@ html.family .no-token .tabbar { display: grid; }
 }
 @keyframes valuation-ink { from { opacity:0; } to { opacity:1; } }
 @keyframes comparison-dock { from { transform:translateY(var(--dock-offset, -5px)); opacity:.32; } to { transform:translateY(0); opacity:1; } }
+
+/* One event, two clocks. Its KST row stays anchored while the source clock is revealed. */
+.event-clock { min-width: 0; }
+.event-clock > summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0 7px; min-height: 44px;
+  cursor: pointer; list-style: none; border-radius: var(--r-item);
+}
+.event-clock > summary::-webkit-details-marker { display: none; }
+.event-clock > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.event-clock > summary .event-clock-toggle { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.event-clock-local { padding-inline-start: 8px; border-inline-start: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.event-clock-local a { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .event-clock[open] .event-clock-local { animation: event-clock-in 180ms ease-out; }
+  @keyframes event-clock-in { from { opacity: .45; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+}

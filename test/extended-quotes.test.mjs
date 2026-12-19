@@ -12,7 +12,7 @@ test("미국 장전·장후·주간거래 시세는 신선도가 확인된 경�
   assert.match(source, /sessionLabel = \(s\) => \(s === "pre" \? "장전" : s === "overnight" \? "주간거래" : "장후"\)/);
   assert.match(source, /\$\{sessionLabel\(r\.extended\.session\)\}/);
   assert.match(source, /\$\{sessionLabel\(t\.extended\.session\)\}/);
-  assert.match(source, /sessionLabel\(item\.extended\.session\)/);
+  assert.match(source, /sessionLabel\(detail\.layer\.session\)/);
   assert.match(source, /children: formatQuotePrice\(r, r\.last\)/); // 기존 정규장 종가 유지
   assert.match(source, /children: r\.changeUnavailable \? "전일비 없음" : \$n\(r\.chg\)/); // 신규 상장 첫날만 비교불가, 나머지는 등락률 유지
 });

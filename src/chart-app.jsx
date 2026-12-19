@@ -1,3 +1,4 @@
+import { selectedQuoteDetail, spreadPriceLabels } from "./quote-detail.js";
 import { priceGap, isNewGapObservation } from "./price-gap.js";
 /**
  * 시세판 React 앱의 복구 소스. 최초 작성자의 JSX는 Git 이력에 없었습니다.
@@ -478,6 +479,9 @@ function Watchlist({ reg: t, active: e, pick: n }) {
 }
 function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
   const gap = priceGap(t, snapshot);
+  const railId = React.useId();
+  const [openGroups,setOpenGroups] = React.useState(() => new Set());
+  React.useEffect(() => setOpenGroups(new Set()), [t.sym]);
   const observed = React.useRef(null), gapMarker = React.useRef(null);
   const gapFlight = React.useRef(null);
   let [i, a] = React.useState(null);
@@ -506,16 +510,37 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
   if (i?.sym === t.sym && Number.isFinite(i.hi) && Number.isFinite(i.lo))
     (o.push({ price: i.hi, label: "52주 최고", kind: "hi" }),
       o.push({ price: i.lo, label: "52주 최저", kind: "lo" }));
-  let r = Math.min(...o.map((x) => x.price)),
-    l = Math.max(...o.map((x) => x.price)),
-    s = Math.max(200, Math.min(300, o.length * 26)),
-    c = (x) => (l === r ? s / 2 : ((l - x) / (l - r)) * s),
-    d = o.map((x) => ({ ...x, y: c(x.price) })).sort((x, S) => x.y - S.y);
-  for (let x = 1; x < d.length; x++)
-    if (d[x].y - d[x - 1].y < 22) d[x].y = d[x - 1].y + 22;
-  let h = d.length ? d[d.length - 1].y - s : 0;
-  if (h > 0) d.forEach((x) => (x.y -= h * (x.y / (s + h))));
-  let u = s + 24,
+  const seen=new Set();
+  o=o.flatMap(x=>{
+    const key=JSON.stringify([x.kind,x.price,x.label,x.op,!!x.reference]);
+    if(!Number.isFinite(x.price)||seen.has(key)) return [];
+    seen.add(key);
+    return [{...x,key}];
+  });
+  const r=Math.min(...o.map(x=>x.price)), l=Math.max(...o.map(x=>x.price));
+  const s=Math.max(200,Math.min(300,o.length*26),(o.length-1)*26);
+  const c=price=>l===r?s/2:((l-price)/(l-r))*s;
+  const d=spreadPriceLabels(o.map(x=>({...x,y:c(x.price)})),s)
+    .map(x=>({...x,y:x.y+14,labelY:x.labelY+14}));
+  const groups=new Map();
+  for(const row of d){
+    if(!groups.has(row.group)) groups.set(row.group,[]);
+    groups.get(row.group).push(row);
+  }
+  const collisions=[...groups.values()].filter(group=>group.length>1).map(group=>({
+    key:JSON.stringify([t.sym,group.map(x=>x.key).sort()]),group,
+    // Keep an actionable interest level readable when folded. The quote
+    // remains above the rail and every tick retains its original coordinate.
+    display:group.find(x=>x.kind==="line"&&!x.reference)??
+      group.find(x=>x.kind==="now")??group[Math.floor(group.length/2)],
+  }));
+  const shown=new Map(d.map(x=>[x.key,x.labelY]));
+  for(const {key,group,display} of collisions){
+    if(openGroups.has(key)) continue;
+    for(const row of group) shown.delete(row.key);
+    shown.set(display.key,display.y);
+  }
+  let u=s+28,
     p = t.watch?.accounts[0],
     y = p?.avg ? (t.last / p.avg - 1) * 100 : null;
   const nowY = d.find(x => x.kind === "now")?.y;
@@ -671,7 +696,25 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
           jsx("small", {children: `${gap.date} 관측가 대비 · 체결 여부와 별개`}),
         ],
       }),
+      collisions.length>0 && jsx("div",{
+        className:"rung-controls",
+        children:collisions.map(({key,group})=>{
+          const open=openGroups.has(key);
+          const hi=formatQuotePrice(t,group[0].price), lo=formatQuotePrice(t,group.at(-1).price);
+          return jsxs("button",{
+            type:"button","aria-controls":railId,"aria-expanded":open,
+            onClick:()=>setOpenGroups(previous=>{
+              const next=new Set(previous);
+              if(next.has(key)) next.delete(key); else next.add(key);
+              return next;
+            }),
+            children:[open ? "가까운 선 접기" : "가까운 선 "+group.length+"개 펼치기",
+              jsx("small",{children:hi===lo?hi:lo+"–"+hi})],
+          },key);
+        }),
+      }),
       jsxs("div", {
+        id:railId,
         className: "rail",
         style: { height: u },
         role: "list",
@@ -685,32 +728,29 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
           span && jsx("span", {
             className: "price-gap-marker", ref: gapMarker, "aria-hidden": "true", style: { top: nowY },
           }),
-          d.map((x, S) => {
-            let g = (x.price / t.last - 1) * 100;
-            return jsxs(
-              "div",
-              {
-                role: "listitem",
-                className: `rung rung-${x.kind}`,
-                style: { top: x.y },
-                children: [
-                  jsx("span", {
-                    className: "rung-tick",
-                    "aria-hidden": "true",
-                  }),
-                  jsx("span", { className: "rung-label", children: x.label }),
-                  jsx("span", {
-                    className: "rung-price",
-                    children: formatQuotePrice(t, x.price),
-                  }),
-                  jsx("span", {
-                    className: "rung-dist",
-                    children: x.kind === "now" ? "" : $n(g),
-                  }),
-                ],
-              },
-              S,
-            );
+          jsx("svg",{
+            className:"rung-leaders",viewBox:"0 0 34 "+u,"aria-hidden":"true",
+            children:d.filter(x=>shown.has(x.key)&&Math.abs(x.y-shown.get(x.key))>.25).map(x=>
+              jsx("path",{d:"M 8 "+x.y+" H 15 L 32 "+shown.get(x.key)},x.key)),
+          }),
+          d.map(x=>{
+            const g=(x.price/t.last-1)*100, labelY=shown.get(x.key), visible=labelY!=null;
+            return jsxs("div",{
+              role:visible?"listitem":"presentation","aria-hidden":visible?undefined:"true",
+              className:"rung rung-"+x.kind,"data-price-label":x.label,
+              style:{top:x.y,"--rung-offset":((labelY??x.y)-x.y)+"px"},
+              children:[
+                jsx("span",{className:"rung-tick","aria-hidden":"true"}),
+                visible&&jsxs("span",{
+                  className:"rung-caption"+(Math.abs(x.y-labelY)>.25?" rung-fanned":""),
+                  children:[
+                    jsx("span",{className:"rung-label",title:x.label,children:x.label}),
+                    jsx("span",{className:"rung-price",children:formatQuotePrice(t,x.price)}),
+                    jsx("span",{className:"rung-dist",children:x.kind==="now"||!Number.isFinite(g)?"":$n(g)}),
+                  ],
+                }),
+              ],
+            },x.key);
           }),
         ],
       }),
@@ -747,23 +787,37 @@ function useCompactLayout() {
 }
 // Selected quote belongs to the chart workspace; collection time is not price time.
 function SelectedQuote({item, snapshot}) {
-  const observed = item.watch?.date ?? item.macro?.date ?? item.heat?.date;
-  const stale = (snapshot.stale_quotes || []).some(x => x.sym === item.sym || x.sym === item.watch?.code);
-  const valid = Number.isFinite(item.last);
-  const unit = quoteUnit(item);
-  return jsxs("header", {
-    className: "selected-quote",
-    children: [
-      jsxs("div", {className:"selected-identity",children:[
+  const stale=(snapshot.stale_quotes||[]).some(x=>x.sym===item.sym||x.sym===item.watch?.code);
+  const valid=Number.isFinite(item.last), detail=selectedQuoteDetail(item,stale), unit=quoteUnit(item);
+  const price=value=>(unit==="$"?"$":"")+formatQuotePrice(item,value)+(unit==="원"?"원":item.macro?.unit||"");
+  const metadata=(at,source)=>[at ? formatUpdateTime(at)+" KST · " : "시각 미표기 · ",source];
+  return jsxs("header",{
+    className:"selected-quote",
+    children:[
+      jsxs("div",{className:"selected-identity",children:[
         jsx("h2",{children:item.name}),
-        jsx("p",{className:"sub",children:[item.watch?.code || item.sym," · ",observed || "가격일 미확인"]}),
-        stale && jsx("p",{className:"selected-stale",role:"status",children:"최신 종가 미확인 · 이전 가격"}),
+        jsx("p",{className:"sub",children:[item.watch?.code||item.sym," · ",detail.date||"가격일 미확인"]}),
+        stale&&jsx("p",{className:"selected-stale",role:"status",children:"최신 종가 미확인 · 이전 가격"}),
       ]}),
       jsxs("div",{className:"selected-price",children:[
-        jsx("b",{children:valid?(unit==="$"?"$":"")+formatQuotePrice(item,item.last)+(unit==="원"?"원":item.macro?.unit||""):"가격 미확인"}),
+        jsx("small",{className:"sub selected-session",children:detail.label}),
+        jsx("b",{children:valid?price(item.last):"가격 미확인"}),
         jsx("span",{className:changeClass(item.chg),children:item.changeUnavailable||!Number.isFinite(item.chg)?"전일비 없음":$n(item.chg)}),
-        item.extended && jsx("small",{className:"sub",children:[sessionLabel(item.extended.session)+" ",formatQuotePrice(item,item.extended.last)," · ",formatUpdateTime(item.extended.asof)]}),
+        (detail.layer||detail.at||detail.source!=="출처 미표기")&&jsx("small",{
+          className:"sub selected-quote-basis",children:metadata(detail.at,detail.source),
+        }),
       ]}),
+      detail.layer&&jsxs("details",{className:"selected-extended",children:[
+        jsxs("summary",{children:[
+          jsx("span",{children:sessionLabel(detail.layer.session)+" 관측"}),
+          jsx("strong",{children:price(detail.layer.last)}),
+        ]}),
+        jsxs("div",{className:"selected-extended-detail",children:[
+          jsx("small",{className:"sub",children:metadata(detail.layer.at,detail.layer.source)}),
+          jsx("small",{className:"sub",children:detail.layer.change===null?"기준 시세와 비교하지 않음":
+            detail.layer.closeDate+" 정규장 종가 대비 "+$n(detail.layer.change)}),
+        ]}),
+      ]},item.sym),
     ],
   });
 }

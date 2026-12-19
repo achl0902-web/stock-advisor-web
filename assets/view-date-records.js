@@ -3,6 +3,8 @@ import { cryptoHidden, cryptoSymbols } from "./crypto-visibility.js";
 import { esc, icon, mark } from "./ui.js";
 import { isDay, kstDay, shiftDay, shiftMonth, monthDays, indexedDay, runsForDay, ledgerDay, eventsForDay, scheduleStatus, regimeForecast } from "./date-records.js";
 
+import { eventClockDetails, eventKstClock } from "./event-clock.js";
+
 const shelf = new WeakMap();
 
 const cachesFor = repo => {
@@ -20,7 +22,6 @@ const pickBook = doc => Array.isArray(doc?.trades) ? {
 const bookPath = key => `config/trade_history/${key}.json`;
 const allAccounts = () => accountKeys(state.model?.accounts || {}).filter(k => !cryptoHidden() || k !== "crypto");
 const h = s => `<p class="hint">${esc(s)}</p>`;
-const clockLabel = s => typeof s === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null;
 const dayName = d => `${d.slice(0,4)}년 ${+d.slice(5,7)}월 ${+d.slice(8,10)}일`;
 const https = url => { try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password ? u.href : null; } catch { return null; } };
 const link = (url, label) => url ? `<a class="more" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${icon("next")}</a>` : "";
@@ -114,10 +115,11 @@ async function investRows(data, date, keys) {
 
 function marketRows(doc, date) {
   const rows = eventsForDay(doc, date).map(x => {
-    const time = clockLabel(x.time);
+    const time = eventKstClock(x);
+    const local = eventClockDetails(x);
     const zone = typeof x.date_zone === "string" && x.date_zone ? (x.date_zone === "ET" || x.date_zone.startsWith("America/") ? "미국 날짜" : "현지 날짜") : "자료 표기일";
     const basis = time ? `${x.date} ${time} KST` : `${x.date} · ${zone}`;
-    return `<li class="day-row"><span class="day-kind">${scheduleStatus(x)}</span><div><b>${esc(x.title)}</b><small>${esc(basis)}${isDay(x.end_date) && x.end_date !== x.date ? ` ~ ${esc(x.end_date)}` : ""}${x.sub ? " · " + esc(x.sub) : ""}</small></div>${link(https(x.url || x.source_url || x.source), "원문")}</li>`;
+    return `<li class="day-row"><span class="day-kind">${scheduleStatus(x)}</span><div><b>${esc(x.title)}</b>${local || `<small>${esc(basis)}${isDay(x.end_date) && x.end_date !== x.date ? ` ~ ${esc(x.end_date)}` : ""}${x.sub ? " · " + esc(x.sub) : ""}</small>`}${local && x.sub ? `<small>${esc(x.sub)}</small>` : ""}</div>${link(https(x.url || x.source_url || x.source), "원문")}</li>`;
   });
   return list("시장 일정", rows) + (!doc ? h("시장 일정을 확인하지 못했습니다.") : !rows.length ? h("수록된 시장 일정이 없습니다.") : "") +
     (doc?.errors?.length ? h("일부 일정 수집 실패로 최신 일정이 빠질 수 있습니다.") : "") +
@@ -146,7 +148,7 @@ export function mountCalendar(disclosure, docPromise) {
     <div class="day-caption"><span>점은 불러온 일정·기록이 있는 날</span><button type="button" data-date-today>오늘</button></div>
     <div class="day-film-head"><button type="button" data-date-step="-1" aria-label="전날 기록">${icon("back")}</button>
       <h3 data-day-label aria-live="polite"></h3><button type="button" data-date-step="1" aria-label="다음 날 기록">${icon("next")}</button></div>
-    <div class="day-film" data-day-film><p class="hint">시각은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
+    <div class="day-film" data-day-film><p class="hint">날짜 선택은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
     <div data-day-body></div></div>`;
   const label = where.querySelector("[data-month-label]"), grid = where.querySelector("[data-month-grid]"),
     heading = where.querySelector("[data-day-label]"), out = where.querySelector("[data-day-body]");

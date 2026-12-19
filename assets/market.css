@@ -193,6 +193,26 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
   border: 1px solid var(--line); border-radius: 8px; }
 .heat-index-basis > p { margin-block: 0 8px; max-width: 72ch; }
 .heat-index-basis > p:last-child { margin: 8px 0 0; }
+.heat-tile-meaning { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 6px 12px;
+  border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+.heat-meaning-item { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 1px 6px; }
+.heat-meaning-item b { color: var(--ink); }
+.heat-meaning-item small { grid-column: 2; font: inherit; overflow-wrap: anywhere; }
+.heat-meaning-area, .heat-meaning-color { display: flex; align-items: center; gap: 3px; justify-content: center; }
+.heat-meaning-area i { width: 11px; height: 11px; border: 1px solid var(--ink); border-radius: 2px; }
+.heat-meaning-area.is-cap i:first-child { width: 16px; height: 16px; }
+.heat-meaning-area.is-cap i:last-child { width: 8px; height: 8px; }
+.heat-meaning-color i { width: 8px; height: 8px; border-radius: 50%; background: var(--flat); }
+.heat-meaning-color i:first-child { background: var(--down); }
+.heat-meaning-color i:last-child { background: var(--up); }
+.heat-benchmarks:has(.market-heat-info[aria-expanded="true"]) .heat-nested:not(.heat-map-empty) {
+  outline: 1px solid var(--line-strong); outline-offset: -1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .heat-meaning-item { animation: heat-meaning-in 210ms cubic-bezier(.22,.74,.28,1) both; }
+  .heat-meaning-item[data-meaning="color"] { animation-delay: 40ms; }
+  @keyframes heat-meaning-in { from { transform: translateY(3px); } }
+}
 .heat-source-lines { display: grid; grid-template-columns: minmax(0, 7em) minmax(0, 1fr); gap: 6px 8px; }
 .heat-source-lines dt { color: var(--ink); font-weight: 700; }
 .heat-source-lines dd { margin: 0; overflow-wrap: anywhere; }
@@ -520,3 +540,29 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 }
 @keyframes sa-refresh-appear { from { opacity: 0; transform: scale(.65); } }
 @keyframes sa-refresh-spin { to { transform: rotate(1turn); } }
+
+/* Tick positions are linear in price; only captions fan out on disclosure. */
+.rail .rung { display: block; height: 1px; transform: none; }
+.rail .rung-tick { position: absolute; top: 0; left: 0; transform: translateY(-50%); }
+.rung-leaders { position: absolute; left: 0; top: 0; width: 34px; height: 100%; pointer-events: none; }
+.rung-leaders path { fill: none; stroke: var(--sub); stroke-width: 1; opacity: .65; }
+.rung-caption { position: absolute; left: 32px; right: 0; top: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(52px, 62px); align-items: center;
+  gap: 6px; min-width: 0; transform: translateY(calc(-50% + var(--rung-offset, 0px))); }
+.rung-controls { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 9px; }
+.rung-controls button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--line);
+  border-radius: 6px; color: var(--ink); background: var(--raised); font: inherit; text-align: left; }
+.rung-controls small { color: var(--sub); margin-inline-start: .5em; font-variant-numeric: tabular-nums; }
+.selected-extended { grid-column: 1 / -1; border-top: 1px solid var(--line); min-width: 0; }
+.selected-extended summary { min-height: 44px; cursor: pointer; padding: 8px 0; align-content: center; }
+.selected-extended summary strong { font-family: var(--font-fig); font-variant-numeric: tabular-nums; margin-inline-start: .65em; }
+.selected-extended-detail { display: grid; gap: 4px; padding-bottom: 6px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .rung-fanned { animation: rung-fan-in 180ms ease-out; }
+  .selected-extended[open] .selected-extended-detail { animation: selected-extended-in 160ms ease-out; }
+}
+@keyframes rung-fan-in {
+  from { transform: translateY(-50%); }
+  to { transform: translateY(calc(-50% + var(--rung-offset))); }
+}
+@keyframes selected-extended-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
