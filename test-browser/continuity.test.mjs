@@ -392,7 +392,10 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     const gates = await p.evaluate(async () => {
       const {state} = await import("/assets/store.js");
       const fetchHere = window.fetch.bind(window), reads = [];
-      const control = window.foregroundReadTest = {state, reads, first:state.model};
+      const control = window.foregroundReadTest = {state, reads, first:state.model, startedRefresh:false};
+      window.saShell.ownerRefresh.subscribe(status => {
+        if (status.board?.state === "pending") control.startedRefresh = true;
+      });
       window.fetch = async (url,opts) => {
         if (new URL(url,location.href).pathname === "/repos/achl0902-web/stock-advisor/commits") {
           const fail = await new Promise(resolve=>reads.push(resolve));
@@ -449,7 +452,11 @@ for (const mode of ["idle-first", "foreground-first", "foreground-already-runnin
     assert.equal(await p.locator("[data-compare-key=pension]").getAttribute("aria-pressed"),"true");
     assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
     assert.equal(await from.getAttribute("aria-valuetext"),date);
+    // The foreground repository read and the publication run are separate.
+    // A load-state milestone can precede the Runner's POST or its completion.
+    await p.waitForFunction(()=>window.foregroundReadTest.startedRefresh && !window.saShell.ownerRefresh.busy);
     assert.equal(mock.seen.filter(x=>x.method==="POST").length,1,"헤더의 불러오기는 기록을 다시 읽고 Runner 수집을 한 번 요청한다");
+    assert.deepEqual(mock.dispatched,[{ref:"main",inputs:{target:"refresh"}}]);
     assert.deepEqual(mock.unexpected,[]);
   }));
 }
@@ -585,7 +592,15 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   await line.press("End");
   assert.equal(await chart.locator(".asset-reels").count(),0);
   const motionText = await p.locator(".perf b").allTextContents();
+  // WebKit can acknowledge emulation before it delivers the real change event.
+  assert.equal(await p.evaluate(() => {
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    media.addEventListener("change", event => { window.assetReduceApplied = event.matches; }, {once:true});
+    return media.matches;
+  }),false);
   await p.emulateMedia({reducedMotion:"reduce"});
+  await p.waitForFunction(() => window.assetReduceApplied === true && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  assert.equal(await p.locator(".asset-reels").count(),0,"진행 중인 롤링은 설정 반영 시 제거");
   await p.locator("[data-compare-key=pension]").evaluate(el=>{el.click();el.click();});
   assert.deepEqual(await p.locator(".perf b").allTextContents(), motionText,"감소 설정에서도 같은 표시 금액과 부호");
   assert.equal(await p.locator(".asset-reels").count(),0);

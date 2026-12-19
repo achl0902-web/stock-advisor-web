@@ -135,6 +135,13 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .pos > div + div { border-left: 1px solid var(--line); }
 .pos dt { font-size: 12px; color: var(--sub); }
 .pos dd { font-family: var(--font-fig); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.price-gap { display: grid; margin: 4px 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+/* The colored bracket connects existing display rungs; the text is the
+   actual percentage, not the ladder's overlap-adjusted vertical distance. */
+.price-gap-bracket { position: absolute; left: 0; width: 8px; pointer-events: none; box-sizing: border-box; border: solid var(--accent); border-width: 1px 0 1px 1px; border-radius: 2px 0 0 2px; }
+.price-gap-marker { position: absolute; left: 0; width: 4px; height: 4px; margin-top: -2px; pointer-events: none; border-radius: 50%; background: var(--accent); z-index: 3; }
+.price-gap b { font-family: var(--font-fig); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.price-gap small { color: var(--sub); font-size: 12px; }
 .rail { position: relative; margin: 4px 0 2px; }
 .rail-bar { position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: repeating-linear-gradient(to bottom, var(--line) 0 6px, transparent 6px 10px); }
 .rung { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 62px; align-items: center; gap: 8px; transform: translateY(-50%); font-size: 13px; }

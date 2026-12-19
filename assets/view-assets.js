@@ -2,6 +2,7 @@
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
 import { snapshotAmounts, rollAmounts, finishAmountRolls, stopWatchingAmounts } from "./asset-motion.js";
+import { valuationDepth, bridgeFigure } from "./performance-visuals.js";
 import { snapshotLine, moveLine } from "./chart-motion.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
@@ -172,7 +173,7 @@ addEventListener("focusout", e => {
 addEventListener("change", e => {
   if (e.target.matches?.('input[data-date]')) document.documentElement.classList.remove("date-editing");
 });
-function bindRange({ dates = state.model.worth?.t, selection = win, redraw = drawTrends, accounts = true } = {}) {
+function bindRange({ dates = state.model.worth?.t, selection = win, redraw = drawTrends, accounts = true, onSettle = null } = {}) {
   const t = dates;
   if (!t?.length) return;
   // 기간 조작은 하단 도크에 있는 단일 DOM만 쓴다. periodDock()이 먼저
@@ -213,10 +214,11 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     show(a, b);
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
-  let raf = 0, draft;
+  let raf = 0, draft, rangePending = false;
   const slider = view.querySelector(".slider");
   // Keep the pre-drag text only for the final animation; never animate draft updates.
   const beginDraft = () => {
+    if (onSettle) rangePending = true;
     if (selection !== win || draft) return;
     draft = snapshotAmounts(view);
     stopWatchingAmounts();
@@ -231,6 +233,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     draft = null;
     redraw();
     if (animate && before) rollAmounts(view, before);
+    rangePending = false; onSettle?.(animate);
   };
   const commit = update => {
     const before = draft ?? (selection === win ? snapshotAmounts(view) : null);
@@ -239,6 +242,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     update();
     redraw();
     if (before) rollAmounts(view, before);
+    rangePending = false; onSettle?.(true);
   };
   view.querySelectorAll("[data-select-end]").forEach(button => button.addEventListener("click", () => selectEnd(button.dataset.selectEnd)));
   view.querySelectorAll("[data-step-days]").forEach(button => button.addEventListener("click", () => {
@@ -261,8 +265,8 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
   }));
   view.querySelectorAll(".slider input").forEach(input => {
     input.addEventListener("pointerdown", () => selectEnd(input.dataset.end));
-    input.addEventListener("change", () => { if (draft) commitDraft(); });
-    input.addEventListener("pointercancel", () => { if (draft) commitDraft(false); });
+    input.addEventListener("change", () => { if (draft || rangePending) commitDraft(); });
+    input.addEventListener("pointercancel", () => { if (draft || rangePending) commitDraft(false); });
   });
   // 막대의 빈 곳도 탭·가로 드래그로 조작한다. 손잡이를 누르면 native range가 처리한다.
   // 터치가 세로로 움직일 때는 브라우저의 본문 스크롤을 막지 않는다.
@@ -293,7 +297,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, e => {
       if (pointer !== e.pointerId) return;
       pointer = null;
-      if (draft) commitDraft(event === "pointerup");
+      if (draft || rangePending) commitDraft(event === "pointerup");
     });
   });
   // 긴 이력의 1픽셀 차이가 며칠씩 벌어지는 모바일에서 7일 단위로 조정한다.
@@ -412,7 +416,10 @@ const viewAt = k => {
 // 종목 시트의 보유 칸이 자산 화면과 같은 날짜·통화를 쓰게 한다. on이 있으면 그날, 없으면 지금.
 export function holdingsShown() {
   const i = asOfIdx();
-  return { on: i == null ? null : state.model.worth.t[i], views: compareKeys().map(viewAt), show: short };
+  const t = state.model.worth?.t;
+  return { on: i == null ? null : t[i], views: compareKeys().map(viewAt), show: short,
+    pricePeriod: giftMode === "actual" && t?.length ? presetWindow(t) : null,
+    priceKeys: selectedKeys() };
 }
 let holds = null, holdsAt; // 지금 화면의 구성·종목을 끝날에 맞춰 다시 그리는 함수, 그린 끝날
 
@@ -510,14 +517,46 @@ function paintTrends(m, t) {
       ${coverage?.length ? `<p class="hint">기록 시작: ${coverage.map(x=>`${esc(accountShort(x.key))} ${esc(rangeDate(x.from))}`).join(" · ")}</p>` : ""}
       ${sum.to === "지금" ? `<p class="asset-basis">기말: 최근 확보 시세 포함</p>` : sum.to < w.to ? `<p class="hint tone-warn">선택 종료일의 일부 평가액이 없어 ${esc(dayText(sum.to))}까지만 계산했습니다.</p>` : ""}
       `;
+    const wasDepth = chart.querySelector("[data-depth-toggle]")?.getAttribute("aria-pressed") === "true";
+    const wasBridge = detail?.querySelector(".return-bridge")?.open;
+    let depth = null;
+    if (!hypothetical) {
+      // Check per-account flows as well: equal and opposite transfers can
+      // vanish in the displayed aggregate net flow.
+      const flowDays = new Set(), i0 = t.indexOf(w.from), i1 = t.indexOf(w.to);
+      for (const k of keys) {
+        for (let i = Math.max(0, i0); i <= i1; i++) {
+          const f = m.worth.f?.[k]?.[i];
+          if (Number.isFinite(f) && f !== 0) flowDays.add(t[i]);
+        }
+      }
+      depth = valuationDepth(points, w, flowDays);
+    }
+    const depthId = "valuation-depth-" + el.dataset.trend;
+    const depthLabel = !depth ? "" : depth.state === "missing" ? "선택 기간에 확인되지 않은 평가 기록이 있어 낙폭을 계산하지 않았습니다."
+      : depth.state === "short" ? "입출금 없이 이어진 평가 기록이 두 건 이상 있어야 낙폭을 비교할 수 있습니다."
+      : depth.percent < 0 ? `${esc(points[depth.high].t)} 고점 ${esc(full(points[depth.high].v))} → ${esc(points[depth.low].t)} 저점 ${esc(full(points[depth.low].v))} · ${esc(pct(depth.percent, 2))}`
+      : "비교 가능한 관측 구간에서 고점 대비 하락이 없었습니다.";
+    const depthCaption = depth?.state !== "ok" ? "" : depth.split
+      ? "입출금이 있는 날은 기준을 새로 잡았습니다. 무입출금 구간별 최대 하락이며, 전체 기간의 투자수익률 낙폭은 아닙니다."
+      : "선택 기간의 날짜별 평가액 고점과 그 뒤 저점을 비교합니다. 장중 최대 하락은 아닙니다.";
     const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
-      ${line(points, { seriesId: el.dataset.trend, assetReadout: true, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
-      <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
+      ${line(points, { seriesId: el.dataset.trend, assetReadout: true, depth, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
+      <div class="ln-key depth-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span>${depth ? `<button type="button" class="depth-toggle" data-depth-toggle aria-pressed="${wasDepth}" aria-controls="${depthId}">고점 대비</button>` : ""}</div>
+      ${depth ? `<p class="depth-caption hint" id="${depthId}" ${wasDepth ? "" : "hidden"}>${depthLabel}${depthCaption ? `<small>${depthCaption}</small>` : ""}</p>` : ""}
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
       ${inU && el.dataset.trend === "0" ? `<p class="hint">달러 기준: 날마다 그날 환율로 평가액과 입출금을 달러로 바꿔 잽니다. 원화 현금·국내 종목은 환율이 오르면 달러로는 손실이고, 미국 종목의 환차익은 빠집니다.</p>` : ""}
       `;
+    chart.classList.toggle("depth-open", !!depth && wasDepth);
+    const toggle = chart.querySelector("[data-depth-toggle]");
+    toggle?.addEventListener("click", () => {
+      const open = toggle.getAttribute("aria-pressed") !== "true";
+      toggle.setAttribute("aria-pressed", String(open));
+      chart.classList.toggle("depth-open", open);
+      chart.querySelector(".depth-caption").hidden = !open;
+    });
     if (before) moveLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")), before, moving);
     if (detail) detail.innerHTML = `<p class="perf-baseline hint">${sum.from < w.from
         ? `기초: 전일 종가(${esc(rangeDate(sum.from))})`
@@ -528,6 +567,7 @@ function paintTrends(m, t) {
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
         <div><dt>투자원금</dt><dd class="fig">${figure("principal", full(sum.principal))}</dd></div>
       </dl>
+      ${bridgeFigure(sum, {full, signed: won, hypothetical, open:wasBridge})}
       ${sum.breakdownIncomplete && !hypothetical ? `<p class="hint">과거 계좌가 섞이면 손익 나눠 보기는 없습니다.</p>` : ""}
       ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
       ${sum.realized != null && !hypothetical ? realizedBlock(sum) : ""}`;
@@ -1206,18 +1246,20 @@ function bindEtfComparison(report) {
   const root=view.querySelector("[data-etf-comparison]"), rows=validEtfRows(report);
   if(!root || rows.length<2) return;
   const t=rows.map(r=>r[0]),result=root.querySelector("[data-etf-result]"),details=root.querySelector("[data-etf-details]");
+  let settledKey = null, effectiveKey = null;
   const render=()=>{
     syncPeriodDock();
     const w=presetWindow(t,etfPeriod);
     const p=etfReturnPeriod(rows,w.from,w.to);
+    effectiveKey = p ? p.first + "/" + p.last : null;
     if(!p){result.innerHTML='<p class="hint">공통 거래일을 2일 이상 선택하세요.</p>';details.innerHTML="";bindLines(result);return;}
     const num=(v,unit="%")=>esc(etfSigned(v,unit));
     const colored=(v,unit)=>`<b class="fig tone-${tone(v)}">${num(v,unit)}</b>`;
     result.innerHTML=`<p class="asset-period-label">성과 기간 <span class="fig">${p.first} – ${p.last}</span> · KRW</p>
       <div class="worth"><span>TIME − TIGER 초과수익률</span>${colored(p.excess,"%p")}</div>
       <div class="perf"><div><span>TIME 액티브</span>${colored(p.a)}</div><div><span>TIGER 패시브</span>${colored(p.b)}</div></div>
-      ${line(p.points.map(x=>({t:x.date,v:x.a,p:x.b})),{fmt:etfSigned,label:"TIME과 TIGER 누적 수익률 비교",valueLabel:"TIME",referenceLabel:"TIGER",referenceMode:"line"})}
-      <p class="ln-key"><span><i class="k-v"></i>TIME (426020)</span><span><i class="k-p"></i>TIGER (360750)</span></p>`;
+      ${line(p.points.map(x=>({t:x.date,v:x.a,p:x.b})),{fmt:etfSigned,label:"TIME과 TIGER 누적 수익률 비교",valueLabel:"TIME",referenceLabel:"TIGER",referenceMode:"line",commonZero:true})}
+      <p class="ln-key"><span><i class="k-v"></i>TIME (426020)</span><span><i class="k-p"></i>TIGER (360750)</span><span>공통 시작 0%</span></p>`;
     bindLines(result);
     details.innerHTML=`<p class="hint">${p.days}개 공통 수익률 관측</p>
       <div class="md"><table><thead><tr><th scope="col">구분</th><th scope="col">TIME</th><th scope="col">TIGER</th></tr></thead><tbody>
@@ -1228,8 +1270,14 @@ function bindEtfComparison(report) {
       <p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p>`;
   };
   periodDock({ accounts: false });
-  bindRange({ dates: t, selection: etfPeriod, redraw: render, accounts: false });
-  render();
+  const settled = animate => {
+    const changed = !!effectiveKey && !!settledKey && effectiveKey !== settledKey;
+    settledKey = effectiveKey;
+    if (animate && changed && document.visibilityState === "visible")
+      result.querySelector(".zero-dock")?.classList.add("is-docking");
+  };
+  bindRange({ dates: t, selection: etfPeriod, redraw: render, accounts: false, onSettle:settled });
+  render(); settled(false);
 }
 function bioPerformance(report) {
   const events=report?.schema===1 && report.basis==="market_close_price_only" && report.reference==="0168K0" ? report.events||[]:[];
