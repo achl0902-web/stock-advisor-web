@@ -2,7 +2,18 @@
 const KR_SECTORS = [["정보기술", "반도체"], ["산업재", "자본재"], ["헬스케어", "제약 및 바이오"], ["금융 및 부동산", "금융"]];
 const US_SECTORS = [["정보기술", "Semiconductors"], ["정보기술", "Application Software"], ["금융", "Banks"], ["헬스케어", "Biotechnology"], ["에너지", "Oil & Gas"]];
 
-function wire(market, indexes, { collectedAt, tradeDate, session, missing = [] }) {
+// Only the dates exercised by these synthetic tapes are covered.
+export function calendarFixture(market, from, through, days) {
+  const suffix = market === "KR" ? "+09:00" : "-05:00";
+  return { from, through, sessions: Object.fromEntries(days.map(entry => {
+    const [date, close] = Array.isArray(entry) ? entry : [entry, market === "KR" ? "15:30" : "16:00"];
+    return [date, { open: date + (market === "KR" ? "T09:00:00" : "T09:30:00") + suffix,
+      close: date + "T" + close + ":00" + suffix }];
+  })) };
+}
+
+function wire(market, indexes, { collectedAt, tradeDate, session, missing = [],
+  regularCalendar = calendarFixture(market, "2026-12-16", "2026-12-17", ["2026-12-16", "2026-12-17"]) }) {
   const securities = {}, out = {};
   for (const [id, label, count, prefix] of indexes) {
     const members = [];
@@ -25,7 +36,7 @@ function wire(market, indexes, { collectedAt, tradeDate, session, missing = [] }
     out[id] = { label, members, total: count, quoted, counts, source: "합성 구성", effective_date: tradeDate };
   }
   return { schema: 3, market, collected_from: collectedAt.replace(/:\d\dZ$/, ":00Z"), collected_at: collectedAt, duration_s: 4.2, calls: 12,
-    trade_date: tradeDate, session, provider: "합성 공급자", price_basis: "합성 현재가 · 전일 종가 대비",
+    trade_date: tradeDate, session, regular_calendar: regularCalendar, provider: "합성 공급자", price_basis: "합성 현재가 · 전일 종가 대비",
     cap_basis: "합성 시가총액", classification: { provider: "합성", taxonomy: "합성 분류", source_url: "https://example.com/" },
     indexes: out, securities };
 }
@@ -37,4 +48,16 @@ export function marketWires({ kr = {}, us = {} } = {}) {
     US: wire("US", [["sp500", "S&P 500", 50, "S"], ["nasdaq100", "나스닥 100", 20, "N"]],
       { collectedAt: "2026-12-16T21:20:30Z", tradeDate: "2026-12-16", session: "closed", ...us }),
   };
+}
+
+
+export function holidayWires(date) {
+  const old = date === "2026-12-25" ? "2026-12-24" : "2026-12-30";
+  const lastUsClose = date === "2026-12-25" ? "13:00" : "16:00";
+  return marketWires({
+    kr: { collectedAt: old + "T06:45:10Z", tradeDate: old,
+      regularCalendar: calendarFixture("KR", old, date, [old]) },
+    us: { collectedAt: old + (date === "2026-12-25" ? "T18:20:30Z" : "T21:20:30Z"), tradeDate: old,
+      regularCalendar: calendarFixture("US", old, date, [[old, lastUsClose]]) },
+  });
 }

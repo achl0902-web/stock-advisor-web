@@ -3,23 +3,23 @@ import test from "node:test";
 import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { addHeatmap } from "../test/fixtures/heatmap.mjs";
-import { marketWires } from "../test/fixtures/market-heatmap.mjs";
+import { holidayWires, marketWires } from "../test/fixtures/market-heatmap.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
 
 // 2026-12-17 10:00 KST: 국내 장중, 미국 장 마감 뒤. 국내 자료는 전날 종가라 오래됐다.
 const NOW = "2026-12-17T01:00:00Z";
 
-async function market(run, { family = false, width = 390, wires = marketWires(), reducedMotion = "reduce" } = {}) {
+async function market(run, { family = false, width = 390, wires = marketWires(), reducedMotion = "reduce", now = NOW } = {}) {
   const browser = await launchBrowser(), server = await serveDemo(), origin = new URL(server.url).origin;
   try {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width < 761,
       hasTouch: width < 761, reducedMotion });
-    const io = await mockProduction(context, origin, { expanded: true, f3History: true, fixedTime: NOW,
+    const io = await mockProduction(context, origin, { expanded: true, f3History: true, fixedTime: now,
       share: family, connected: !family, marketHeatmap: wires, configureBoard: board => addHeatmap(board, "ok") });
     const p = await context.newPage(), errors = [];
     p.on("pageerror", e => errors.push(e.message));
     p.setDefaultTimeout(10_000);
-    await p.clock.setFixedTime(new Date(NOW));
+    await p.clock.setFixedTime(new Date(now));
     await p.goto(origin + (family ? "/index.html?view=family#market" : "/log.html#/market"));
     if (width < 761) await p.getByRole("tab", { name: "히트맵" }).click();
     const h = p.locator(".heat");
@@ -72,9 +72,13 @@ test("섹터 확대·종목 차트 연결과 복귀, 정보 버튼", { timeout: 
     await p.keyboard.press("Enter");
     await focused(p, h.locator(".heat-detail button"));
     assert.match(await h.locator(".heat-detail h3").innerText(), /^정보기술/);
+    assert.match(await h.locator(".heat-scope-cap").innerText(), /참고 시총 확인 19\/20종목/);
     // 세부 산업 선택 → 종목 단계
     await h.locator(".nested-industries button").filter({ hasText: "Semiconductors" }).click();
+    assert.match(await h.locator(".heat-scope-cap").innerText(), /참고 시총 확인 9\/10종목/);
+    assert.match(await h.locator('.nested-stock[data-symbol="SIM01"]').getAttribute("title"), /시총 미확인\(지수 최소 시총 면적\)/);
     const row = h.locator('.heat-index-list button[data-chart="SIM01"]');
+    assert.match(await row.innerText(), /시총 미확인/);
     await row.focus();
     await p.keyboard.press("Enter");
     await focused(p, p.locator(".heat-return"));
@@ -91,7 +95,13 @@ test("섹터 확대·종목 차트 연결과 복귀, 정보 버튼", { timeout: 
     assert.match(basis, /합성 공급자/);
     assert.match(basis, /시가총액 비례/);
     assert.match(basis, /구성 50종목/);
-  }));
+    assert.match(basis, /참고 시총 확인 49\/50종목/);
+    assert.match(basis, /등락률 집계 대상 참고 시총 확인 49\/50종목/);
+  }, { wires: (() => {
+    const wires = marketWires();
+    wires.US.securities["US:SIM01"].cap = null;
+    return wires;
+  })() }));
 
 test("가족 보기도 같은 네 지수 히트맵을 읽기만 한다", { timeout: 90_000 }, () =>
   market(async (p, h, io) => {
@@ -202,10 +212,13 @@ test("면적과 색 설명: 지도를 바꾸지 않고 동일 면적 대체를 �
     assert.equal(await map.getAttribute("data-area"), "cap");
     assert.match(await area.innerText(), /면적 · 시가총액 비례.*합성 시가총액.*시총을 모르는 종목은 지수 내 가장 작은 시총과 같은 크기/s);
     assert.match(await color.innerText(), /종목 등락률/);
+    assert.match(await area.innerText(), /참고 시총 확인 19\/20종목/);
+    assert.match(await panel.innerText(), /등락률 집계 대상 참고 시총 확인 19\/19종목/);
     assert.equal(await h.locator(".nested-stock.is-missing").count(), 1);
     assert.equal((await h.locator(".heat-breadth .heat-counts b").allTextContents()).map(Number).reduce((a,b)=>a+b,0), 19);
     await choose(h, "코스닥 150");
     assert.match(await area.innerText(), /면적 · 동일 면적\s+시총 비중 없이 종목별 면적을 같게 표시합니다/);
+    assert.match(await area.innerText(), /참고 시총 확인 0\/30종목/);
     assert.match(await panel.innerText(), /섹터·지수 등락률: 동일가중 평균/);
     assert.equal(await h.locator(".nested-stock").count(), 30);
     await button.focus();
@@ -223,3 +236,35 @@ test("면적과 색 설명: 지도를 바꾸지 않고 동일 면적 대체를 �
     for (const id of wires.KR.indexes.kosdaq150.members) wires.KR.securities[id].cap = null;
     return wires;
   })() }));
+
+
+test("공식 달력에서 확인된 두 시장 휴장일에는 이전 종가·지도 유지, 장중 미수신과 자동 요청 없음",
+  { timeout: 90_000 }, async () => {
+    for (const date of ["2026-12-25", "2027-01-01"]) {
+      for (const [index, hour] of [["코스피 200", "01:00"], ["S&P 500", "16:00"]]) {
+        await market(async (p, h, io) => {
+          await choose(h, index);
+          await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
+          assert.match(await h.locator(".heat-caption").innerText(), /종가 기준 · 휴장$/);
+          assert.equal(await h.locator(".heat-caption.heat-warning").count(), 0);
+          assert.ok(await h.locator(".nested-stock").count() > 0);
+          assert.deepEqual(io.dispatched, []);
+        }, { now: date + "T" + hour + ":00Z", wires: holidayWires(date) });
+      }
+    }
+  });
+
+test("이전 형식은 마지막 데이터를 남기고 장 상태를 단정하거나 자동 요청하지 않는다",
+  { timeout: 60_000 }, () => {
+    const wires = marketWires();
+    for (const wire of Object.values(wires)) delete wire.regular_calendar;
+    return market(async (p, h, io) => {
+      await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
+      assert.match(await h.locator(".heat-caption").innerText(), /종가 기준 · 현재 장 상태 미확인$/);
+      assert.equal(await h.locator(".heat-caption.heat-warning").count(), 0);
+      assert.ok(await h.locator(".nested-stock").count() > 0);
+      assert.deepEqual(io.dispatched, []);
+      const manual = p.getByRole("button", { name: "새로 불러오기", exact: true });
+      assert.equal(await manual.isEnabled(), true);
+    }, { wires });
+  });

@@ -9,6 +9,7 @@ const tone = v => v > 0 ? "is-up" : v < 0 ? "is-down" : "is-flat";
 const order = ["kospi200", "kosdaq150", "sp500", "nasdaq100"];
 const directions = [["down", "하락"], ["flat", "보합"], ["up", "상승"]];
 const shareNumber = n => n.toLocaleString("ko-KR");
+const capCoverage = rows => `참고 시총 확인 ${shareNumber(rows.filter(row => row.capKnown).length)}/${shareNumber(rows.length)}종목`;
 
 // Sector coordinates are local to the map, so scrolling/focusing the new
 // back button cannot make the portal jump. Read layout, not an active transform.
@@ -99,6 +100,7 @@ function TileMeaning({ point, area }) {
       <small>{isCap ? (point.capBasis || "시가총액 기준 미기록") +
         (hasMissingCap ? " · 시총을 모르는 종목은 지수 내 가장 작은 시총과 같은 크기로 표시합니다." : "")
         : "시총 비중 없이 종목별 면적을 같게 표시합니다."}</small>
+      <small>{capCoverage(point.members)}</small>
     </div>
     <div className="heat-meaning-item" data-meaning="color">
       <span className="heat-meaning-color" aria-hidden="true"><i /><i /><i /></span>
@@ -129,6 +131,7 @@ function DataBasis({ point, area }) {
       <dt>집계 방법</dt><dd>
         <span>섹터·지수 등락률: {hasCap ? "시가총액 가중 평균" : "동일가중 평균"}
           {hasImputedWeights ? " (시총 미확인은 지수 내 최소 시총 적용)" : ""}</span>
+        <span>등락률 집계 대상 {capCoverage(point.rows)}</span>
         <span>시세가 없는 종목은 사선으로 표시합니다.</span>
       </dd>
       <dt>업종 분류</dt><dd>
@@ -176,7 +179,8 @@ function SectorList({ sectors, open, roster, grouping = false, investment = fals
     <h3 className="heat-columns"><span>{investment ? "투자 분류" : grouping ? "상위 분류" : "섹터"}</span><span>{roster ? "유효/구성" : "집계 종목"}</span><span>등락률</span></h3>
     <ol aria-label={investment ? "전체 투자 분류, 평균이 확인된 그룹 먼저" : grouping ? "전체 상위 분류, 평균이 확인된 그룹 먼저" : roster ? "전체 섹터, 평균이 확인된 섹터 먼저" : "전체 섹터 등락률 순"}>
       {sectors.map((s, i) => <li key={s.name}>
-        <button type="button" data-sector={s.name} onClick={event => open(s, event.currentTarget)}>
+        <button type="button" data-sector={s.name} title={s.members ? capCoverage(s.members) : undefined}
+          onClick={event => open(s, event.currentTarget)}>
           <span className="heat-name"><small>{s.change === null ? "·" : i + 1}</small>{s.name}</span>
           <span className="heat-sub">{roster ? `${s.rows.length}/${s.total}` : s.total}</span>
           <b className={roster && s.change === null ? "heat-missing" : tone(s.change)}>{heatChange(s.change)}</b>
@@ -210,7 +214,7 @@ function IndexMemberList({ rows, country, registry, chartFiles, pick, active, ro
             <button type="button" disabled={!chart} data-chart={chart} aria-current={active === chart ? "true" : undefined}
               onClick={event => pick(chart, event.currentTarget)}>
               <span>{row.name}<small className="heat-code">{row.sym}{roster && " · " + (row.investment?.industry ?? row.sector)}{!chart ? " · 차트 미확인"
-                : row.change === null ? " · 기존 차트" : ""}</small>
+                : row.change === null ? " · 기존 차트" : ""}{row.capKnown === false && " · 시총 미확인"}</small>
                 {row.official && <small className="heat-code">공식 업종: {row.official.name}
                   {row.official.code && " (" + row.official.code + ")"} · {row.official.provider}</small>}</span>
               <b className={row.change === null ? "heat-missing" : tone(row.change)}>{row.change === null ? "시세 없음" : heatChange(row.change)}</b>
@@ -232,7 +236,7 @@ function IndexMemberList({ rows, country, registry, chartFiles, pick, active, ro
 // indexPoint/cohortPoint. Do not infer a zero from a missing observation.
 const rectStyle = rect => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function NestedMap({ label, groups, area, level, open, country, registry, chartFiles, pick, active }) {
+function NestedMap({ label, groups, area, level, open, country, registry, chartFiles, pick, active, hasCap }) {
   const host = React.useRef(null), lastFocus = React.useRef(null);
   const [notice, setNotice] = React.useState(null);
   const [size, measure] = React.useState({ width: 0, height: 0 });
@@ -286,7 +290,8 @@ function NestedMap({ label, groups, area, level, open, country, registry, chartF
     {boxes.map(box => {
       const { group } = box, industry = level === "industry";
       const value = industry ? group.total + "종목" : heatChange(group.change);
-      const title = group.name + " " + value + (industry ? "" : " · " + group.total + "종목");
+      const title = group.name + " " + value + (industry ? "" : " · " + group.total + "종목") +
+        " · " + capCoverage(group.members ?? group.rows);
       const heading = level !== "stock" && box.w >= 44 && box.h >= 44;
       const stack = box.w < group.name.length * 12 + value.length * 8 + 12 && box.h >= 54;
       return <div className="nested-box" key={group.name} style={rectStyle(box)} data-group={group.name}>
@@ -301,7 +306,8 @@ function NestedMap({ label, groups, area, level, open, country, registry, chartF
           const { row } = tile;
           const chart = indexChart(row, country, registry, chartFiles);
           const missing = row.change === null;
-          const desc = row.name + " · " + row.sym + " · " + (missing ? "시세 없음" : heatChange(row.change));
+          const desc = row.name + " · " + row.sym + " · " + (missing ? "시세 없음" : heatChange(row.change)) +
+            (row.capKnown === false ? (hasCap ? " · 시총 미확인(지수 최소 시총 면적)" : " · 시총 미확인(동일 면적)") : "");
           // Never let the chart target overlap the sector target. A tiny
           // cell stays at its true weight and has a 44px alternative below.
           const inset = heading ? Math.max(0, 44 - tile.y) : 0;
@@ -390,12 +396,17 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
       <button ref={back} type="button" onClick={pop}>‹ {industry ? sector.name : "전체 " + grouping}</button>
       <h3>{scope.name} {!industry && <b className={sector.change === null ? "heat-missing" : tone(sector.change)}>{heatChange(sector.change)}</b>}</h3>
     </div>}
-    {sector && <Breadth label={scopeLabel} counts={showMap ? scope.counts : null} scope />}
+    {sector && <>
+      <Breadth label={scopeLabel} counts={showMap ? scope.counts : null} scope />
+      <p className="heat-guide heat-scope-cap">{capCoverage(scope.members ?? scope.rows)}{
+        !industry && sector.change !== null && scope.rows.length !== scope.members.length &&
+        " · 등락률 집계 " + capCoverage(scope.rows)}</p>
+    </>}
     <div className="heat-body nested-body">
       <div className="heat-index-canvas" data-state={phase}>
         {showMap
           ? <NestedMap groups={groups} area={area} level={level} open={open} country={point.market} {...stock}
-              label={scopeLabel + " 구성종목 지도"} />
+              hasCap={point.members.some(row => row.capKnown)} label={scopeLabel + " 구성종목 지도"} />
           : <MapUnavailable label={label} phase={phase} />}
       </div>
       {scope && <IndexMemberList key={JSON.stringify(path.map(item => item.name))} {...stock}
