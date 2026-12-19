@@ -1,9 +1,10 @@
-// 장식은 실제 평가액 위에만 얹는다. 복사·화면 읽기·다음 갱신에는 항상 최종 문자열을 쓴다.
+// 장식은 자산 화면 수치 위에만 얹는다. 복사·화면 읽기·다음 갱신에는 항상 최종 문자열을 쓴다.
 const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: true };
-const amounts = ".asset-workspace [data-actual-total] [data-krw], .asset-workspace .hold-top [data-krw]";
+const amounts = ".asset-workspace :is([data-actual-total] [data-krw], .hold-top [data-krw], [data-asset-figure])";
 function key(el) {
   const row = el.closest(".hold");
-  return row ? "holding:" + (row.dataset.peek ?? row.querySelector("b")?.textContent) : "total";
+  const field = el.dataset.assetFigure || "value";
+  return row ? `holding:${row.dataset.peek ?? row.querySelector("b")?.textContent}:${field}` : field;
 }
 const enabled = () => !calm.matches && document.visibilityState === "visible";
 
@@ -31,7 +32,7 @@ export function rollAmounts(view, before) {
   for (const el of view.querySelectorAll(amounts)) {
     const old = before.get(key(el));
     if (old === el.textContent || !/\d/.test(el.textContent) || el.closest("[hidden]")) continue;
-    if (el.closest(".hold") && typeof IntersectionObserver === "function") rows.set(el, old);
+    if (el.closest(".hold, .asset-detail, .ln-selected") && typeof IntersectionObserver === "function") rows.set(el, old);
     else roll(el, old);
   }
   if (!rows.size) return;
@@ -51,7 +52,12 @@ export function rollAmounts(view, before) {
   for (const el of rows.keys()) observer.observe(el);
 }
 
+const running = new WeakMap();
+export function finishAmountRolls(root) {
+  for (const el of root.querySelectorAll(".asset-roll")) running.get(el)?.();
+}
 function roll(el, old) {
+  running.get(el)?.();
   if (el.getClientRects().length !== 1) return; // 확대 등으로 여러 줄이면 원래 줄바꿈 유지
   const text = el.textContent;
   const sameFormat = old?.replace(/\d/g, "#") === text.replace(/\d/g, "#");
@@ -76,13 +82,22 @@ function roll(el, old) {
     }));
   }
   if (!animations.length) return;
-  const value = document.createElement("span");
-  value.textContent = text;
+  // Marked values already have a stable accessible text node, including the chart's live region.
+  const stable = el.firstElementChild;
+  if (!stable) {
+    const value = document.createElement("span");
+    value.textContent = text;
+    el.replaceChildren(value);
+  }
   el.classList.add("asset-roll");
-  el.replaceChildren(value, strip);
-  Promise.allSettled(animations.map(a => a.finished)).then(() => {
-    if (value.parentNode !== el) return;
+  el.append(strip);
+  const finish = () => {
+    if (running.get(el) !== finish) return;
+    running.delete(el);
+    strip.remove();
+    for (const a of animations) a.cancel();
     el.classList.remove("asset-roll");
-    el.textContent = text;
-  });
+  };
+  running.set(el, finish);
+  Promise.allSettled(animations.map(a => a.finished)).then(finish);
 }

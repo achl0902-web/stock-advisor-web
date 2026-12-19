@@ -467,7 +467,7 @@ test("자산 평가액은 바뀐 숫자만 차례로 굴리고 실제 텍스트�
       text: el.textContent, krw: el.dataset.krw, height: el.closest(".total").offsetHeight,
       hidden: reels?.getAttribute("aria-hidden"),
       cells: [...reels.children].map(c => [c.dataset.reel, c.getAnimations()[0]?.effect.getTiming().delay ?? null]),
-      other: document.querySelectorAll(".perf .asset-reels, .hold-sub .asset-reels, .asset-detail .asset-reels").length,
+      other: document.querySelectorAll(".asset-period-label .asset-reels, .price-date .asset-reels, .hold-top small .asset-reels, .hold-sub > span:first-child .asset-reels, .breakdown-details .asset-reels").length,
     };
   });
   const up = await change();
@@ -519,7 +519,7 @@ test("처음 보이는 보유 금액만 한 번 움직이고 차트 읽기와 �
     new MutationObserver(changes => {
       for (const change of changes) for (const node of change.addedNodes) {
         if (node.classList?.contains("asset-reels")) {
-          window.rolls.push(node.closest(".hold")?.dataset.peek ?? "total");
+          window.rolls.push(node.closest("[data-asset-figure]")?.dataset.assetFigure ?? node.closest(".hold")?.dataset.peek ?? "total");
         }
       }
     }).observe(document, {childList: true, subtree: true});
@@ -527,7 +527,7 @@ test("처음 보이는 보유 금액만 한 번 움직이고 차트 읽기와 �
   await p.goto(origin + "/log.html#/assets");
   const line = p.locator(".line");
   await line.waitFor();
-  assert.deepEqual(await p.evaluate(() => window.rolls), ["total"]);
+  assert.deepEqual(await p.evaluate(() => window.rolls.filter(k => ["total","profit","return"].includes(k))), ["total","profit","return"]);
   const box = await line.boundingBox();
   await line.dispatchEvent("pointerdown", {pointerType: "touch", clientX: box.x + 8, clientY: box.y + 80, buttons: 1});
   assert.equal(await p.locator("[data-actual-total]").innerText(), await p.locator(".ln-selected b").innerText());
@@ -538,10 +538,55 @@ test("처음 보이는 보유 금액만 한 번 움직이고 차트 읽기와 �
   const row = p.locator('.hold[data-peek="SYN-A"]');
   await row.evaluate(el => el.scrollIntoView({block:"center"}));
   await p.waitForFunction(() => window.rolls.includes("SYN-A"));
-  await row.locator(".asset-reels").waitFor({state:"detached"});
+  await p.waitForFunction(() => !document.querySelector('.hold[data-peek="SYN-A"] .asset-reels'));
   await p.evaluate(() => scrollTo(0, 0));
   await row.evaluate(el => el.scrollIntoView({block:"center"}));
   await tab(p, "today");
   await p.locator(".today-page").waitFor();
   assert.deepEqual(await p.evaluate(() => [window.rolls.filter(x => x === "SYN-A").length, window.rolls.filter(x => x === "total").length, document.querySelectorAll(".asset-reels").length]), [1, 2, 0]);
 }, {reducedMotion: "no-preference"}));
+
+
+// New values use the existing signed/currency format, not a parallel financial calculation.
+test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성과 상세가 기존 숫자로 읽힌다", {timeout:45000}, () => stage({}, async ({page:p,origin}) => {
+  await p.addInitScript(() => {
+    window.motionEvidence = {};
+    new MutationObserver(changes => {
+      for (const {addedNodes} of changes) for (const strip of addedNodes) {
+        if (!strip.classList?.contains("asset-reels")) continue;
+        const el = strip.parentElement, k = el?.dataset.assetFigure;
+        if (!k || (k === "holding-return" && el.closest(".hold")?.dataset.peek !== "SYN-A")) continue;
+        const stable = el.firstElementChild, styles = getComputedStyle(stable), rendered = strip.getBoundingClientRect();
+        window.motionEvidence[k] = {
+          text: stable.textContent, hidden: strip.getAttribute("aria-hidden"), layout: rendered.width > 2 && rendered.height > 2,
+          matchingSize: styles.fontSize === getComputedStyle(el.closest(".fig")).fontSize,
+          fixed: [...strip.children].filter(c => !/\d/.test(c.dataset.reel)).every(c => c.getAnimations().length === 0),
+        };
+      }
+    }).observe(document,{subtree:true,childList:true});
+  });
+  await p.goto(origin + "/log.html#/assets");
+  for (const group of [["profit","return"], ["chart-value","chart-principal"], ["holding-return"], ["opening","closing","principal"]]) {
+    for (const k of group) {
+      const f = p.locator('[data-asset-figure="'+k+'"]').first();
+      await f.evaluate(el=>el.scrollIntoView({block:"center"}));
+      await p.waitForFunction(k=>!!window.motionEvidence[k],k);
+      const evidence = await p.evaluate(k=>window.motionEvidence[k],k);
+      assert.equal(evidence.text, await f.textContent(), k);
+      assert.ok(evidence.layout && evidence.matchingSize && evidence.fixed && evidence.hidden === "true", JSON.stringify([k,evidence]));
+    }
+  }
+  const chart = p.locator(".ln-selected");
+  assert.match(await chart.locator("small").innerText(), /투자원금/);
+  const line = p.locator(".line").first();
+  await line.evaluate(el=>el.scrollIntoView({block:"center"}));
+  await line.focus(); await line.press("Home");
+  assert.equal(await chart.locator(".asset-reels").count(),0,"선택한 날짜의 값은 즉시 표시");
+  await line.press("End");
+  assert.equal(await chart.locator(".asset-reels").count(),0);
+  const motionText = await p.locator(".perf b").allTextContents();
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.locator("[data-compare-key=pension]").evaluate(el=>{el.click();el.click();});
+  assert.deepEqual(await p.locator(".perf b").allTextContents(), motionText,"감소 설정에서도 같은 표시 금액과 부호");
+  assert.equal(await p.locator(".asset-reels").count(),0);
+},{reducedMotion:"no-preference"}));

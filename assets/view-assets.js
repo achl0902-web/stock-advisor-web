@@ -1,7 +1,7 @@
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
-import { snapshotAmounts, rollAmounts, stopWatchingAmounts } from "./asset-motion.js";
+import { snapshotAmounts, rollAmounts, finishAmountRolls, stopWatchingAmounts } from "./asset-motion.js";
 import { snapshotLine, moveLine } from "./chart-motion.js";
 import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSigned } from "./etf-performance.js";
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
@@ -208,6 +208,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     });
   };
   const customWindow = (a, b) => {
+    if (selection === win) finishAmountRolls(view);
     Object.assign(selection, { preset: null, from: t[a], to: t[b] });
     show(a, b);
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
@@ -357,6 +358,8 @@ const full = v => !Number.isFinite(v) ? "–" : usd() ? "$" + nf(0).format(Math.
 const won = v => (v > 0 ? "+" : v < 0 ? "−" : "") + full(Math.abs(v));
 // Every displayed value carries its own valuation FX; never use a global
 // current rate for a historical fallback or unknown valuation basis.
+// Mark already-formatted text only: never recompute a value for animation.
+const figure = (name, text) => `<span data-asset-figure="${name}"><span>${esc(text)}</span></span>`;
 const short = (v,fx) => !Number.isFinite(v) ? "–" : usd() ? (Number.isFinite(fx) && fx>0 ? usdShort(v/fx) : "–") : krwShort(v);
 const amt = (v,fx) => !Number.isFinite(v) ? "–" : `<span data-krw="${v}" data-fx="${Number.isFinite(fx)&&fx>0?fx:""}">${esc(short(v,fx))}</span>`;
 
@@ -380,6 +383,7 @@ export function holdingsShown() {
 let holds = null, holdsAt; // 지금 화면의 구성·종목을 끝날에 맞춰 다시 그리는 함수, 그린 끝날
 
 function drawTrends() {
+  if (moving === "window") finishAmountRolls(view);
   const m = state.model, t = m.worth?.t;
   if (!t?.length) return;
   keepPlace(() => {
@@ -412,7 +416,7 @@ function readDay(p) {
   };
   if (!resting) {
     // 차트를 바로 짚었다 떼더라도 읽기 전의 중간 프레임으로 돌아가지 않는다.
-    box.querySelector("[data-actual-total] .asset-reels")?.getAnimations({ subtree: true }).forEach(a => a.finish());
+    finishAmountRolls(box);
     resting = [];
   }
   box.classList.add("is-reading");
@@ -464,8 +468,8 @@ function paintTrends(m, t) {
       ${hypothetical ? `<div class="gift-scenario-label">가상 시나리오 · 증여하지 않고 계속 보유</div>` : ""}
       ${scenario && !hypothetical ? `<p class="hint tone-warn">증여 미반영 비교를 계산할 수 없습니다. ${esc(scenario.reason)}</p>` : ""}
       <div class="perf">
-        <div><span>${hypothetical ? "가상 투자손익" : "투자손익"}</span><b class="fig tone-${tone(sum.pnl)}">${won(sum.pnl)}</b></div>
-        <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${sum.rate != null ? pct(sum.rate, 2) : "–"}</b></div>
+        <div><span>${hypothetical ? "가상 투자손익" : "투자손익"}</span><b class="fig tone-${tone(sum.pnl)}">${figure("profit", won(sum.pnl))}</b></div>
+        <div><span>${hypothetical ? "가상 투자수익률" : "투자수익률"}</span><b class="fig tone-${tone(sum.pnl)}">${figure("return", sum.rate != null ? pct(sum.rate, 2) : "–")}</b></div>
       </div>
       ${delta}
       ${archiveGaps?.length ? `<p class="hint tone-warn">${esc(archiveGaps.map(accountShort).join(" · "))} 일부 시세 없음: 그래프 빈 구간</p>` : ""}
@@ -474,7 +478,7 @@ function paintTrends(m, t) {
       `;
     const before = moving && snapshotLine(chart.querySelector("[data-line]"), lineData(chart.querySelector("[data-line]")));
     chart.innerHTML = `<h2 class="asset-section-title">평가액과 투자원금</h2>
-      ${line(points, { seriesId: el.dataset.trend, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
+      ${line(points, { seriesId: el.dataset.trend, assetReadout: true, fmt: inU ? usdShort : krwShort, readFmt: value => money(value, inU ? "USD" : "KRW"), marks: shownMarks, label: `${label} ${hypothetical ? "증여하지 않은 가상 " : ""}평가액과 투자원금 추이${inU ? "(달러 기준)" : ""}` })}
       <p class="ln-key"><span><i class="k-v"></i>평가액</span><span><i class="k-p"></i>투자원금(기초 + 입출금)</span></p>
       ${legend}
       ${!hypothetical && nowU && !verifiedLive && w.to === t.at(-1) ? `<p class="hint tone-warn">최근 이력 이후 계좌의 보유 수량·현금이 달라져, 입출금을 수익으로 오인하지 않도록 추이는 마지막 확인된 기록까지만 표시합니다. 현재 평가액은 상단에 별도 표시됩니다.</p>` : ""}
@@ -485,10 +489,10 @@ function paintTrends(m, t) {
         ? `기초: 전일 종가(${esc(rangeDate(sum.from))})`
         : `기초: 기록 시작일(${esc(rangeDate(sum.from))})`}</p>
       <dl class="facts perf-facts">
-        <div><dt>기초 평가금액 <small>${esc(dayText(sum.from))}</small></dt><dd class="fig">${full(sum.base)}</dd></div>
-        <div><dt>기말 평가금액 <small>${esc(dayText(sum.to))}</small></dt><dd class="fig">${full(sum.end)}</dd></div>
+        <div><dt>기초 평가금액 <small>${esc(dayText(sum.from))}</small></dt><dd class="fig">${figure("opening", full(sum.base))}</dd></div>
+        <div><dt>기말 평가금액 <small>${esc(dayText(sum.to))}</small></dt><dd class="fig">${figure("closing", full(sum.end))}</dd></div>
         <div><dt>순 입출금</dt><dd class="fig">${won(sum.flows)}</dd></div>
-        <div><dt>투자원금</dt><dd class="fig">${full(sum.principal)}</dd></div>
+        <div><dt>투자원금</dt><dd class="fig">${figure("principal", full(sum.principal))}</dd></div>
       </dl>
       ${sum.breakdownIncomplete && !hypothetical ? `<p class="hint">과거 계좌가 섞이면 손익 나눠 보기는 없습니다.</p>` : ""}
       ${sum.breakdownInvalid && !hypothetical ? `<p class="hint tone-warn">실현손익·배당 기록에 비정상 값이 있어 손익 분해를 보류합니다.</p>` : ""}
@@ -539,7 +543,7 @@ function holdBlock(v) {
     const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
     return `<li class="hold"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
       <div class="hold-top"><b><i class="sw" style="background:${slices[i].color}"></i>${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
-      <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${pct(pl)}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
+      <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${figure("holding-return", pct(pl))}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>
     </li>`;
   }).join("");
   const cashText = [a.cash_krw ? money(a.cash_krw, "KRW") : null, a.cash_usd ? money(a.cash_usd, "USD") : null].filter(Boolean).join(", ");
