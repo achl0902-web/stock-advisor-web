@@ -75,6 +75,7 @@
 - `assets/navigate.js`: 이동 방향·탭별 자리 기억·돌아갈 곳·화면 전환. 탭 전환은 움직이지 않고, 목록과 상세 사이만 이어서 움직인다
 - `assets/market-host.js`: 시장 번들을 같은 문서에 한 번만 띄우고 보이기를 바꾼다. 숨은 동안 자동 수집을 시작하지 않는다
 - `assets/sheet.js`·`assets/peek.js`: 종목 시트(틀·내용). `assets/chart-motion.js`: 기간·계좌를 바꿀 때 추이 선의 움직임
+- `assets/top-status.js`·`assets/header.css`: 네 탭과 직접 연 시장(`index.html`)이 함께 쓰는 머리글. 왼쪽 한 줄은 평소 수집 시각, 갱신 중에는 실제 단계, 지연·일부 실패는 그 사실을 적고, 누르면 시세·자산 이력 완료시각과 항목별 결과가 펼쳐진다. 시장은 화면이 새 시세를 실제로 그린 뒤에만 완료로 적는다. 당겨서 새로 불러오기도 네 탭 중 자산·오늘·시장이 같다
 - `assets/asset-glance.js`(마지막으로 본 뒤·붙는 총액·바뀐 줄), `assets/pull-refresh.js`(당겨서 갱신·단계선), `assets/fold.js`(펼침과 접힘): 자산 화면의 작은 조작들
 - `assets/continuity.css`: 위 네 가지의 모양과 움직임. `assets/market.css`: 시장 화면 스타일(`index.html`과 `log.html` 공용)
 - `assets/update.js`: 새로 배포된 화면 파일이 있으면 한 번 다시 연다(판단 일지·홈 공용)

@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="assets/app.css" data-mode="journal">
 <link rel="stylesheet" href="assets/strategy.css" data-mode="market" media="not all">
 <link rel="stylesheet" href="assets/market.css" data-mode="market" media="not all">
+<link rel="stylesheet" href="assets/header.css">
 <link rel="stylesheet" href="assets/continuity.css">
 </head>
 <body>
@@ -29,12 +30,13 @@
   <div class="top-inner">
     <a class="brand" href="./">나의 투자</a>
     <div class="top-tools">
-      <span class="sync" id="sync" aria-live="polite"></span>
+      <button class="sync-open" id="sync-open" type="button" aria-expanded="false" aria-controls="sync-detail" disabled><span class="sync" id="sync" aria-live="polite"></span></button>
       <span data-theme-switch></span>
-      <button class="icon-btn" id="refresh" type="button" aria-label="저장소 데이터 다시 읽기 (시세 새 수집 아님)"></button>
+      <button class="icon-btn" id="refresh" type="button" aria-label="새로 불러오기"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3" /><path d="M16.2 3.5v3.3h-3.3" /></svg></button>
       <a class="icon-btn" id="settings-link" href="#/settings" aria-label="연결 설정"></a>
     </div>
   </div>
+  <ul class="sync-detail" id="sync-detail" hidden></ul>
 </header>
 <main id="view" class="wrap"></main>
 <div id="root" hidden></div>

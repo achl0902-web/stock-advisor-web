@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
 
+const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const header = page.slice(page.indexOf('<header class="top">'), page.indexOf("</header>") + 9); // 실제 문서의 머리글
+
 test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심종목 UI를 만든다", async () => {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", error => errors.push(error.stack || error.message));
   vc.on("error", error => errors.push(error?.stack || String(error)));
-  const dom = new JSDOM("<!doctype html><html lang='ko'><body><div id='root'></div></body></html>", {
+  const dom = new JSDOM(`<!doctype html><html lang='ko'><body>${header}<div id='root'></div></body></html>`, {
     url: "https://example.test/", runScripts: "outside-only",
     pretendToBeVisual: true, virtualConsole: vc,
   });
@@ -66,6 +69,8 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
     const body = window.document.querySelector("#root").textContent;
     assert.ok(body, "render errors: " + JSON.stringify(errors));
     assert.match(body, /관심종목/);
+    assert.match(window.document.querySelector("#sync").textContent, /^\d+\/\d+ \d\d:\d\d 수집$/, "직접 연 시장도 같은 머리글에 수집 시각을 적는다");
+    assert.equal(window.document.querySelectorAll("header.top").length, 1);
     assert.match(body, /QLD/);
     assert.ok(window.fetchedPaths.every(p => p.startsWith("/repos/achl0902-web/stock-advisor-data/")), "시세판은 데이터 저장소에서 읽는다");
     // F안: 휴대폰은 차트를 닫힌 채로 시작하고, '차트 보기' 단추로 연다.

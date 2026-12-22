@@ -52,7 +52,7 @@ export function bindPull({ header, line, ready, start, say }) {
     if (go) start();
   };
   addEventListener("touchstart", e => {
-    if (e.touches.length !== 1 || scrollY > 0 || !ready() || e.target.closest?.(".line, .period-dock, .tabbar, .theme-menu, dialog, input, select, textarea")) return;
+    if (e.touches.length !== 1 || scrollY > 0 || !ready() || e.target.closest?.(".line, .stage canvas, .period-dock, .tabbar, .theme-menu, dialog, input, select, textarea")) return;
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pulled = 0;
     addEventListener("touchmove", move, { passive: false });
   }, { passive: true });

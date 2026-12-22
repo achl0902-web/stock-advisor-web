@@ -199,7 +199,7 @@ const cases=[
     await market(p,o);
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
-    await p.getByText(/시세판·평가손익 갱신 완료/).waitFor({timeout:15000});
+    await p.locator("#sync-open").click();await p.getByText(/시세판·평가손익 갱신 완료/).waitFor({timeout:15000});
     assert.deepEqual(m.dispatched,[{ref:"main",inputs:{target:"refresh"}}]);
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));
     await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
@@ -325,12 +325,12 @@ const cases=[
     assert.equal(await fromThumb(p).getAttribute("aria-label"),"기간 시작일");
   }},
   {id:"R29",title:"수집 완료 후에도 지연 경고 유지",width:768,options:{stale:true},limit:"PARTIAL: 실제 외부 수집 미실행",run:async({p,o,m})=>{
-    await market(p,o);assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
-    const old=await p.locator(".fresh").innerText();
+    await market(p,o);assert.match(await p.locator("#sync").innerText(),/시세 1건 지연/);
+    const old=await p.locator("#sync").innerText();
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
     await p.getByRole("button",{name:"갱신 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
-    assert.match(await p.locator(".fresh").innerText(),/1종목 지연/);
+    assert.match(await p.locator("#sync").innerText(),/시세 1건 지연/);
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));
     assert.ok(old.includes("지연"));
   }},

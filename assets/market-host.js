@@ -3,7 +3,7 @@
 // 두 화면은 같은 클래스 이름을 다른 모양으로 쓰므로 스타일시트를 함께 켜지 않고 맞바꾼다.
 import { state } from "./store.js";
 const root = document.getElementById("root");
-const journal = [document.querySelector("header.top"), document.getElementById("view")];
+const journal = document.getElementById("view"); // 머리글은 모든 탭이 함께 쓴다
 let started = false;
 
 // 연결(저장소·토큰)이 바뀌면 이미 띄운 시장이 이전 연결의 시세를 들고 있지 않게 문서를 다시 연다
@@ -51,7 +51,7 @@ export function showMarket(on) {
   document.querySelectorAll("link[data-mode]").forEach(l => { l.media = (l.dataset.mode === "market") === on ? "all" : "not all"; });
   document.documentElement.classList.toggle("in-market", on);
   root.hidden = !on;
-  journal.forEach(el => { if (el) el.hidden = on; });
+  if (journal) journal.hidden = on;
   if (!on) return;
   if (started) { dispatchEvent(new CustomEvent("sa:market-shown")); return; }
   started = true;

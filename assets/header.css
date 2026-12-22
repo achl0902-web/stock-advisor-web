@@ -1,0 +1,40 @@
+/* 네 탭이 함께 쓰는 머리글. app.css와 market.css는 탭에 따라 맞바꾸므로 여기 있는 규칙은 어느 쪽에도 기대지 않는다.
+   왼쪽은 상태 한 줄(누르면 상세), 오른쪽은 화면 모양·새로 불러오기·설정. 화면과 함께 흘러가고 고정하지 않는다. */
+html { overscroll-behavior-y: contain; }
+/* 홈 화면 앱에서는 iOS가 상태 막대 바로 아래를 흐리므로 그만큼 더 내려 둔다. 상태 막대가 없는 화면은 0이다. */
+header.top { view-transition-name: top; position: relative; margin-bottom: var(--pull, 0px); padding-top: calc(env(safe-area-inset-top, 0px) + min(12px, env(safe-area-inset-top, 0px))); font: 400 14px/1.45 var(--font-ui); color: var(--ink); transition: margin-bottom .28s var(--glide); }
+header.top.is-pulling { transition: none; }
+.top-inner { position: relative; box-sizing: border-box; min-width: 0; max-width: var(--page, none); min-height: 48px; margin: 0 auto; padding: 4px var(--top-gut, var(--gut, 16px)) 0; }
+.top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.top-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.top-tools > .icon-btn, .top-tools > [data-theme-switch] { flex: none; }
+.top .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--sub); cursor: pointer; }
+.top .icon-btn[hidden] { display: none; }
+.top .icon-btn:active { background: var(--raised); }
+.top .icon-btn[aria-busy="true"] { color: var(--dim); }
+.top .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.no-token #refresh, .no-token #settings-link { display: none; }
+
+.sync-open { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--sub); font: 400 12px/1.4 var(--font-ui); text-align: left; cursor: pointer; }
+.sync-open:disabled { cursor: default; opacity: 1; color: var(--sub); }
+.sync-open:not(:disabled)::after { content: ""; flex: none; width: 5px; height: 5px; margin-top: -3px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
+.sync-open[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
+.sync { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sync i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.sync i.busy { animation: sync-pulse 1s ease-in-out infinite; }
+.sync i.off { background: var(--dim); }
+.sync i.warn { background: var(--warn); }
+@keyframes sync-pulse { 50% { opacity: .25; } }
+.sync-detail { list-style: none; box-sizing: border-box; max-width: var(--page, none); margin: 0 auto; padding: 6px var(--top-gut, var(--gut, 16px)) 10px; color: var(--sub); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.sync-detail[hidden] { display: none; }
+.sync-detail li { padding: 3px 0 3px 14px; }
+
+.stage-line { position: absolute; left: var(--top-gut, var(--gut, 16px)); right: var(--top-gut, var(--gut, 16px)); bottom: -3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 3px; opacity: 0; transition: opacity .16s; pointer-events: none; }
+.stage-line:is([data-stage="pull"], [data-stage="requesting"], [data-stage="waiting"], [data-stage="done"]) { opacity: 1; }
+.stage-line i { border-radius: 2px; background: linear-gradient(var(--accent) 0 0) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong); }
+.stage-line[data-stage="pull"] i:first-child { --fill: calc(var(--pulled, 0) * 100%); }
+.stage-line:is([data-stage="waiting"], [data-stage="done"]) i:first-child, .stage-line[data-stage="done"] i { --fill: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage-line:not([data-stage="pull"]) i { transition: background-size .28s var(--glide); }
+}
+@media (prefers-reduced-motion: reduce) { header.top, .stage-line { transition: none; } .sync i.busy { animation: none; } }
