@@ -634,7 +634,9 @@ function reorderHoldings(select) {
   for (const {node} of ranked) {
     const a = before.get(node), b = node.getBoundingClientRect(), dy = a.top - b.top;
     if (Math.abs(dy) < 1 || !b.height || Math.max(a.bottom, b.bottom) < 0 || Math.min(a.top, b.top) > innerHeight) continue;
-    const motion = node.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}], {
+    const motion = node.animate([ // 지나가는 줄끼리 글자가 겹쳐 비치지 않게 바탕을 깔고, 올라가는 줄을 위에 둔다
+      {transform: `translateY(${dy}px)`, backgroundColor: "var(--bg)", zIndex: dy > 0 ? 1 : 0},
+      {transform: "none", backgroundColor: "var(--bg)", zIndex: dy > 0 ? 1 : 0}], {
       duration: 320, easing: "cubic-bezier(.22,.78,.23,1)",
     });
     holdMotion.set(node, motion);
