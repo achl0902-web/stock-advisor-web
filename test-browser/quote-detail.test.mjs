@@ -36,7 +36,7 @@ test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준�
       assert.match(await extent.innerText(),/06:05 KST.*합성 연장장.*2026-12-16 정규장 종가 대비 \+2.00%/s);
       assert.equal(await price.innerText(),before);
       await summary.tap();
-      assert.equal(await extent.getAttribute("open"),null);
+      await page.locator(".selected-extended:not([open])").waitFor(); // 접히는 움직임이 끝난 뒤 닫힌다
       await page.getByRole("tab",{name:"가격선",exact:true}).click();
       await page.locator(".rung-hi").waitFor();
       const geometry=()=>page.locator(".rail").evaluate(rail=>[...rail.querySelectorAll(".rung")].map(e=>parseFloat(e.style.top)));

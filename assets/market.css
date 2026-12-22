@@ -549,7 +549,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 @media (prefers-reduced-motion: no-preference) {
   .refresh-capsule { transition: border-radius 200ms cubic-bezier(.2,.75,.25,1), border-color 160ms, background-color 160ms; }
   .refresh-capsule-icon { animation: sa-refresh-appear 180ms cubic-bezier(.2,.75,.25,1) both; }
-  .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon { animation: sa-refresh-spin 850ms linear infinite; }
+  .refresh-capsule[data-refresh-mode="pending"] .refresh-capsule-icon { animation: sa-refresh-spin 850ms linear 71; } /* 약 1분 뒤에는 멈춘다. 단계 문구가 남아 상태를 알린다. */
 }
 @keyframes sa-refresh-appear { from { opacity: 0; transform: scale(.65); } }
 @keyframes sa-refresh-spin { to { transform: rotate(1turn); } }

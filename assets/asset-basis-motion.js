@@ -50,6 +50,33 @@ export function bindAllocation(host) {
   host.addEventListener("keydown",e=>{if(e.key==="Escape"&&figure()){pinned=hover=focus=null;paint();}});
 }
 
+// 비중 띠 ↔ 종목별 막대. 같은 조각이 자기 종목 줄로 옮겨 가며, 도넛과 목록의 숫자는 그대로다.
+let spread = false;
+const weightFlights = new WeakMap();
+export const weightStrip = slices => `<div class="weight-strip${spread ? " is-spread" : ""}" data-weights><button type="button" data-weight-toggle aria-pressed="${spread}">종목별 비중 막대</button>
+  <div class="weight-track" aria-hidden="true">${slices.map((s, i) => s.value > 0 ? `<i data-weight="${i}" style="flex:${s.value} 1 0;background:${s.color}"></i>` : "").join("")}</div></div>`;
+export function bindWeights(host) {
+  host.addEventListener("click", e => {
+    const button = e.target.closest("[data-weight-toggle]"); if (!button) return;
+    const strip = button.closest("[data-weights]");
+    const pairs = [...strip.querySelectorAll("[data-weight]")].map(x => [x, host.querySelector(`[data-weight-bar="${x.dataset.weight}"]`)]).filter(x => x[1]);
+    weightFlights.get(host)?.forEach(a => a.cancel());
+    spread = !spread;
+    button.setAttribute("aria-pressed", String(spread));
+    // 막대가 자리를 가진 상태에서 양쪽 위치를 잰다
+    strip.classList.add("is-spread");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate;
+    const rest = () => strip.classList.toggle("is-spread", spread);
+    if (calm) { rest(); return; }
+    const from = pairs.map(([a, b]) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+      return `translate(${p.x - q.x}px,${p.y - q.y}px) scale(${p.width / q.width},${p.height / q.height})`; });
+    const flights = pairs.map(([, b], i) => b.animate({ transform: spread ? [from[i], "none"] : ["none", from[i]] },
+      { duration: spread ? 340 : 200, delay: spread ? Math.min(120, i * 16) : 0, easing: "cubic-bezier(.32,.72,0,1)", fill: "both" }));
+    weightFlights.set(host, flights);
+    Promise.all(flights.map(a => a.finished)).then(() => { rest(); flights.forEach(a => a.cancel()); }, () => {});
+  });
+}
+
 const giftTurns = new WeakMap();
 export function animateGiftBasis(panel, wasVirtual) {
   const virtual=panel.classList.contains("is-virtual");

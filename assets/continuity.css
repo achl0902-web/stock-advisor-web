@@ -182,3 +182,6 @@ html.has-side .period-dock { right: calc(var(--side) + 28px); width: min(420px, 
   .pk-fx-plot::before { transition: inset-inline-start 260ms var(--glide); }
 }
 @keyframes fx-bar-reveal { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* 누른 줄에서 시트 제목으로 올라가는 이름 */
+.sheet-lift { position: absolute; z-index: 2; left: 0; top: 0; white-space: nowrap; transform-origin: 0 0; color: var(--ink); pointer-events: none; }
