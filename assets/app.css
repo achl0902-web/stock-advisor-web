@@ -1137,7 +1137,7 @@ html.family .no-token .tabbar { display: grid; }
 .asset-mini { --at: 0; position: fixed; z-index: 28; inset: 0 0 auto; display: flex; align-items: baseline; gap: 8px; min-height: 48px; padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gut) 10px; border: 0; background: none; color: var(--ink); font: 400 15px/1.5 var(--font-ui); text-align: left; cursor: pointer; visibility: hidden; -webkit-tap-highlight-color: transparent; }
 .asset-mini::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--bg); box-shadow: 0 1px 0 var(--line); opacity: clamp(0, var(--at) * 2.5, 1); }
 .asset-mini b { font-size: 17px; font-weight: 600; opacity: clamp(0, (var(--at) - .985) * 67, 1); }
-.asset-mini span { opacity: clamp(0, (var(--at) - .6) * 2.5, 1); }
+.asset-mini > span { opacity: clamp(0, (var(--at) - .6) * 2.5, 1); }
 .asset-mini.is-virtual b:first-child { color: var(--virtual); }
 .asset-mini.is-on { visibility: visible; }
 @media (min-width: 1024px) { .asset-mini { display: none; } }

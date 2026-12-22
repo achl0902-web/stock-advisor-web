@@ -352,10 +352,10 @@ function MacroTicker({ snap: t, reg: e, active: n, pick: i }) {
                   series: [{ id: "s", data: a.spark.slice(-30) }],
                   height: 22,
                   inset: 2,
-                  strokeWidth: 1.25,
+                  strokeWidth: 1.5,
                   animate: !1,
                   baseline: a.spark[a.spark.length - 31] ?? a.spark[0],
-                  splitColors: { above: UP_COLOR, below: DOWN_COLOR },
+                  splitColors: SPARK_INK,
                 }),
               }),
             ],
@@ -366,6 +366,8 @@ function MacroTicker({ snap: t, reg: e, active: n, pick: i }) {
     }),
   });
 }
+// 작은 추이는 모양만 알린다. 오르내림의 색은 바로 옆 등락률 하나가 맡아 서로 어긋나 보이지 않는다.
+const SPARK_INK = { above: "var(--sub)", below: "var(--sub)" };
 var WATCH_GROUPS = [
   {
     id: "main",
@@ -466,10 +468,10 @@ function Watchlist({ reg: t, active: e, pick: n, quoteFor }) {
                           series: [{ id: "s", data: r.spark.slice(-40) }],
                           height: 26,
                           inset: 2,
-                          strokeWidth: 1.25,
+                          strokeWidth: 1.5,
                           animate: !1,
                           baseline: r.spark[Math.max(0, r.spark.length - 41)],
-                          splitColors: { above: UP_COLOR, below: DOWN_COLOR },
+                          splitColors: SPARK_INK,
                         }),
                     }),
                     jsxs("span", {

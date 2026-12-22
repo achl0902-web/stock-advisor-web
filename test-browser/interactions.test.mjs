@@ -82,6 +82,8 @@ for (const mode of ["scroll-timeline", "script", "reduce"]) test(`총액 숫자 
   } else assert.ok(path.every(x => Math.abs(x.big.h - path[0].big.h) < 1), "동작 줄이기에서는 크기가 바뀌지 않는다");
   await at(400);
   assert.equal(await bar.locator("b").innerText(), await total.innerText());
+  assert.match(await bar.locator("b").innerText(), /원$/);
+  assert.ok(await bar.evaluate(el => [...el.querySelectorAll("b, b *")].every(x => +getComputedStyle(x).opacity === 1)), "줄어든 총액에서도 단위까지 보인다");
   assert.deepEqual(await bar.evaluate(el => [el.tabIndex, el.getAttribute("aria-hidden")]), [-1, "true"]);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await bar.click();
@@ -220,6 +222,21 @@ for (const reduced of ["no-preference", "reduce"]) test(`화면 모양은 바로
   await p.waitForFunction(() => document.documentElement.dataset.palette === "silver" && !document.documentElement.hasAttribute("data-look-change"));
   assert.equal(await p.evaluate(() => localStorage.getItem("sa:theme")), "silver");
 }, { reduced }));
+
+test("글자를 240%로 키운 320px 화면에서도 보유 목록이 넘치거나 겹치지 않는다", { timeout: 40000 }, () => stage(async p => {
+  await p.setViewportSize({ width: 320, height: 844 });
+  await p.locator(".holds .hold").first().waitFor();
+  const read = () => p.evaluate(() => {
+    const box = s => document.querySelector(s).getBoundingClientRect();
+    const a = box("[data-hold-sort]"), b = box("[data-weight-toggle]");
+    return { over: document.documentElement.scrollWidth - innerWidth, overlap: Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5 };
+  });
+  assert.deepEqual(await read(), { over: 0, overlap: false });
+  await p.evaluate(() => { for (const [e, size] of [...document.querySelectorAll("body *")].filter(e => e instanceof HTMLElement).map(e => [e, parseFloat(getComputedStyle(e).fontSize)])) if (size) e.style.fontSize = `${size * 2.4}px`; });
+  assert.deepEqual(await read(), { over: 0, overlap: false });
+  await p.addStyleTag({ content: "body * { letter-spacing: .09em !important }" }); // 기기마다 다른 넓은 한글 글꼴
+  assert.deepEqual(await read(), { over: 0, overlap: false });
+}, { reduced: "reduce", options: { large: true, long: false } }));
 
 test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서도 당겨서 한 번만 새로 부른다", { timeout: 60000 }, () => stage(async (p, { mock }) => {
   await p.locator("[data-actual-total]").waitFor();
