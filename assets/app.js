@@ -8,7 +8,7 @@ import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
 import { renderAccounts, renderLevels, renderEtf, resetAssetScenario, clearPeriodDock, resumePeriodDock } from "./view-assets.js";
 import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, restoreSource, recordOrigin } from "./navigate.js";
-import { finishAmountRolls, rollAmounts } from "./asset-motion.js";
+import { finishAmountRolls, rememberAmounts } from "./asset-motion.js";
 import { showMarket, dropMarket, restoreMarketSpot } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { bindPeek } from "./peek.js";
@@ -53,7 +53,7 @@ const kept = new Map(); // 주소 → {nodes, model}
 const settled = new Set(); // 늦게 채우는 칸까지 다 그린 화면만 보관한다
 function putAway(path) {
   if (!KEEP.has(path) || !settled.has(path) || !state.model) return;
-  if (path === "assets") finishAmountRolls(view);
+  if (path === "assets") { finishAmountRolls(view); rememberAmounts(view); }
   const nodes = document.createDocumentFragment();
   nodes.append(...view.childNodes);
   kept.set(path, { nodes, model: state.model });
@@ -110,14 +110,12 @@ function route({ keep = false } = {}) {
     showMarket(path === "market");
     if (path === "market") { restoreMarketSpot(move.y, from !== path); return; }
     document.body.classList.toggle("narrow", !!width); // 목록 화면은 넓은 모니터에서도 읽기 좋은 폭으로
-    const restored = from !== path && takeOut(path);
-    if (!restored) {
+    if (from === path || !takeOut(path)) {
       settled.delete(path);
       try { Promise.resolve(render()).then(() => settled.add(path)).catch(fail); } catch (e) { fail(e); }
     }
     scrollTo(0, move.y);
     restoreSource(move.source);
-    if (restored && path === "assets") rollAmounts(view);
   };
   const detailIdentity = () => ({ title:view.querySelector(".run .hero h1"), symbol:view.querySelector(".run [data-record-symbol]") });
   play(move.kind, draw, {
