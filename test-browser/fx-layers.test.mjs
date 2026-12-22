@@ -46,6 +46,8 @@ for (const reducedMotion of ["no-preference","reduce"]) {
       const bars=fx.locator(".pk-fx-bar");
       assert.equal(await bars.first().evaluate(el=>getComputedStyle(el).animationName),
         reducedMotion==="reduce"?"none":"fx-bar-reveal");
+      assert.deepEqual(await bars.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).animationDelay)),
+        reducedMotion==="reduce" ? ["0s","0s","0s","0s"] : ["0s","0.035s","0.07s","0.105s"]);
       const geometry=()=>bars.evaluateAll(nodes=>nodes.map(g=>{const r=g.querySelector("rect");return {
         id:g.dataset.fxBar,y:Number(r.getAttribute("y")),h:Number(r.getAttribute("height"))
       }}));
@@ -80,6 +82,23 @@ for (const reducedMotion of ["no-preference","reduce"]) {
         await p.evaluate(name=>{document.documentElement.dataset.palette=name;},palette);
         assert.equal(await fx.locator(".pk-fx-values").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,palette);
       }
+      // Match the audit's enlarged text, without replacing real font/layout inputs.
+      const chart=fx.locator(".pk-fx-chart"), dense=fx.locator(".pk-fx-chart.is-dense");
+      const notePositions=()=>values.locator("dd").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).position));
+      assert.deepEqual(await notePositions(),Array(4).fill("absolute"));
+      const enlarged=await p.addStyleTag({content:".pk-fx-values dd,.pk-fx-values dt,.pk-fx-switch button{font-size:26px!important}"});
+      await dense.waitFor();
+      assert.deepEqual(await notePositions(),Array(4).fill("static"));
+      const overlap=await chart.locator("[data-fx-part]").evaluateAll(cells=>cells.map(cell=>{
+        const label=cell.querySelector("dt").getBoundingClientRect(), value=cell.querySelector("dd").getBoundingClientRect();
+        return Math.max(0, Math.min(label.bottom,value.bottom)-Math.max(label.top,value.top));
+      }));
+      assert.deepEqual(overlap,[0,0,0,0]);
+      assert.equal(await values.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      assert.deepEqual(await values.locator("b").allTextContents(),["+2.00%","−1.00%","−0.02%p","+0.98%"]);
+      await enlarged.evaluate(el=>el.remove());
+      await dense.waitFor({state:"detached"});
+      assert.deepEqual(await notePositions(),Array(4).fill("absolute"),"reverts to tips when labels fit again");
       const fxText=await fx.innerText();
       assert.ok(fxText.includes(`${priceStart} → ${priceEnd} · 공통 관측일`));
       assert.ok(fxText.includes(`선택 기간 ${priceStart} → ${selectedEnd}`));

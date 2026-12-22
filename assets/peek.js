@@ -45,7 +45,8 @@ function fxChart(fx, focus) {
     </g>`;
   }).join("");
   const [, , , activeValue, activeLabel] = rows[focus === "krw" ? 3 : 0];
-  return `<figure class="pk-fx-chart${rows.some(row => row[4].length > 9) ? " is-dense" : ""}" aria-label="환율과 주당 가격 변화 비교">
+  const longValue = rows.some(row => row[4].length > 9);
+  return `<figure class="pk-fx-chart${longValue ? " is-dense" : ""}"${longValue ? " data-fx-long" : ""} aria-label="환율과 주당 가격 변화 비교">
     <div class="pk-fx-plot" aria-hidden="true">
       <svg viewBox="0 0 320 144" preserveAspectRatio="none" focusable="false">
         <path class="pk-fx-grid" d="M0 20H320M0 124H320"/>
@@ -67,6 +68,29 @@ function fxChart(fx, focus) {
       <button type="button" data-fx-mode="krw" aria-pressed="${focus === "krw"}">원화</button>
     </div>
   </div>`;
+}
+
+// Keep the tips at ordinary text sizes; when they do not physically fit,
+// move all four values into the existing in-flow legend without resizing text.
+function observeFxLabels(chart) {
+  if (!chart || chart.hasAttribute("data-fx-long")) return;
+  const plot = chart.querySelector(".pk-fx-plot");
+  const numbers = [...chart.querySelectorAll(".pk-fx-values dd")];
+  const fit = () => {
+    const height = plot.clientHeight;
+    if (!height) return;
+    chart.classList.toggle("is-dense", numbers.some(label => {
+      const part = label.parentElement;
+      const tip = parseFloat(part.style.getPropertyValue("--fx-tip"));
+      const room = part.dataset.fxNegative === "true" ? height - tip : tip;
+      return label.offsetHeight + 1 > room;
+    }));
+  };
+  fit();
+  if (typeof ResizeObserver !== "function") return;
+  const observer = new ResizeObserver(fit);
+  [plot, ...numbers].forEach(el => observer.observe(el));
+  return observer;
 }
 
 function setFxFocus(button) {
@@ -130,7 +154,16 @@ function content(code, dated, failed = false, keptFx = null) {
 }
 
 export function bindPeek(complete) {
-  const fxBound = new WeakSet();
+  const fxBound = new WeakSet(), fxLayouts = new WeakMap();
+  const stopFxLayout = body => {
+    fxLayouts.get(body)?.disconnect();
+    fxLayouts.delete(body);
+  };
+  const fitFxLayout = body => {
+    stopFxLayout(body);
+    const observer = observeFxLabels(body.querySelector("[data-peek-fx][open] .pk-fx-chart"));
+    if (observer) fxLayouts.set(body, observer);
+  };
   let shown = null; // 지금 열린 시트 {code, dated, body}
   // 표에 실제로 보이는 종목만, 현재 묶음 안에서. 현금·다른 계좌·다른 종류의 조건은 섞지 않는다.
   const steps = from => {
@@ -152,6 +185,7 @@ export function bindPeek(complete) {
     const active = document.activeElement;
     const focused = fx?.contains(active) ? (active.dataset.fxMode || "summary") : null;
     refillSheet(content(code, dated, failed, fx ? { open: fx.open, focus: fx.dataset.fxFocus } : null), selection);
+    fitFxLayout(body);
     if (focused) {
       const next = body.querySelector("[data-peek-fx]");
       const control = focused === "summary" ? null : next?.querySelector(`[data-fx-mode="${focused}"]`);
@@ -164,9 +198,13 @@ export function bindPeek(complete) {
     if (!fxBound.has(body)) {
       fxBound.add(body);
       body.addEventListener("toggle", e => {
-        if (e.target.matches("[data-peek-fx]") && !e.target.open) e.target.removeAttribute("data-fx-restored");
+        if (!e.target.matches("[data-peek-fx]")) return;
+        if (!e.target.open) e.target.removeAttribute("data-fx-restored");
+        fitFxLayout(body);
       }, { capture: true });
+      body.closest(".sheet").addEventListener("close", () => stopFxLayout(body), { once:true });
     }
+    fitFxLayout(body);
     body.onclick = e => {
       const choice = e.target.closest("[data-fx-mode]");
       if (choice) { setFxFocus(choice); return; }

@@ -1,4 +1,4 @@
-import { selectedQuoteDetail, spreadPriceLabels } from "./quote-detail.js";
+import { trustedQuote, spreadPriceLabels } from "./quote-detail.js";
 import { priceGap, isNewGapObservation } from "./price-gap.js";
 /**
  * 시세판 React 앱의 복구 소스. 최초 작성자의 JSX는 Git 이력에 없었습니다.
@@ -385,7 +385,16 @@ var WATCH_GROUPS = [
     test: (t) => !!t.watch && t.watch.accounts.length === 0,
   },
 ];
-function Watchlist({ reg: t, active: e, pick: n }) {
+function CompactExtendedQuote({item, layer, unit=""}) {
+  if (!layer) return null;
+  const comparison=layer.change===null?"기준 시세와 비교하지 않음":layer.closeDate+" 정규장 종가 대비";
+  return jsx("small",{
+    className:"extended-note",
+    title:comparison+" · "+layer.at,
+    children:`${sessionLabel(layer.session)} ${unit}${formatQuotePrice(item,layer.last)}${layer.change===null?"":" ("+$n(layer.change)+")"}`,
+  });
+}
+function Watchlist({ reg: t, active: e, pick: n, quoteFor }) {
   let i = [...t.values()].filter((a) => a.kind === "watch");
   return jsx("div", {
     className: "watch",
@@ -404,8 +413,9 @@ function Watchlist({ reg: t, active: e, pick: n }) {
               children: [a.label, jsx("span", { children: o.length })],
             }),
             o.map((r) => {
+              const detail=quoteFor(r);
               let l = r.watch.accounts[0],
-                s = l?.avg ? (r.last / l.avg - 1) * 100 : null;
+                s = detail.trusted && l?.avg ? (detail.last / l.avg - 1) * 100 : null;
               return jsxs(
                 "button",
                 {
@@ -453,17 +463,13 @@ function Watchlist({ reg: t, active: e, pick: n }) {
                     jsxs("span", {
                       className: "w-quote",
                       children: [
-                        jsx("b", { children: formatQuotePrice(r, r.last) }),
+                        jsx("b", { children: detail.last===null?"가격 미확인":formatQuotePrice(r,detail.last) }),
                         jsx("i", {
-                          className: `chip ${changeClass(r.chg)}`,
-                          children: r.changeUnavailable ? "전일비 없음" : $n(r.chg),
+                          className:`chip ${changeClass(detail.change)}`,
+                          children: detail.change===null?"전일비 없음":$n(detail.change),
                         }),
-                        r.extended &&
-                          jsx("small", {
-                            className: "extended-note",
-                            title: `${r.extended.close_date} 종가 대비 · ${r.extended.asof}`,
-                            children: `${sessionLabel(r.extended.session)} ${formatQuotePrice(r, r.extended.last)} (${$n(r.extended.vs_close_pct)})`,
-                          }),
+                        !detail.trusted && jsx("small",{className:"sub",children:detail.label}),
+                        jsx(CompactExtendedQuote,{item:r,layer:detail.layer}),
                       ],
                     }),
                   ],
@@ -478,8 +484,8 @@ function Watchlist({ reg: t, active: e, pick: n }) {
     }),
   });
 }
-function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
-  const gap = priceGap(t, snapshot);
+function PriceLadder({ e: t, feed: e, crypto: n, detail }) {
+  const gap=priceGap(t,detail);
   const railId = React.useId();
   const [openGroups,setOpenGroups] = React.useState(() => new Set());
   React.useEffect(() => setOpenGroups(new Set()), [t.sym]);
@@ -503,7 +509,7 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
       }
     );
   }, [t.sym, e]);
-  let o = [{ price: t.last, label: "지금", kind: "now" }];
+  let o = detail.trusted ? [{price:detail.last,label:detail.label==="정규장 종가"?detail.label:"기준 시세",kind:"now"}] : [];
   for (let x of t.watch?.accounts ?? [])
     if (x.avg) o.push({ price: x.avg, label: "내 평단", kind: "avg" });
   for (let x of t.lines ?? [])
@@ -528,22 +534,25 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
     if(!groups.has(row.group)) groups.set(row.group,[]);
     groups.get(row.group).push(row);
   }
-  const collisions=[...groups.values()].filter(group=>group.length>1).map(group=>({
-    key:JSON.stringify([t.sym,group.map(x=>x.key).sort()]),group,
+  const collisions=[...groups.values()].filter(group=>group.length>1).map((group,index)=>({
+    key:JSON.stringify([t.sym,group.map(x=>x.key).sort()]),group,detailId:`${railId}-levels-${index}`,
     // Keep an actionable interest level readable when folded. The quote
     // remains above the rail and every tick retains its original coordinate.
     display:group.find(x=>x.kind==="line"&&!x.reference)??
       group.find(x=>x.kind==="now")??group[Math.floor(group.length/2)],
   }));
-  const shown=new Map(d.map(x=>[x.key,x.labelY]));
+  const shown=new Map(d.map(x=>[x.key,x.labelY])), detailed=new Set();
   for(const {key,group,display} of collisions){
-    if(openGroups.has(key)) continue;
+    if(openGroups.has(key)){
+      for(const row of group) detailed.add(row.key);
+      continue;
+    }
     for(const row of group) shown.delete(row.key);
     shown.set(display.key,display.y);
   }
   let u=s+28,
     p = t.watch?.accounts[0],
-    y = p?.avg ? (t.last / p.avg - 1) * 100 : null;
+    y = detail.trusted && p?.avg ? (detail.last / p.avg - 1) * 100 : null;
   const nowY = d.find(x => x.kind === "now")?.y;
   const lineY = gap && d.find(x => x.kind === "line" && !x.reference &&
     x.price === gap.price && x.label === gap.label && x.op === gap.op)?.y;
@@ -601,19 +610,15 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
             className: "ladder-price",
             children: [
               jsxs("b", {
-                children: [
+                children: detail.last===null?"가격 미확인":[
                   quoteUnit(t) === "$" ? "$" : "",
-                  formatQuotePrice(t, t.last),
+                  formatQuotePrice(t,detail.last),
                   quoteUnit(t) === "원" ? "원" : "",
                 ],
               }),
-              jsx("span", { className: changeClass(t.chg), children: t.changeUnavailable ? "전일비 없음" : $n(t.chg) }),
-              t.extended &&
-                jsx("small", {
-                  className: "extended-note",
-                  title: `${t.extended.close_date} 종가 대비 · ${t.extended.asof}`,
-                  children: `${sessionLabel(t.extended.session)} ${quoteUnit(t) === "$" ? "$" : ""}${formatQuotePrice(t, t.extended.last)} (${$n(t.extended.vs_close_pct)})`,
-                }),
+              jsx("span", {className:changeClass(detail.change),children:detail.change===null?"전일비 없음":$n(detail.change)}),
+              !detail.trusted && jsx("small",{className:"sub",children:detail.label}),
+              jsx(CompactExtendedQuote,{item:t,layer:detail.layer,unit:quoteUnit(t)==="$"?"$":""}),
             ],
           }),
         ],
@@ -653,8 +658,7 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
                 " ",
                 n.symbol,
                 " ≈ ",
-                formatNumber((n.goal - n.qty) * t.last, 0),
-                "원",
+                detail.trusted ? formatNumber((n.goal - n.qty) * detail.last, 0)+"원" : "가격 미확인",
               ],
             }),
           ],
@@ -685,7 +689,7 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
             jsxs("div", {
               children: [
                 jsx("dt", { children: "평가손익" }),
-                jsx("dd", { className: changeClass(y), children: $n(y) }),
+                jsx("dd", { className: changeClass(y), children: y===null?"시세 비교 불가":$n(y) }),
               ],
             }),
           ],
@@ -699,11 +703,11 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
       }),
       collisions.length>0 && jsx("div",{
         className:"rung-controls",
-        children:collisions.map(({key,group})=>{
+        children:collisions.map(({key,group,detailId})=>{
           const open=openGroups.has(key);
           const hi=formatQuotePrice(t,group[0].price), lo=formatQuotePrice(t,group.at(-1).price);
           return jsxs("button",{
-            type:"button","aria-controls":railId,"aria-expanded":open,
+            type:"button","aria-controls":`${railId} ${detailId}`,"aria-expanded":open,
             onClick:()=>setOpenGroups(previous=>{
               const next=new Set(previous);
               if(next.has(key)) next.delete(key); else next.add(key);
@@ -735,9 +739,10 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
               jsx("path",{d:"M 8 "+x.y+" H 15 L 32 "+shown.get(x.key)},x.key)),
           }),
           d.map(x=>{
-            const g=(x.price/t.last-1)*100, labelY=shown.get(x.key), visible=labelY!=null;
+            const g=detail.trusted?(x.price/detail.last-1)*100:NaN, labelY=shown.get(x.key), visible=labelY!=null;
+            const readable=visible&&!detailed.has(x.key);
             return jsxs("div",{
-              role:visible?"listitem":"presentation","aria-hidden":visible?undefined:"true",
+              role:readable?"listitem":"presentation","aria-hidden":readable?undefined:"true",
               className:"rung rung-"+x.kind,"data-price-label":x.label,
               style:{top:x.y,"--rung-offset":((labelY??x.y)-x.y)+"px"},
               children:[
@@ -754,6 +759,31 @@ function PriceLadder({ e: t, feed: e, crypto: n, snapshot }) {
             },x.key);
           }),
         ],
+      }),
+      // Expanded details wrap in normal document flow below the rail. They
+      // never stretch, move, or add a financial tick to make room for text.
+      ...collisions.map(({key,group,detailId})=>{
+        const open=openGroups.has(key), unit=quoteUnit(t);
+        return jsxs("section",{
+          id:detailId,className:"rung-details",hidden:!open,"aria-labelledby":detailId+"-title",
+          children:open?[
+            jsx("h4",{id:detailId+"-title",className:"rung-details-title",children:"가격선 전체 이름·조건"}),
+            jsx("ul",{role:"list",children:group.map(row=>{
+              const direction=row.op==="<="?"이하":row.op===">="?"이상":row.op==="<"?"미만":row.op===">"?"초과":"";
+              const amount=(unit==="$"?"$":"")+formatQuotePrice(t,row.price)+(unit==="원"?"원":t.macro?.unit||"");
+              return jsxs("li",{
+                children:[
+                  jsx("span",{children:row.label}),
+                  jsxs("span",{className:"rung-details-meta",children:[
+                    jsx("b",{children:amount+(row.kind==="line"&&direction?" "+direction:"")}),
+                    row.kind==="line"&&!direction&&jsx("small",{className:"sub",children:"조건 방향 미표기"}),
+                    row.reference&&jsx("small",{className:"sub",children:"참고선 · 주문 아님"}),
+                  ]}),
+                ],
+              },row.key);
+            })}),
+          ]:null,
+        },key);
       }),
       t.lines?.some(x => x.reference_only) &&
         jsx("p", {className: "sub", children: "QLD 단계 매수 참고선 · 지수 하락 시나리오 · 별도 주문 아님"}),
@@ -787,9 +817,8 @@ function useCompactLayout() {
   );
 }
 // Selected quote belongs to the chart workspace; collection time is not price time.
-function SelectedQuote({item, snapshot}) {
-  const stale=(snapshot.stale_quotes||[]).some(x=>x.sym===item.sym||x.sym===item.watch?.code);
-  const valid=Number.isFinite(item.last), detail=selectedQuoteDetail(item,stale), unit=quoteUnit(item);
+function SelectedQuote({item, detail}) {
+  const unit=quoteUnit(item);
   const price=value=>(unit==="$"?"$":"")+formatQuotePrice(item,value)+(unit==="원"?"원":item.macro?.unit||"");
   const metadata=(at,source)=>[at ? formatUpdateTime(at)+" KST · " : "시각 미표기 · ",source];
   return jsxs("header",{
@@ -798,12 +827,12 @@ function SelectedQuote({item, snapshot}) {
       jsxs("div",{className:"selected-identity",children:[
         jsx("h2",{children:item.name}),
         jsx("p",{className:"sub",children:[item.watch?.code||item.sym," · ",detail.date||"가격일 미확인"]}),
-        stale&&jsx("p",{className:"selected-stale",role:"status",children:"최신 종가 미확인 · 이전 가격"}),
+        detail.stale&&jsx("p",{className:"selected-stale",role:"status",children:"최신 시세 미확인"}),
       ]}),
       jsxs("div",{className:"selected-price",children:[
         jsx("small",{className:"sub selected-session",children:detail.label}),
-        jsx("b",{children:valid?price(item.last):"가격 미확인"}),
-        jsx("span",{className:changeClass(item.chg),children:item.changeUnavailable||!Number.isFinite(item.chg)?"전일비 없음":$n(item.chg)}),
+        jsx("b",{children:detail.last===null?"가격 미확인":price(detail.last)}),
+        jsx("span",{className:changeClass(detail.change),children:detail.change===null?"전일비 없음":$n(detail.change)}),
         (detail.layer||detail.at||detail.source!=="출처 미표기")&&jsx("small",{
           className:"sub selected-quote-basis",children:metadata(detail.at,detail.source),
         }),
@@ -910,6 +939,14 @@ function StockBoardApp() {
         ],
       }),
     });
+  // Use one observation time and one verdict per symbol for this render.
+  // No long-lived cache: the next render rechecks expiry with its own clock.
+  const quoteNow = Date.now(), quotes = new Map();
+  const quoteFor = item => {
+    if (!quotes.has(item.sym)) quotes.set(item.sym, trustedQuote(item, t, quoteNow));
+    return quotes.get(item.sym);
+  };
+  const selectedQuote = quoteFor(p);
   return jsxs("div", {
     className: "shell",
     children: [
@@ -997,7 +1034,7 @@ function StockBoardApp() {
                   target?.scrollIntoView({ block: "center" });
                 },
               }),
-              jsx(SelectedQuote, { item: p, snapshot: t }),
+              jsx(SelectedQuote, { item: p, detail: selectedQuote }),
               !r || open
                 ? jsx(ChartStage, {
                     feed: n,
@@ -1063,13 +1100,13 @@ function StockBoardApp() {
                   className: "panel panel-watch",
                   children: [
                     jsx("h2", { className: "panel-h", children: "관심종목" }),
-                    jsx(Watchlist, { reg: h, active: u, pick: y }),
+                    jsx(Watchlist, { reg: h, active: u, pick: y, quoteFor }),
                   ],
                 }),
               (!r || c === "levels") &&
                 jsx("div", {
                   className: "panel panel-ladder",
-                  children: jsx(PriceLadder, { e: p, feed: n, crypto: t.crypto, snapshot: t }),
+                  children: jsx(PriceLadder, { e: p, feed: n, crypto: t.crypto, detail: selectedQuote }),
                 }),
             ],
           }),
