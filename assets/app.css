@@ -1166,20 +1166,30 @@ html.family .no-token .tabbar { display: grid; }
 .asset-since b { font-weight: 600; white-space: nowrap; }
 .asset-since small { font-size: 12px; }
 
-/* 총액이 위로 나가면 같은 글자를 띠로 남긴다. 움직임은 스크롤 위치를 그대로 따른다. */
-.asset-mini { position: fixed; z-index: 28; inset: 0 0 auto; display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; min-height: 48px; padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gut) 10px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--font-ui); text-align: left; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s; -webkit-tap-highlight-color: transparent; }
-.asset-mini b { font-size: 17px; font-weight: 600; }
+/* 큰 총액 하나가 스크롤만큼 줄어들며 상단 띠의 글자 자리로 옮겨 앉는다. 켜고 끄는 시점이 없고 되돌리면 그대로 되감긴다.
+   --seat-*는 띠 글자의 실제 크기·높이로 asset-glance.js가 잰 도착점이다. 스크롤 연동을 지원하지 않는 브라우저에서는 --at(0~1)을 넣는다. */
+.asset-mini { --at: 0; position: fixed; z-index: 28; inset: 0 0 auto; display: flex; align-items: baseline; gap: 8px; min-height: 48px; padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gut) 10px; border: 0; background: none; color: var(--ink); font: 400 15px/1.5 var(--font-ui); text-align: left; cursor: pointer; visibility: hidden; -webkit-tap-highlight-color: transparent; }
+.asset-mini::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--bg); box-shadow: 0 1px 0 var(--line); opacity: clamp(0, var(--at) * 2.5, 1); }
+.asset-mini b { font-size: 17px; font-weight: 600; opacity: clamp(0, (var(--at) - .985) * 67, 1); }
+.asset-mini span { opacity: clamp(0, (var(--at) - .6) * 2.5, 1); }
 .asset-mini.is-virtual b:first-child { color: var(--virtual); }
-.asset-mini.is-on { opacity: 1; visibility: visible; }
+.asset-mini.is-on { visibility: visible; }
 @media (min-width: 1024px) { .asset-mini { display: none; } }
-@media (prefers-reduced-motion: no-preference) {
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .asset-header .total > [data-total] { --at: 0; position: relative; z-index: 29; display: inline-block; transform-origin: 0 50%;
+    transform: translateY(calc(var(--seat-y, 0px) * var(--at))) scale(calc(1 + (var(--seat-scale, .4) - 1) * var(--at))); opacity: clamp(0, (1 - var(--at)) * 67, 1); }
   @supports (animation-timeline: view()) and (timeline-scope: --total) {
     #view { timeline-scope: --total; }
     .asset-header .total { view-timeline: --total block; view-timeline-inset: 48px 0px; }
-    .asset-mini.is-on > * { animation: mini-settle linear both; animation-timeline: --total; animation-range: exit 0% exit 100%; }
+    .asset-header .total > [data-total], .asset-mini, .asset-mini::before, .asset-mini > * { animation: total-seat linear both; animation-timeline: --total; animation-range: exit -90% exit 100%; }
+    .asset-mini { animation-name: mini-on; } .asset-mini::before { animation-name: mini-ground; } .asset-mini > b { animation-name: mini-number; } .asset-mini > span { animation-name: mini-rate; }
   }
 }
-@keyframes mini-settle { from { transform: translateY(10px); } to { transform: none; } }
+@keyframes total-seat { from { transform: none; opacity: 1; } 98.5% { opacity: 1; } to { transform: translateY(var(--seat-y, 0px)) scale(var(--seat-scale, .4)); opacity: 0; } }
+@keyframes mini-on { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes mini-ground { from { opacity: 0; } 40%, to { opacity: 1; } }
+@keyframes mini-number { from, 98.5% { opacity: 0; } to { opacity: 1; } }
+@keyframes mini-rate { from, 60% { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 
 /* 새 시세로 평가액이 바뀐 줄만 한 번 밝아진다 */
 @media (prefers-reduced-motion: no-preference) { .hold.is-changed { animation: hold-changed 1.1s ease-out; } }

@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
-async function stage(run, { reduced = "no-preference", options = {}, seen, path = "/log.html#/assets", family = false } = {}) {
+async function stage(run, { reduced = "no-preference", options = {}, seen, script = false, path = "/log.html#/assets" } = {}) {
   const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin;
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: reduced });
     const mock = await mockProduction(ctx, origin, { expanded: true, long: true, fullRoutes: true, f3Orders: true, ...options });
     const p = await ctx.newPage(), errors = [];
     p.on("pageerror", e => errors.push(String(e)));
+    if (script) await p.addInitScript(() => { const native = CSS.supports.bind(CSS); CSS.supports = (...a) => /animation-timeline/.test(a[0]) ? false : native(...a); });
     if (seen) await p.addInitScript(v => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("sa:seen", JSON.stringify(v)); } }, seen);
     await p.goto(origin + path);
     await run(p, { mock, ctx, origin });
@@ -53,18 +54,39 @@ for (const reduced of ["no-preference", "reduce"]) test(`마지막으로 본 평
   assert.equal(await note.count(), 0, "같은 값이면 아무 말도 하지 않는다");
 }, { reduced, seen: { "bio+main": { v: 150, at: Date.parse("2026-12-01T03:00:00Z") } } }));
 
-test("총액이 화면 위로 나간 동안만 같은 금액의 띠가 남고 낭독·키보드 순서에는 들어가지 않는다", { timeout: 45000 }, () => stage(async p => {
+for (const mode of ["scroll-timeline", "script", "reduce"]) test(`총액 숫자 하나가 스크롤만큼 이어져 상단 띠에 앉고 되돌리면 그대로 풀린다 (${mode})`, { timeout: 45000 }, () => stage(async p => {
   const bar = p.locator("[data-asset-mini]"), total = p.locator("[data-actual-total]");
   await total.waitFor();
-  assert.equal(await bar.evaluate(el => getComputedStyle(el).visibility), "hidden");
-  await p.locator(".holds").evaluate(el => el.scrollIntoView());
-  await p.waitForFunction(() => getComputedStyle(document.querySelector("[data-asset-mini]")).opacity === "1");
+  // CSS가 스크롤을 직접 따라가지 못하는 브라우저와 같은 조건
+  if (mode === "script") await p.addStyleTag({ content: "[data-total], .asset-mini, .asset-mini::before, .asset-mini > * { animation: none !important; }" });
+  const at = y => p.evaluate(async y => {
+    scrollTo(0, y);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const read = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { h: r.height, y: r.top + r.height / 2, on: +s.opacity * (s.visibility === "visible") }; };
+    return { big: read(document.querySelector("[data-total]")), small: read(document.querySelector("[data-asset-mini] b")) };
+  }, y);
+  const path = [];
+  for (let y = 0; y <= 260; y += 4) path.push(await at(y));
+  assert.ok(path[0].big.on === 1 && path[0].small.on === 0);
+  assert.ok(path.at(-1).small.on === 1);
+  for (const x of path) if (x.big.y > 48) assert.ok(x.big.on + x.small.on > .95, "숫자가 사라지는 구간이 없다 " + JSON.stringify(x));
+  if (mode !== "reduce") {
+    for (let i = 1; i < path.length; i++) {
+      assert.ok(path[i].big.h <= path[i - 1].big.h + .5, "계속 작아진다");
+      assert.ok(path[i - 1].big.h - path[i].big.h < 4, "한 번에 튀지 않는다 " + JSON.stringify([path[i - 1], path[i]]));
+    }
+    const swap = path.findIndex(x => x.small.on > .5);
+    assert.ok(Math.abs(path[swap - 1].big.y - path[swap].small.y) < 6 && Math.abs(path[swap - 1].big.h - path[swap].small.h) < 8, JSON.stringify([path[swap - 1], path[swap]]));
+    const back = await at(100), there = path[25];
+    assert.ok(Math.abs(back.big.h - there.big.h) < 1, "되돌리면 같은 자리로 풀린다");
+  } else assert.ok(path.every(x => Math.abs(x.big.h - path[0].big.h) < 1), "동작 줄이기에서는 크기가 바뀌지 않는다");
+  await at(400);
   assert.equal(await bar.locator("b").innerText(), await total.innerText());
   assert.deepEqual(await bar.evaluate(el => [el.tabIndex, el.getAttribute("aria-hidden")]), [-1, "true"]);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await bar.click();
   await p.waitForFunction(() => scrollY < 2 && getComputedStyle(document.querySelector("[data-asset-mini]")).visibility === "hidden");
-}));
+}, { reduced: mode === "reduce" ? "reduce" : "no-preference", script: mode === "script" }));
 
 test("차트를 길게 눌러 끌거나 Shift+방향키로 두 기록의 평가액 차이를 잰다", { timeout: 45000 }, () => stage(async p => {
   const chart = p.locator(".asset-lens").first(), span = chart.locator(".ln-span"), tip = chart.locator(".ln-tip");

@@ -41,7 +41,6 @@ export function markChanged(root, before, boardAt) {
 }
 
 // 큰 총액이 화면 위로 나가면 같은 글자를 작은 띠로 남긴다. 띠는 화면용 복제라 낭독기·키보드 순서에는 넣지 않는다.
-let watch;
 export const miniBar = () => `<button type="button" class="asset-mini" data-asset-mini tabindex="-1" aria-hidden="true"><b class="fig"></b><span class="fig"></span></button>`;
 export function syncMini(view) {
   const bar = view.querySelector("[data-asset-mini]"), total = view.querySelector(".asset-header .total");
@@ -52,11 +51,44 @@ export function syncMini(view) {
   bar.lastElementChild.textContent = rate?.textContent || "";
   bar.lastElementChild.className = rate?.className || "fig";
   bar.classList.toggle("is-virtual", shown?.hasAttribute("data-virtual-total") || false);
+  seat(bar, total);
   if (bar.dataset.bound) return;
   bar.dataset.bound = "";
   bar.addEventListener("click", () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
-  watch?.disconnect();
-  if (typeof IntersectionObserver !== "function") return;
-  watch = new IntersectionObserver(([e]) => bar.classList.toggle("is-on", !e.isIntersecting && e.boundingClientRect.top < 48), { rootMargin: "-48px 0px 0px" });
-  watch.observe(view.querySelector(".asset-header"));
+  follow?.();
+  follow = track(bar, total);
+}
+
+// 도착점: 총액이 띠 높이를 다 지났을 때 띠의 글자와 크기·가운데가 겹치도록 잰다
+function seat(bar, total) {
+  const big = total.querySelector("[data-total]"), small = bar.firstElementChild, h = total.offsetHeight;
+  if (!big || !h || !small.offsetHeight) return;
+  big.style.setProperty("--seat-scale", (parseFloat(getComputedStyle(small).fontSize) / parseFloat(getComputedStyle(total).fontSize)).toFixed(4));
+  big.style.setProperty("--seat-y", `${(small.offsetTop + small.offsetHeight / 2 - (48 - h + big.offsetTop - total.offsetTop + big.offsetHeight / 2)).toFixed(1)}px`);
+}
+
+// 스크롤 위치를 그대로 옮긴다. CSS가 직접 따라가는 브라우저에서는 아무 일도 하지 않는다.
+let follow;
+const native = globalThis.CSS?.supports?.("(animation-timeline: view()) and (timeline-scope: --total)");
+function track(bar, total) {
+  const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: true };
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    if (!bar.isConnected || native && !calm.matches) return;
+    const r = total.getBoundingClientRect(), h = r.height || 1;
+    // 동작 줄이기에서는 크기·위치를 바꾸지 않고 총액이 다 지나간 뒤에만 띠를 보인다
+    const at = calm.matches ? Number(r.bottom <= 48) : Math.max(0, Math.min(1, (48 + .9 * h - r.top) / (1.9 * h)));
+    bar.style.setProperty("--at", at);
+    bar.classList.toggle("is-on", at > 0);
+    total.querySelector("[data-total]")?.style.setProperty("--at", calm.matches ? 0 : at);
+  };
+  const next = globalThis.requestAnimationFrame ?? (fn => (fn(), 0));
+  const queue = () => { frame ||= next(paint); };
+  const resize = () => { seat(bar, total); queue(); };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", resize);
+  calm.addEventListener?.("change", queue);
+  queue();
+  return () => { removeEventListener("scroll", queue); removeEventListener("resize", resize); calm.removeEventListener?.("change", queue); globalThis.cancelAnimationFrame?.(frame); };
 }
