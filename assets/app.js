@@ -12,12 +12,11 @@ import { finishAmountRolls, rememberAmounts } from "./asset-motion.js";
 import { showMarket, dropMarket, restoreMarketSpot } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
 import { changedHoldings, forgetSeen } from "./asset-glance.js";
-import { bindPull, stageLine } from "./pull-refresh.js";
+import { collectedRows, createTop, stampText } from "./top-status.js";
 import "./fold.js";
 import { bindPeek } from "./peek.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
-const syncEl = document.getElementById("sync");
 
 // 주소(#/탭/갈래) → [아래 탭, 그리는 함수]. 예전 주소(#/runs·#/score·#/accounts·#/etf·#/assets/levels·#/assets/etf)도 받는다. 빈 주소는 홈(index.html)으로 넘긴다.
 const ROUTES = {
@@ -111,6 +110,7 @@ function route({ keep = false } = {}) {
     clearPeriodDock(); // 자산·ETF 비교 화면을 벗어나면 도크 여백과 높이 상태를 함께 복원한다
     setTab(tab);
     showMarket(path === "market");
+    if (state.model || path === "market") paintTop();
     if (path === "market") { restoreMarketSpot(move.y, from !== path); return; }
     document.body.classList.toggle("narrow", !!width); // 목록 화면은 넓은 모니터에서도 읽기 좋은 폭으로
     if (from === path || !takeOut(path)) {
@@ -179,26 +179,51 @@ function renderSetup(message) {
 }
 
 /* ---------- 불러오기 ---------- */
-// 상태 점: busy는 깜빡임, off는 연결 안 됨·실패(회색)
-// 지난 시간은 매초 바뀌므로 낭독 영역에서 빼고 화면에만 둔다
-function setSync(text, dot = "", timed = false) {
-  syncEl.innerHTML = `<i class="${dot}"></i><span>${esc(text)}${timed ? '<span data-elapsed aria-hidden="true"></span>' : ""}</span>`;
-}
+// 상태 점: busy는 깜빡임, off는 연결 안 됨·실패(회색). 연결 상태 문구일 때는 펼칠 상세가 없다.
+const setSync = (text, dot = "") => { top.text(text, dot); top.rows([]); };
 
-function syncModel(model) {
-  const at = new Date(model.head.date);
-  const delayed = model.boardStale || [];
-  setSync(delayed.length ? (FAMILY ? "일부 시세 지연" : `시세 ${delayed.length}건 지연`) : `${ago(at)} 기록 갱신`);
-  syncEl.title = delayed.length
-    ? FAMILY ? "일부 시세 날짜가 지연됐습니다. 저장소 기록 갱신과 별개입니다."
-      : `미갱신 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"} (기준 ${x.expected || "확인 불가"})`).join(", ")}. 저장소 기록은 별도로 갱신됩니다.`
-    : `저장소 기록 갱신(시세 수집과 별도): ${model.head.message} (${at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })})`;
+// 머리글은 네 탭이 하나를 함께 쓴다. 평소에는 수집 시각, 갱신 중에는 실제 단계, 끝나면 결과를 같은 자리에 적는다.
+function paintTop() {
+  const model = state.model, market = lastPath === "market" ? marketView : null;
+  if (!model && !market) return;
+  const delayed = model?.boardStale || [], at = market?.snapshot?.asof ?? model?.boardAt;
+  const late = market ? market.snapshot.stale_quotes?.length || 0 : delayed.length;
+  const changed = lastPath === "assets" && model && +model.boardAt > refreshFrom ? changedHoldings() : 0;
+  const seed = state.repo?.boardSeed?.snapshot; // 자산 모델에는 이력 완료시각이 없어 같은 수집분의 원본에서 읽는다
+  const shot = market?.snapshot ?? (Date.parse(seed?.asof) === +model.boardAt ? seed : null);
+  top.show({
+    refresh: lastRefresh, paintedAt: market?.snapshot.asof, reading: !!booting || !!market?.busy,
+    late: late ? FAMILY ? "일부 시세 지연" : `시세 ${late}건 지연` : "",
+    rest: at ? `${stampText(at)} 수집` : "시세 수집 이력 없음",
+    suffix: changed ? ` · ${changed}종목 바뀜` : "",
+    notes: [
+      ...(shot ? collectedRows(shot) : [at && `시세 수집 ${stampText(at)}`]),
+      model?.head && `판단 기록 ${ago(new Date(model.head.date))}`,
+      delayed.length && (FAMILY ? "일부 종목의 시세 날짜가 지연됐습니다." : `지연 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"}(기준 ${x.expected || "확인 불가"})`).join(", ")}`),
+    ],
+  });
 }
 
 // 새로 불러오기(Runner 수집 요청)는 판단 일지와 시장 화면이 같은 작업 하나를 함께 본다.
 // 게시가 확인된 시세판·평가 이력 한 쌍만 지금 보는 모델에 반영한다(판단 기록까지 다시 받지는 않는다).
 const ownerRefresh = createPublicationRefresh();
-const stages = stageLine(document.querySelector("header.top"));
+let marketView = null; // 시장 화면이 실제로 그린 수집분 {snapshot, busy, collect}
+const top = createTop({
+  header: document.querySelector("header.top"),
+  ready: () => !ownerRefresh.busy && !document.querySelector(".sheet") &&
+    (lastPath === "market" ? !!marketView && !marketView.busy : KEEP.has(lastPath) && !!state.model && !booting),
+  start() {
+    if (lastPath === "market" && marketView) { marketView.collect(); return; } // 시장은 자기 시세판에서 같은 요청을 시작한다
+    resetAssetScenario();
+    const cfg = viewerConfig();
+    const shown = state.model?.boardAt ? {snapshot:{asof:state.model.boardAt, history_asof:latestPair?.snapshot?.history_asof}} : null;
+    // 저장소 기록(판단·장부)을 다시 읽고, 시세판·히트맵은 새 수집을 요청한다.
+    boot();
+    if (cfg?.token) ownerRefresh.start(cfg, { board: shown })?.catch(() => {
+      if (!booting) setSync("갱신 실패 · 기존 데이터 유지", "off");
+    });
+  },
+});
 const viewerConfig = () => FAMILY ? shareSettings.load() : settings.load();
 let latestPair = null; // 이번 문서에서 확인한 가장 새 수집분. 느린 첫 읽기가 이보다 오래된 것을 덮지 않게 한다.
 function applyLatestPair(model, repo) {
@@ -208,29 +233,17 @@ function applyLatestPair(model, repo) {
     adoptMarketSnapshot(model, latestPair.snapshot, {sharedAssets:FAMILY});
   }
 }
-if (window.saShell) window.saShell.ownerRefresh = ownerRefresh;
+if (window.saShell) Object.assign(window.saShell, { ownerRefresh, report(view) { marketView = view; if (lastPath === "market") paintTop(); } });
 ownerRefresh.subscribe(paintRefresh);
 let refreshFrom = Infinity, lastRefresh = null; // 기록 읽기가 끝나 머리글을 다시 쓴 뒤에도 진행 중인 갱신을 이어 보인다
 function paintRefresh(status, docs, phase) {
   lastRefresh = [status, docs, phase];
-  const states = Object.values(status), isPending = states.some(item => item.state === "pending");
+  // 새 시세는 게시 확인이나 기록 읽기 중 먼저 끝난 쪽으로 들어온다. 어느 쪽이든 시작 때보다 새 시세일 때만 센다.
   if (phase === "requesting" && !Object.values(status).some(item => item.state === "done")) refreshFrom = +state.model?.boardAt || 0;
   if (status.board?.state === "done") applyPair(docs.board);
-  stages.show(isPending ? phase === "waiting" ? "waiting" : "requesting" : states.some(item => item.state === "done") ? "done" : "");
   // Market publication can finish before the independent foreground repository read.
   // Apply the validated pair immediately, but only the read can end its pending header.
-  if (!isPending && booting) {
-    setSync("불러오는 중", "busy");
-    syncEl.title = "저장소 기록을 불러오는 중이에요.";
-    return;
-  }
-  // 새 시세는 게시 확인이나 기록 읽기 중 먼저 끝난 쪽으로 들어온다. 어느 쪽이든 시작 때보다 새 시세일 때만 센다.
-  const changed = lastPath === "assets" && +state.model?.boardAt > refreshFrom ? changedHoldings() : 0;
-  const rows = changed ? ` · ${changed}종목 바뀜` : "";
-  setSync(isPending ? "시장 데이터 갱신 중" + rows : (states.every(item => item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지") + rows,
-      isPending ? "busy" : "", isPending);
-  if (isPending) stages.show(phase === "waiting" ? "waiting" : "requesting");
-  syncEl.title = states.filter(item => item.state !== "pending").map(item => item.text).join(" · ") || "시세판·평가손익·국내외 히트맵을 확인 중이에요.";
+  paintTop();
 }
 function applyPair(pair) {
   if (!pair || Date.parse(pair.snapshot.asof) <= Date.parse(latestPair?.snapshot.asof)) return;
@@ -243,7 +256,7 @@ function applyPair(pair) {
 }
 function redrawBoard() {
   kept.clear();
-  if (!booting) syncModel(state.model);
+  if (!booting) paintTop();
   if (lastPath !== currentPath() || !KEEP.has(lastPath)) return;
   // 수집 도중 돌아와 연 상세 창을 닫지 않는다.
   const redraw = () => {
@@ -293,7 +306,8 @@ async function boot() {
   const first = !state.model;
   if (first) view.innerHTML = loadingView("저장소를 읽는 중…");
   if (first && currentPath() === "market") { setTab("sise"); showMarket(true); lastPath = "market"; arrive(null, "market"); } // 시장은 자기 시세를 직접 읽는다
-  setSync("불러오는 중", "busy");
+  if (!ownerRefresh.busy) { lastRefresh = null; top.clear(); } // 지난 갱신의 결과를 새 읽기의 결과처럼 남기지 않는다
+  top.text("불러오는 중", "busy");
   booting = (async () => {
     try {
       const onProgress = (n, total) => { const el = document.getElementById("progress"); if (el && total) el.textContent = `판단 기록 ${n}/${total}`; };
@@ -310,7 +324,6 @@ async function boot() {
       // 가족 자산의 계좌 허용 목록은 loadAssetModel에서 적용한다.
       applyLatestPair(model, repo);
       Object.assign(state, { model, strategy, loadedAt: Date.now() });
-      syncModel(model);
       kept.clear();
       if (first || lastPath !== "settings") route({ keep: !first });
       if (model.light || model.summaryOnly) whenIdle(() => { if (state.model === model) completeModel().catch(() => {}); });
@@ -328,7 +341,7 @@ async function boot() {
       }
     } finally {
       booting = null;
-      if (ownerRefresh.busy && lastRefresh && state.model) paintRefresh(...lastRefresh);
+      if (state.model) paintTop();
     }
   })();
   return booting;
@@ -367,7 +380,7 @@ function completeModel() {
     applyLatestPair(model, repo);
     const same = model.head.sha === old.head.sha && +model.boardAt === +old.boardAt && model.worth?.t?.at(-1) === old.worth?.t?.at(-1);
     Object.assign(state, { repo, model, strategy });
-    if (!booting) syncModel(model);
+    if (!booting) paintTop();
     if (same) kept.forEach(k => { k.model = model; }); else kept.clear();
     if (!same && KEEP.has(currentPath()) && lastPath === currentPath()) route({ keep: true });
   }).catch(e => {
@@ -387,30 +400,7 @@ function completeModel() {
 bindNavigation(currentPath);
 if (!FAMILY) bindPeek(completeModel);
 window.addEventListener("hashchange", () => state.model || currentPath() === "market" || currentPath() === "settings" ? route() : boot());
-document.getElementById("refresh").innerHTML = icon("refresh");
-document.getElementById("refresh").setAttribute("aria-label", "시세판·평가손익·국내외 히트맵 새로 불러오기");
-document.getElementById("refresh").addEventListener("click", () => {
-  resetAssetScenario();
-  const cfg = viewerConfig();
-  const shown = state.model?.boardAt ? {snapshot:{asof:state.model.boardAt, history_asof:latestPair?.snapshot?.history_asof}} : null;
-  // 저장소 기록(판단·장부)을 다시 읽고, 시세판·히트맵은 새 수집을 요청한다.
-  boot();
-  if (cfg?.token) ownerRefresh.start(cfg, { board: shown })?.catch(() => {
-    if (!booting) setSync("갱신 실패 · 기존 데이터 유지", "off");
-  });
-});
 document.getElementById("settings-link").innerHTML = icon("gear");
-let pulledFrom = null; // 당기기 전 상태 문구
-bindPull({
-  header: document.querySelector("header.top"), line: stages,
-  ready: () => KEEP.has(lastPath) && !!state.model && !booting && !ownerRefresh.busy && !document.querySelector(".sheet"),
-  start: () => document.getElementById("refresh").click(),
-  say: text => {
-    if (text == null) { if (pulledFrom != null) syncEl.innerHTML = pulledFrom; pulledFrom = null; return; }
-    pulledFrom ??= syncEl.innerHTML;
-    if (syncEl.textContent !== text) setSync(text);
-  },
-});
 document.addEventListener("visibilitychange", () => {
   // 오래 켜 두었다 다시 열면 새 커밋을 확인
   if (document.visibilityState === "visible" && state.model && Date.now() - state.loadedAt > 10 * 60 * 1000) boot();

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/strategy.css", "assets/shared.css"];
+export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/strategy.css", "assets/shared.css", "assets/header.css"];
 const VAR_RE = /var\(\s*(--[\w-]+)\s*(,)?/gi;
 const DECL_RE = /([\w-]+)\s*:\s*([^;]+)(?:;|$)/g;
 

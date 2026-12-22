@@ -1,24 +1,28 @@
 import test from "node:test";
 import { historyIsPrevious } from "../src/board-refresh-policy.js";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-
-const bundle = readFileSync(new URL("../src/chart-app.jsx", import.meta.url), "utf8");
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8") + readFileSync(new URL("../assets/market.css", import.meta.url), "utf8");
+import { collectedRows, refreshStage } from "../assets/top-status.js";
 
 test("시세 완료시각과 자산 이력 완료시각을 독립적으로 보여준다", () => {
-  assert.match(bundle, /시세 수집 \$\{formatUpdateTime\(t\.asof\)\}/);
-  assert.match(bundle, /자산 이력 \$\{formatUpdateTime\(t\.history_asof\)\}/);
-  assert.match(bundle, /historyIsPrevious\(t\)/);
-  assert.match(bundle, /자산 이력 갱신 대기/);
-  assert.match(bundle, /className: "fresh-times"/);
+  const asof = "2026-12-15T11:20:00+09:00";
+  assert.deepEqual(collectedRows({ asof, history_asof: "2026-12-15T11:25:10+09:00", history_source_asof: asof }),
+    ["시세 수집 12/15 11:20", "자산 이력 12/15 11:25"]);
+  assert.deepEqual(collectedRows({ asof, history_asof: "2026-12-15T10:20:10+09:00", history_source_asof: "2026-12-15T10:20:00+09:00" }),
+    ["시세 수집 12/15 11:20", "자산 이력 12/15 10:20 · 이전 수집분"]);
+  assert.deepEqual(collectedRows({ asof }), ["시세 수집 12/15 11:20", "자산 이력 갱신 대기"]);
+  assert.deepEqual(collectedRows(null), []);
 });
 
-test("좁은 화면에서 두 줄 표시가 가로 넘침을 만들지 않도록 제한한다", () => {
-  assert.match(html, /\.fresh\s*\{[^}]*min-width:\s*0/);
-  assert.match(html, /\.fresh-times\s*\{[^}]*display:\s*grid;[^}]*min-width:\s*0/);
+test("머리글의 단계는 확인된 것만 말한다: 요청·게시 대기·화면 반영·완료·일부·유지", () => {
+  const board = { snapshot: { asof: "2026-12-15T11:20:00+09:00" } }, s = (board, KR = board, US = board) => ({ board: { state: board }, KR: { state: KR }, US: { state: US } });
+  assert.equal(refreshStage([]), "idle");
+  assert.equal(refreshStage([s("pending"), {}, "requesting"]), "requesting");
+  assert.equal(refreshStage([s("done", "pending"), { board }, "waiting"], board.snapshot.asof), "waiting");
+  assert.equal(refreshStage([s("done"), { board }, "waiting"], "2026-12-15T11:10:00+09:00"), "applying", "화면이 아직 이전 시세면 완료가 아니다");
+  assert.equal(refreshStage([s("done"), { board }, "waiting"], board.snapshot.asof), "done");
+  assert.equal(refreshStage([s("done", "failed"), { board }, "waiting"], board.snapshot.asof), "partial");
+  assert.equal(refreshStage([s("failed"), {}, "requesting"], board.snapshot.asof), "unchanged");
 });
-
 
 test("이력 완료 시각보다 시세 원본 우선: 늦게 게시한 과거 이력·동일 시각·구 버전", () => {
   const doc={asof:"2026-12-15T11:20:00+09:00",history_asof:"2026-12-15T11:20:10+09:00"};

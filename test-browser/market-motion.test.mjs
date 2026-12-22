@@ -59,38 +59,32 @@ test("캔들과 종가선은 같은 모바일 차트에서 시세·조회일을 
     assert.equal(await quote.innerText(), beforeQuote);
   }));
 
-test("시장 갱신 캡슐은 새 게시의 실제 시세 반영만 완료로 처리한다", {timeout:50_000}, () =>
+test("시장 갱신 표시는 새 게시의 실제 시세 반영만 완료로 처리한다", {timeout:50_000}, () =>
   market(async (page, io) => {
-    const price = page.locator(".selected-price b");
+    const price = page.locator(".selected-price b"), sync = page.locator("#sync");
     await page.locator(".w-row").filter({hasText:"Synthetic A"}).click();
-    const button = page.getByRole("button", {name:"새로 불러오기", exact:true});
-    const capsule = page.locator(".refresh-capsule");
-    const width = () => capsule.evaluate(el => el.getBoundingClientRect().width);
-    const initialWidth = await width();
-    await button.click();
-    await page.locator('.refresh-capsule[data-refresh-mode="pending"]').waitFor();
-    assert.match(await capsule.innerText(), /갱신 중/);
-    assert.ok(Math.abs(await width()-initialWidth) <= 1, "iPhone: pending must not push the header to another line");
-    assert.doesNotMatch(await capsule.innerText(), /완료/);
+    await page.getByRole("button", {name:"새로 불러오기", exact:true}).click();
+    await page.locator('#refresh[aria-busy="true"]').waitFor();
+    assert.match(await sync.innerText(), /갱신 중/);
+    assert.doesNotMatch(await sync.innerText(), /완료/);
     await page.waitForFunction(() => document.querySelector(".selected-price b")?.innerText.includes("171"));
-    await page.waitForFunction(() => document.querySelector(".refresh-publication")?.innerText.includes("시세판·평가손익 갱신 완료"));
+    await page.waitForFunction(() => document.querySelector("#sync-detail")?.textContent.includes("시세판·평가손익 갱신 완료"));
     assert.match(await price.innerText(), /171/);
-    assert.ok(Math.abs(await width()-initialWidth) <= 1, "published marker must not change button width");
     assert.equal(io.dispatched.length, 1);
   }));
 
-test("시장 갱신이 막히면 상태 캡슐이 이전 값을 그대로 보이며 동작 줄이기는 정적이다", {timeout:50_000}, () =>
+test("시장 갱신이 막히면 머리글이 이전 값을 유지한다고 알리고 동작 줄이기는 정적이다", {timeout:50_000}, () =>
   market(async (page, io) => {
     await page.emulateMedia({reducedMotion:"reduce"});
     const price = page.locator(".selected-price b"), beforePrice = await price.innerText();
     io.failNext({path:"actions/workflows/publish.yml/dispatches", status:403});
     await page.getByRole("button", {name:"새로 불러오기", exact:true}).click();
-    const warning = page.locator('.refresh-capsule[data-refresh-mode="warning"]');
-    await warning.waitFor();
-    assert.equal(await warning.getAttribute("title"), "갱신 미확인");
-    assert.match(await warning.innerText(), /새로 불러오기/);
-    assert.match(await page.locator(".refresh-publication").innerText(), /기존 데이터를 유지합니다/);
+    const header = page.locator('header.top[data-stage="unchanged"]');
+    await header.waitFor();
+    assert.match(await page.locator("#sync").innerText(), /기존 데이터 유지/);
+    await page.locator("#sync-open").click(); // 이유는 눌러서 펼친다
+    assert.match(await page.locator("#sync-detail").innerText(), /기존 데이터를 유지합니다/);
     assert.equal(await price.innerText(), beforePrice);
-    assert.equal(await warning.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+    assert.equal(await header.evaluate(el => el.getAnimations({subtree:true}).length), 0);
     assert.equal(io.dispatched.length, 0);
   }));

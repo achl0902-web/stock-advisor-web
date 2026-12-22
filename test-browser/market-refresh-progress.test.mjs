@@ -67,28 +67,14 @@ function installUpdatedHeat(ctx, origin, published) {
   });
 }
 
-const status = p => p.locator(".refresh-announcement");
-const stageIs = (p,s) => p.locator(`.refresh-capsule[data-refresh-stage="${s}"]`).waitFor();
-const height = p => p.locator("#root .top").evaluate(e=>e.getBoundingClientRect().height);
-const headerSizes = p => p.locator("#root .top").evaluate(header=>{
-  const button = header.querySelector(".refresh-capsule"), copy = button.querySelector(".refresh-capsule-copy");
-  const sizes = () => ({
-    header:header.getBoundingClientRect().height,
-    button:button.getBoundingClientRect().height,
-    clock:header.querySelector(".fresh-times").getBoundingClientRect().height,
-  });
-  const normal = sizes(), previous = copy.style.letterSpacing;
-  // Emulate wider Korean fallback metrics without a browser-specific font package.
-  copy.style.letterSpacing = "1.75px";
-  try { return {normal, wide:sizes()}; }
-  finally { copy.style.letterSpacing = previous; }
-});
+const sync = p => p.locator("#sync"), times = p => p.locator("#sync-detail").textContent();
+const stageIs = (p,s) => p.locator(`header.top[data-stage="${s}"]`).waitFor();
+const sizes = p => p.locator("header.top").evaluate(header=>["#sync-open","#refresh",".top-inner"].flatMap(s=>{
+  const r = header.querySelector(s).getBoundingClientRect(); return [r.x,r.width,r.height];
+}));
 async function preserveHeader(p, before) {
-  const after = await headerSizes(p);
-  for (const width of ["normal","wide"]) for (const part of ["header","button","clock"]) {
-    assert.ok(Math.abs(after[width][part]-before[width][part])<=1,
-      `${width} caption / ${part}: ${before[width][part]} → ${after[width][part]}px`);
-  }
+  const after = await sizes(p);
+  assert.ok(after.every((v,i)=>Math.abs(v-before[i])<=1), `${before} → ${after}`);
 }
 const counters = io => io.seen.filter(x=>x.method==="POST").length;
 
@@ -111,46 +97,43 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       }
       await route.fallback();
     });
-    const lastPrices = p.locator(".fresh-times"), price = p.locator(".selected-price b"), capsule = p.locator(".refresh-capsule");
-    const oldTimes = await lastPrices.innerText(), oldPrice = await price.innerText();
-    const width = () => capsule.evaluate(e=>e.getBoundingClientRect().width);
-    const beforeWidth = await width(), beforeHeight = await height(p), beforeSizes = await headerSizes(p);
+    const price = p.locator(".selected-price b"), refresh = p.locator("#refresh");
+    const oldTimes = (await times(p)).match(/시세 수집.*?자산 이력 \d+\/\d+ \d+:\d+/)[0], oldPrice = await price.innerText();
+    const beforeSizes = await sizes(p);
     try {
       await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
       await stageIs(p,"requesting");
-      assert.equal(await p.getByRole("button",{name:"갱신 중",exact:true}).isDisabled(),true);
-      assert.match(await status(p).textContent(),/수집을 요청/);
-      assert.equal(await lastPrices.innerText(),oldTimes);
+      assert.equal(await p.getByRole("button",{name:"갱신 중",exact:true}).getAttribute("aria-busy"),"true");
+      assert.match(await sync(p).textContent(),/시장 데이터 갱신 중 · 요청/);
+      assert.ok((await times(p)).includes(oldTimes));
       assert.equal(await price.innerText(),oldPrice);
-      assert.ok(Math.abs(await width()-beforeWidth)<=1);
-      assert.ok(Math.abs(await height(p)-beforeHeight)<=1);
-      await capsule.evaluate(el=>el.click()); // native disabled control does not dispatch a second request
-      await p.waitForFunction(()=>document.querySelector(".refresh-capsule")?.dataset.refreshStage==="requesting");
+      await preserveHeader(p, beforeSizes);
+      await refresh.evaluate(el=>el.click()); // 진행 중에 다시 눌러도 같은 요청에 합류한다
+      await stageIs(p,"requesting");
       receipt.open();
       await stageIs(p,"waiting");
       await preserveHeader(p, beforeSizes);
-      assert.match(await status(p).textContent(),/새 게시를 기다려요/);
-      assert.doesNotMatch(await status(p).textContent(),/실행 중|\d+%|예상/);
-      assert.equal(await lastPrices.innerText(),oldTimes);
+      assert.match(await sync(p).textContent(),/게시 대기/);
+      assert.doesNotMatch(await sync(p).textContent(),/실행 중|\d+%|예상|완료/);
+      assert.ok((await times(p)).includes(oldTimes));
       assert.equal(await price.innerText(),oldPrice);
-      assert.ok(Math.abs(await height(p)-beforeHeight)<=1);
       if (process.env.REFRESH_CAPTURE_DIR) {
-        await p.locator("#root .top").screenshot({path:resolve(process.env.REFRESH_CAPTURE_DIR,"market-waiting-390.png")});
+        await p.locator("header.top").screenshot({path:resolve(process.env.REFRESH_CAPTURE_DIR,"market-waiting-390.png")});
       }
       await stageIs(p,"applying");
-      assert.match(await status(p).textContent(),/화면에 반영하는 중/);
-      assert.match(await p.locator(".refresh-publication").innerText(),/시세판·평가손익 게시 확인 · 화면 반영 중/);
-      assert.equal(await lastPrices.innerText(),oldTimes);
+      assert.match(await sync(p).textContent(),/화면에 반영 중/);
+      assert.match(await p.locator("#sync-detail").textContent(),/시세판·평가손익 게시 확인 · 화면 반영 중/);
+      assert.ok((await times(p)).includes(oldTimes));
       assert.equal(await price.innerText(),oldPrice);
       assert.ok(reading>0);
       paint.open();
       await stageIs(p,"done");
       assert.match(await price.innerText(),/171/);
-      assert.match(await lastPrices.innerText(),/시세 수집 12\/17 10:01[\s\S]*자산 이력 12\/17 10:01/);
-      assert.match(await p.locator(".refresh-publication").innerText(),/국내 히트맵 갱신 완료.*미국 히트맵 갱신 완료/);
+      assert.match(await times(p),/시세 수집 12\/17 10:01[\s\S]*자산 이력 12\/17 10:01/);
+      assert.match(await sync(p).textContent(),/갱신 완료/);
+      assert.match(await p.locator("#sync-detail").textContent(),/국내 히트맵 갱신 완료.*미국 히트맵 갱신 완료/);
       await preserveHeader(p, beforeSizes);
-      assert.ok(Math.abs(await width()-beforeWidth)<=1);
-      assert.ok(Math.abs(await height(p)-beforeHeight)<=1);
+    await preserveHeader(p, beforeSizes);
       assert.equal(requested,1);
       assert.equal(counters(io),1);
       assert.deepEqual(io.dispatched,[requestBody]);
@@ -162,38 +145,35 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
 
 test("320px·여덟 테마: 실패·기존 유지와 부분 갱신을 구분하며 재시도는 한 번만 요청", {timeout:50_000}, () =>
   stage({width:320,reducedMotion:"reduce",complete:false}, async ({p,io})=>{
-    const lastPrices = p.locator(".fresh-times"), price = p.locator(".selected-price b"), capsule = p.locator(".refresh-capsule");
-    const oldTimes = await lastPrices.innerText(), oldPrice = await price.innerText();
-    const width = () => capsule.evaluate(e=>e.getBoundingClientRect().width);
-    const beforeWidth = await width(), beforeHeight = await height(p);
+    const price = p.locator(".selected-price b"), refresh = p.locator("#refresh");
+    const oldTimes = (await times(p)).match(/시세 수집.*?자산 이력 \d+\/\d+ \d+:\d+/)[0], oldPrice = await price.innerText();
+    const beforeSizes = await sizes(p);
     io.failNext({path:"actions/workflows/publish.yml/dispatches",status:403});
-    await capsule.tap();
+    await refresh.tap();
     await stageIs(p,"unchanged");
-    assert.match(await capsule.innerText(),/기존 유지/);
-    assert.match(await status(p).textContent(),/기존 자료를 유지합니다/);
-    assert.match(await p.locator(".refresh-publication").innerText(),/기존 데이터를 유지합니다/);
-    assert.equal(await lastPrices.innerText(),oldTimes);
+    assert.match(await sync(p).innerText(),/기존 데이터 유지/);
+    assert.match(await p.locator("#sync-detail").textContent(),/기존 데이터를 유지합니다/);
+    assert.ok((await times(p)).includes(oldTimes));
     assert.equal(await price.innerText(),oldPrice);
     assert.equal(counters(io),1);
     assert.equal(io.dispatched.length,0);
-    assert.ok(Math.abs(await width()-beforeWidth)<=1);
-    assert.ok(Math.abs(await height(p)-beforeHeight)<=1);
+    await preserveHeader(p, beforeSizes);
     for (const palette of palettes) {
       await p.evaluate(palette=>window.saTheme.set(palette),palette);
-      const geometry = await capsule.evaluate(button=>{
-        const label = button.querySelector(".refresh-capsule-stage"), c = button.getBoundingClientRect(), l=label.getBoundingClientRect();
-        return {fit:c.left<=l.left && c.right>=l.right && c.top<=l.top && c.bottom>=l.bottom,
-          animations:button.getAnimations({subtree:true}).length, w:c.width,h:c.height,
+      const geometry = await p.locator("header.top").evaluate(top=>{
+        const box = s=>top.querySelector(s).getBoundingClientRect(), label=box("#sync"), open=box("#sync-open"), next=box(".theme-btn");
+        return {fit:label.top>=open.top-1 && label.bottom<=open.bottom+1 && label.right<=next.left+1 && label.left>=0,
+          animations:top.getAnimations({subtree:true}).length, w:open.width, h:open.height, rw:box("#refresh").width, rh:box("#refresh").height,
           overflow:document.documentElement.scrollWidth-innerWidth};
       });
-      assert.ok(geometry.fit && geometry.w>=44 && geometry.h>=44 && geometry.overflow<=1,JSON.stringify({palette,geometry}));
+      assert.ok(geometry.fit && Math.min(geometry.w,geometry.h,geometry.rw,geometry.rh)>=44 && geometry.overflow<=1,JSON.stringify({palette,geometry}));
       assert.equal(geometry.animations,0);
     }
-    await capsule.tap();
+    await refresh.tap();
     await stageIs(p,"partial");
-    assert.match(await capsule.innerText(),/일부 갱신/);
-    assert.match(await p.locator(".refresh-publication").innerText(),/시세판·평가손익 갱신 완료/);
-    assert.match(await p.locator(".refresh-publication").innerText(),/히트맵.*기존 데이터를 유지합니다/);
+    assert.match(await sync(p).innerText(),/일부만 갱신/);
+    assert.match(await p.locator("#sync-detail").textContent(),/시세판·평가손익 갱신 완료/);
+    assert.match(await p.locator("#sync-detail").textContent(),/히트맵.*기존 데이터를 유지합니다/);
     assert.match(await price.innerText(),/171/);
     assert.equal(counters(io),2);
     assert.deepEqual(io.dispatched,[requestBody]);
