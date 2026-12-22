@@ -1,6 +1,6 @@
 // 펼침과 접힘이 같은 길을 오간다. 여는 동작은 원래 details와 같이 즉시 열리고 높이만 뒤따른다.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const FOLDS = ".return-bridge, .pk-fx, .event-clock, .selected-extended, .breakdown-details";
+const FOLDS = ".return-bridge, .pk-fx, .event-clock, .selected-extended, .breakdown-details, .asset-comparison, .sells, .range-fine, .gift-settings, .checks, .howto";
 const running = new WeakMap();
 
 function fold(box, summary) {

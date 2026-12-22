@@ -55,8 +55,8 @@ export function rollAmounts(view, before = new Map()) {
     const old = before.get(key(el));
     if (old === undefined || old === el.textContent || // 비교할 이전 값이 없거나 같으면 움직이지 않는다
         shownAmount(old)?.kind !== shownAmount(el.textContent)?.kind || !/\d/.test(el.textContent) || el.closest("[hidden]")) continue;
-    if (el.closest(".hold, .asset-detail, .ln-selected") && typeof IntersectionObserver === "function") rows.set(el, old);
-    else roll(el, old);
+    if (el.closest(".hold") && typeof IntersectionObserver === "function") rows.set(el, old);
+    else if (!el.closest(".asset-detail, .ln-selected") || onScreen(el)) roll(el, old); // 화면 밖 성과 상세는 나중에 내려가 볼 때 뒤늦게 움직이지 않는다
   }
   if (!rows.size) return;
   const dock = view.querySelector(".period-dock");
@@ -73,6 +73,11 @@ export function rollAmounts(view, before = new Map()) {
   }, { rootMargin: `0px 0px -${Math.round(bottom)}px` });
   pending = { observer, rows };
   for (const el of rows.keys()) observer.observe(el);
+}
+
+function onScreen(el) {
+  const r = el.getBoundingClientRect();
+  return r.bottom > 0 && r.top < innerHeight;
 }
 
 const running = new WeakMap();
@@ -94,15 +99,16 @@ function roll(el, old) {
   const strip = document.createElement("span");
   strip.className = "asset-reels";
   strip.setAttribute("aria-hidden", "true");
-  const animations = [];
+  const animations = [], was = old?.match(/\d/g) ?? [];
   for (const [i, ch] of [...text].entries()) {
     const cell = document.createElement("span");
     strip.append(cell);
     cell.dataset.reel = ch;
     if (!/\d/.test(ch) || (sameFormat && old[i] === ch)) continue;
-    const start = sameFormat ? old[i] : " ";
+    // 자릿수가 달라지면 오른쪽 끝부터 맞춰, 자리가 비었다 채워지지 않고 보이던 숫자에서 이어진다
+    const start = sameFormat ? old[i] : was[was.length - (text.slice(i).match(/\d/g).length)] ?? " ";
     const neighbor = String((Number(ch) + (down ? 1 : 9)) % 10);
-    const digits = start === neighbor ? [start, ch] : [start, neighbor, ch];
+    const digits = start === neighbor || start === ch ? [neighbor, ch] : [start, neighbor, ch];
     cell.dataset.reel = (down ? digits.reverse() : digits).join("\n");
     const frames = ["translateY(0)", `translateY(-${100 * (digits.length - 1)}%)`];
     animations.push(cell.animate({ transform: down ? frames.reverse() : frames }, {

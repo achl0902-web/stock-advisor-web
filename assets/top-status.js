@@ -1,6 +1,7 @@
 // 네 탭이 함께 쓰는 머리글: 상태 한 줄, 눌러 펴는 상세, 새로 불러오기, 당겨서 갱신, 단계선.
 // 판단 일지(app.js)와 직접 연 시장(index.html)이 같은 문구·같은 순서로 그린다. 데이터를 읽거나 계산하지 않는다.
 import { bindPull, stageLine } from "./pull-refresh.js";
+import { slide } from "./slide.js";
 
 const SETTLE = 8000; // 모두 새로 받았으면 잠시 뒤 완료 문구를 수집 시각으로 바꾼다
 const safe = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -53,7 +54,7 @@ export function createTop({ header, start, ready }) {
     opener.disabled = !html;
     if (!html) fold(false);
   }
-  function fold(open) { opener.setAttribute("aria-expanded", String(open)); detail.hidden = !open; }
+  function fold(open) { if (detail.hidden === !open) return; opener.setAttribute("aria-expanded", String(open)); slide(detail, open); }
   opener.addEventListener("click", () => fold(detail.hidden));
 
   // late: 지연된 시세가 있으면 그 문구. 갱신이 끝나도 완료 문구가 지연을 가리지 않는다.

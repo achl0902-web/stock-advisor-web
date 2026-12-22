@@ -62,7 +62,7 @@ test("iPhone 가격선 간격: 날짜 있는 갱신과 동작 줄이기, 종목 
     assert.notEqual((await geometry()).color,g0.color);
     assert.equal(await page.evaluate(()=>window.gapAnimationCount),0);
     await reload.click();
-    await page.waitForFunction(()=>document.querySelector(".price-gap")?.textContent.includes("-1.96%"));
+    await page.waitForFunction(()=>document.querySelector(".price-gap")?.textContent.includes("−1.96%"));
     assert.equal(await page.evaluate(()=>window.gapAnimationCount),1,JSON.stringify([g0,await geometry()]));
     const g1 = await geometry();
     assert.equal(g1.cursor,g1.now);
@@ -71,7 +71,7 @@ test("iPhone 가격선 간격: 날짜 있는 갱신과 동작 줄이기, 종목 
     assert.ok(Math.abs(g1.bottom-Math.max(g1.now,g1.target))<.01);
     await page.emulateMedia({reducedMotion:"reduce"});
     await reload.click();
-    await page.waitForFunction(()=>document.querySelector(".price-gap")?.textContent.includes("-0.99%"));
+    await page.waitForFunction(()=>document.querySelector(".price-gap")?.textContent.includes("−0.99%"));
     assert.equal(await page.evaluate(()=>window.gapAnimationCount),1);
     await page.getByRole("tab",{name:"관심종목",exact:true}).click();
     await page.locator(".w-row").filter({hasText:"Synthetic C"}).click();
