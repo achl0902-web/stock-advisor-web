@@ -11,7 +11,7 @@ for (const [from, to] of [["assets", out + "/assets"], [base + "/assets", out + 
   await build({ entryPoints: [from + "/app.js"], bundle: true, format: "esm", outfile: to + "/app.js" });
   for (const f of await readdir(from)) if (/\.(css|svg)$/.test(f) || ["theme.js", "nav.js", "sise.js"].includes(f)) await cp(`${from}/${f}`, `${to}/${f}`);
 }
-const page = async (from, to, src, title) => writeFile(to, (await readFile(from, "utf8")).replace(/<link rel="(?:apple-touch-)?icon".*?>\n/g, "").replace('<script src="assets/theme.js"></script>', `<script src="${src}"></script>\n<script src="assets/theme.js"></script>`).replace(/<title>.*?<\/title>/, `<title>${title}</title>\n<meta name="claude:search" content="투자 기록 앱의 새 디자인을 가상 데이터로 직접 써 보는 미리보기. 자산·오늘·시장·기록 네 탭과 여덟 가지 화면 모양을 오가고, 위쪽 띠로 지금 디자인과 바로 비교한다. 휴대폰 금융 앱 모양이다.">`));
+const page = async (from, to, src, title) => writeFile(to, (await readFile(from, "utf8")).replace(/<link rel="(?:apple-touch-)?icon".*?>\n/g, "").replace(/<meta http-equiv="Content-Security-Policy".*?>\n/, "").replace('<script src="assets/theme.js"></script>', `<script src="${src}"></script>\n<script src="assets/theme.js"></script>`).replace(/<title>.*?<\/title>/, `<title>${title}</title>\n<meta name="claude:search" content="투자 기록 앱의 새 디자인을 가상 데이터로 직접 써 보는 미리보기. 자산·오늘·시장·기록 네 탭과 여덟 가지 화면 모양을 오가고, 위쪽 띠로 지금 디자인과 바로 비교한다. 휴대폰 금융 앱 모양이다.">`));
 await page("log.html", out + "/index.html", "demo.js", "새 디자인 미리보기");
 await page(base + "/log.html", out + "/now/log.html", "../demo.js", "지금 디자인");
 await page(base + "/index.html", out + "/now/index.html", "../demo.js", "지금 디자인 시장");
