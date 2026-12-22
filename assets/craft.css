@@ -243,7 +243,7 @@ select { -webkit-appearance: none; appearance: none; }
 .log-intro h1 { font-size: 30px; font-weight: 700; letter-spacing: -.045em; }
 .log-intro .seg a { min-width: 62px; }
 .log-sentence { font-size: 17px !important; line-height: 1.5 !important; font-weight: 500 !important; letter-spacing: -.02em !important; color: var(--sub) !important; margin-block: 14px 0 !important; }
-.log-search { border: 0 !important; border-radius: 18px; background: var(--well); padding: 2px 14px; min-height: 52px; }
+.log-search { border: 0 !important; border-radius: var(--round-in); background: var(--well); padding: 2px 14px; min-height: 52px; }
 .log-search input { background: none; border: 0; box-shadow: none; }
 .log-search:focus-within { box-shadow: 0 0 0 2px var(--focus); }
 #run-results .day > h2 { border: 0; margin: 22px 0 8px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--sub); }
