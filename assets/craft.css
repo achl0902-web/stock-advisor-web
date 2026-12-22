@@ -29,11 +29,9 @@ body { position: relative; z-index: 0; }
 }
 
 /* ---------- 머리글 ---------- */
-.top-inner { min-height: 56px; padding-block: 8px 0; }
 .top-tools { gap: 2px; }
-.top-tools .icon-btn { color: var(--sub); }
-.top-tools .icon-btn svg { width: 19px; height: 19px; }
-.sync i, .fresh .dot { width: 6px; height: 6px; }
+.top .icon-btn svg { width: 19px; height: 19px; }
+.sync i { width: 6px; height: 6px; }
 .theme-btn { transform: scale(.78); }
 
 /* ---------- 면으로 묶기 ---------- */
@@ -129,7 +127,7 @@ body { position: relative; z-index: 0; }
 .asset-holdings .split > * { min-width: 0; max-width: 100%; }
 .asset-holdings .hold-top > b { font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1.35; overflow-wrap: anywhere; }
 .asset-holdings .hold-top > .fig { font-size: 16px; letter-spacing: -.02em; white-space: nowrap; }
-.asset-holdings .hold-top > .fig small { display: none; }
+.asset-holdings .hold-top > .fig small { margin-left: 7px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--sub); }
 .asset-holdings .hold-sub { align-items: baseline; font-size: 13px; line-height: 1.5; }
 .asset-holdings .hold-sub > span:last-child { text-align: right; flex: 0 1 auto; max-width: 100%; }
 .asset-holdings .hold-sub .price-date { font-size: 12px; }
@@ -210,14 +208,10 @@ select { -webkit-appearance: none; appearance: none; }
 .today-page a.more { min-height: 44px; margin-bottom: -8px; color: var(--sub); font-weight: 600; font-size: 14px; }
 
 /* ---------- 시장 ---------- */
-#root .shell > .top { padding-top: calc(10px + env(safe-area-inset-top, 0px)); gap: 6px 12px; }
-#root .market-title .brand { font: 700 30px/1.2 var(--font-ui); letter-spacing: -.045em; }
-#root .market-links a { text-decoration: none; padding: 0 13px; min-height: 44px; display: inline-flex; align-items: center; position: relative; font-size: 13px; font-weight: 600; color: var(--ink); }
-#root .market-links a::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: var(--round-pill); background: var(--well); }
-#root .market-links { gap: 6px; }
-#root .fresh { font-size: 12px; }
 #root .btn { border: 0; background: var(--well); }
-#root .quick-title { display: none; }
+#root .quick-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#root .quick-head { justify-content: flex-end; }
+#root .market-links a { font-weight: 600; }
 :root:not([data-palette="editorial"]) #root .quick-pick { padding: 0 15px; min-height: 44px; border: 0; border-radius: var(--round-pill); background: var(--well); box-shadow: none; color: var(--sub); font-weight: 600; }
 :root:not([data-palette="editorial"]) #root .quick-pick.is-active { color: var(--accent-ink); background: var(--accent); }
 :root:not([data-palette="editorial"]) #root .quick-pick::after { content: none; }

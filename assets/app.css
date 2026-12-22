@@ -40,21 +40,7 @@ small > span + span, .hero-when > span + span { margin-left: 8px; padding-left: 
 .wrap > *, .col > *, .log-top > *, .run > *, .accounts > *, .etf > * { min-width: 0; }
 @media (min-width: 1024px) { .narrow { --page: 780px; } }
 
-/* ---------- 위쪽 띠 ---------- */
-.top-inner { max-width: var(--page); margin: 0 auto; min-height: 56px; padding: 8px var(--gut); display: flex; align-items: center; gap: 10px; }
-.brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
-.top-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-.sync { display: inline-flex; align-items: center; gap: 7px; margin-right: 8px; font-size: 13px; color: var(--sub); white-space: nowrap; }
-/* 320px에서는 조작 단추 44px을 줄이지 않는다. 갱신 시각은 화면 내 상태 줄에도 있다. */
-@media (max-width: 360px) { .top-inner { gap: 4px; } .top-tools .sync { display: none; } }
-.sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.sync i.busy { animation: pulse 1s ease-in-out infinite; }
-.sync i.off { background: var(--dim); }
-@keyframes pulse { 50% { opacity: .25; } }
-.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; border-radius: 12px; color: var(--sub); cursor: pointer; }
-.icon-btn:active { background: var(--raised); }
-@media (hover: hover) { .icon-btn:hover { background: var(--raised); color: var(--ink); } }
-.no-token .tabbar, .no-token #refresh, .no-token #settings-link { display: none; }
+.no-token .tabbar { display: none; }
 /* 공유 모드에서 스크립트 초기화 전에도 개인 연결 설정 단추를 노출하지 않는다. */
 html.family #settings-link[hidden] { display: none; }
 
@@ -661,10 +647,10 @@ details.rung { display: block; }
 .howto ol { list-style: decimal; padding-left: 20px; margin: 10px 0; }
 .howto li { margin: 6px 0; }
 .loading { display: grid; justify-items: center; gap: 14px; padding: 96px 0; }
+@keyframes pulse { 50% { opacity: .25; } }
 .loading .seal { animation: pulse 1.4s ease-in-out infinite; }
 
 /* 화면 넘김: 내용만 짧게 겹쳐 넘기고 위쪽 띠·아래 탭은 그대로 둔다 */
-.top { view-transition-name: top; }
 .tabbar { view-transition-name: tabbar; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 
@@ -739,18 +725,6 @@ details.rung { display: block; }
 /* F2R: decision brief, portfolio workspace and chronological journal.
    Group by task, not by identical cards. Financial and route DOM contracts remain. */
 .wrap { gap: 12px; }
-.top-inner { min-width: 0; }
-.top-inner .brand { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.top-tools { min-width: 0; }
-.top-tools .icon-btn, .top-tools [data-theme-switch] { flex: none; }
-.sync { white-space: normal; min-width: 0; overflow-wrap: anywhere; margin-right: 0; }
-.sync i { flex: none; }
-@media (max-width: 430px) {
-  .top-inner { gap: 4px; }
-  .top-inner .brand { flex: 1 1 0; }
-  .top-tools { flex: 0 1 auto; }
-  .sync { max-width: 92px; }
-}
 .panel-h { flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
 .panel-h > .hint, .panel-h > b, .more { white-space: normal; min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; }
 .today-page { gap: 12px; }
@@ -797,14 +771,6 @@ details.rung { display: block; }
   .seg a, .seg button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 }
 
-/* ---------- F안 P2: 상단 띠 축소 ----------
-   상단은 고정된 머리글이 아니라 화면과 함께 흘러가는 도구 줄이다. 브랜드 글자는 화면에서 빼고(링크·이름은 낭독기에 남김),
-   신선도·화면 모양·다시 읽기·설정만 오른쪽에 둔다. 콘텐츠가 첫 화면의 주인공이 된다(DESIGN_SEED §8). */
-.top { position: static; padding-top: env(safe-area-inset-top, 0px); background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.top-inner { min-height: 48px; padding-block: 4px 0; }
-.top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.top-tools { width: 100%; justify-content: flex-end; }
-.top-tools .sync { flex: 1; max-width: none; font-size: 12px; color: var(--sub); }
 
 /* ---------- F안 P3: 자산 화면 ----------
    숫자 → 차트 → 조작 순서. 큰 숫자 하나가 1순위, 손익·수익률은 그 아래 한 줄에 붙인다(DESIGN_SEED §3·§6).
@@ -1225,15 +1191,3 @@ html.family .no-token .tabbar { display: grid; }
 .near-rail i { position: absolute; top: 2px; left: calc(var(--near, 0) * 100%); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--ink); }
 .near-key { margin: 6px 0 0; font-size: 12px; }
 
-/* 당겨서 새로 불러오기와 실제 단계 */
-html:not(.in-market) { overscroll-behavior-y: contain; }
-header.top { position: relative; margin-bottom: var(--pull, 0px); transition: margin-bottom .28s var(--glide); }
-header.top.is-pulling { transition: none; }
-.stage-line { position: absolute; left: var(--gut); right: var(--gut); bottom: -3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 3px; opacity: 0; transition: opacity .16s; pointer-events: none; }
-.stage-line:is([data-stage="pull"], [data-stage="requesting"], [data-stage="waiting"], [data-stage="done"]) { opacity: 1; }
-.stage-line i { border-radius: 2px; background: linear-gradient(var(--accent) 0 0) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong); }
-.stage-line[data-stage="pull"] i:first-child { --fill: calc(var(--pulled, 0) * 100%); }
-.stage-line:is([data-stage="waiting"], [data-stage="done"]) i:first-child, .stage-line[data-stage="done"] i { --fill: 100%; }
-@media (prefers-reduced-motion: no-preference) {
-  .stage-line:not([data-stage="pull"]) i { transition: background-size .28s var(--glide); }
-}

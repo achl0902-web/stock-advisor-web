@@ -233,3 +233,30 @@ test("글자를 240%로 키운 320px 화면에서도 보유 목록이 넘치거�
   await p.evaluate(() => { for (const [e, size] of [...document.querySelectorAll("body *")].filter(e => e instanceof HTMLElement).map(e => [e, parseFloat(getComputedStyle(e).fontSize)])) if (size) e.style.fontSize = `${size * 2.4}px`; });
   assert.deepEqual(await read(), { over: 0, overlap: false });
 }, { reduced: "reduce", options: { large: true, long: false } }));
+test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서도 당겨서 한 번만 새로 부른다", { timeout: 60000 }, () => stage(async (p, { mock }) => {
+  await p.locator("[data-actual-total]").waitFor();
+  await p.waitForLoadState("networkidle");
+  const look = () => p.evaluate(() => [...document.querySelectorAll("header.top :is(#sync, #sync-open, .theme-btn, #refresh, #settings-link)")].map(el => { const r = el.getBoundingClientRect(); return [el.id || "theme", r.x, r.y, r.width, r.height].map(v => typeof v === "number" ? Math.round(v) : v).join(); }).concat(document.querySelector("#sync").innerText));
+  const seen = {};
+  for (const tab of ["assets", "today", "sise", "log"]) {
+    await p.locator(`#tabbar [data-tab=${tab}]`).click();
+    await p.locator({ assets: ".asset-header", today: ".today-page", sise: ".selected-price", log: ".log-intro" }[tab]).first().waitFor();
+    await p.waitForTimeout(400);
+    seen[tab] = await look();
+    assert.equal(await p.locator("header:visible #refresh").count(), 1);
+  }
+  for (const tab of ["today", "sise", "log"]) assert.deepEqual(seen[tab], seen.assets, tab);
+  await p.locator("#tabbar [data-tab=sise]").click();
+  await p.locator(".w-row").first().waitFor();
+  await p.evaluate(() => scrollTo(0, 0));
+  const open = p.locator("#sync-open");
+  await open.click();
+  assert.match(await p.locator("#sync-detail").innerText(), /시세 수집[\s\S]*자산 이력/);
+  await open.click();
+  assert.equal(await p.locator("#sync-detail").isVisible(), false);
+  await drag(p, ".quick-symbols", line([200, 150], [202, 260]));
+  assert.match(await p.locator("#sync").innerText(), /놓으면 새로 불러오기/);
+  await p.evaluate(() => finishDrag());
+  await p.locator('header.top[data-stage="waiting"]').waitFor();
+  assert.equal(mock.dispatched.length, 1);
+}));

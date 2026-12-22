@@ -69,9 +69,10 @@ test("P2 모바일의 차트 정보와 조작은 분리하고, 320px에서 수�
   assert.match(css, /@media \(pointer: coarse\)\s*\{\s*\.ln-tip\s*\{[^}]*display:\s*none/);
   assert.match(css, /@media \(max-width: 360px\)\s*\{\s*\.perf\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(css, /@media \(max-width: 390px\)\s*\{\s*\.hold-top\s*\{[^}]*flex-wrap:\s*wrap/);
-  assert.match(css, /\.icon-btn\s*\{[^}]*width:\s*44px;\s*height:\s*44px/);
+  const header = readFileSync(new URL("../assets/header.css", import.meta.url), "utf8");
+  assert.match(header, /\.icon-btn\s*\{[^}]*width:\s*44px;\s*height:\s*44px/);
+  assert.match(header, /\.sync-open\s*\{[^}]*min-width:\s*0;\s*min-height:\s*44px/);
   assert.match(css, /\.chip\s*\{[^}]*height:\s*44px/);
-  assert.match(css, /@media \(max-width: 360px\)\s*\{[^\n]*\.top-tools \.sync\s*\{[^}]*display:\s*none/);
   assert.match(css, /@media \(max-width: 390px\)\s*\{[^}]*\.tiles dd\s*\{[^}]*white-space:\s*normal/);
   assert.match(assets, /aria-valuetext="\$\{esc\(spokenDate\(w.from\)\)\}"/);
   assert.match(assets, /setAttribute\("aria-valuetext", spokenDate\(t\[a\]\)\)/);

@@ -14,13 +14,13 @@ import { HeatmapPanel } from "./heatmap-panel.jsx";
 import { cachedMarketHeatmap } from "./use-market-heatmap.js";
 import { createPublicationRefresh } from "../assets/publication.js";
 import { attachCloseMorph } from "./market-chart-morph.js";
-import { MarketRefresh, PublicationStatus } from "./market-refresh-capsule.jsx";
+import { collectedRows, createTop, stampText } from "../assets/top-status.js";
 
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
 import { GithubBoard, readGithubConfig } from "./github-board.js";
 import { staleQuoteNotice } from "../assets/freshness.js";
-import { shouldAutoCollect, historyIsPrevious } from "./board-refresh-policy.js";
+import { shouldAutoCollect } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 import { activePlanLines } from "../assets/plan-lines.js";
 
@@ -282,6 +282,18 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
     })
   );
 }
+// 차트를 펴도 첫 화면에 남도록 휴대폰에서는 종목 바로 보기 제목 줄, 넓은 화면에서는 옆 칸 맨 위에 둔다.
+function MarketLinks() {
+  if (window.saFamily) return null;
+  return jsxs("nav", {
+    className: "market-links",
+    "aria-label": "시장 추가 분석",
+    children: [
+      jsx("a", { href: JOURNAL + "#/market/levels", children: "관심가 전체" }),
+      jsx("a", { href: JOURNAL + "#/market/etf", children: "ETF 구성 감시" }),
+    ],
+  });
+}
 function QuickSymbols({ reg, active, pick }) {
   const items = [...reg.values()].filter(item => item.kind === "watch");
   if (!items.length) return null;
@@ -289,7 +301,7 @@ function QuickSymbols({ reg, active, pick }) {
     className: "quick-symbols",
     "aria-label": "관심종목 빠른 선택",
     children: [
-      jsx("span", { className: "quick-title", children: "종목 바로 보기" }),
+      jsxs("div", { className: "quick-head", children: [jsx("span", { className: "quick-title", children: "종목 바로 보기" }), jsx(MarketLinks, {})] }),
       jsx("div", {
         className: "quick-track",
         children: items.map(item => jsx("button", {
@@ -853,6 +865,32 @@ function SelectedQuote({item, detail}) {
     ],
   });
 }
+// 머리글은 네 탭이 함께 쓴다. 판단 일지 안에서는 그린 수집분만 알리고, 시장을 직접 열었을 때는 같은 머리글을 여기서 움직인다.
+let ownTop = null;
+function useTopStatus({ snap, busy, error, ownerResult, pull }) {
+  const live = React.useRef(null);
+  live.current = { snap, busy, pull };
+  React.useEffect(() => {
+    if (window.saShell) return;
+    ownTop ??= createTop({
+      header: document.querySelector("header.top"),
+      ready: () => !!live.current.snap && !live.current.busy,
+      start: () => live.current.pull(),
+    });
+    document.getElementById("settings-link").href = "log.html" + (window.saFamily ? "?view=family" : "") + "#/settings";
+  }, []);
+  React.useLayoutEffect(() => {
+    if (window.saShell) { window.saShell.report?.(snap ? { snapshot: snap, busy: !!busy, collect: () => live.current.pull() } : null); return; }
+    if (!ownTop) return;
+    const late = snap?.stale_quotes?.length;
+    ownTop.show({
+      refresh: ownerResult && [ownerResult.status, ownerResult.docs, ownerResult.phase], paintedAt: snap?.asof, reading: !!busy,
+      late: late ? window.saFamily ? "일부 시세 지연" : `시세 ${late}건 지연` : "",
+      rest: !snap ? error || "시세 연결 전" : `${stampText(snap.asof)} 수집`,
+      notes: collectedRows(snap),
+    });
+  });
+}
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
   let { snap: t, status: e, feed: n, indexBoard, error: i, busy: a, ownerResult, pull: o } = useBoardData(),
@@ -892,6 +930,7 @@ function StockBoardApp() {
           .querySelector(".quick-symbols, .stage")
           ?.scrollIntoView?.({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     };
+  useTopStatus({ snap: t, busy: a, error: i, ownerResult, pull: o });
   // 종목 시트의 '차트에서 보기': 시장 탭이 그 종목의 차트를 편 상태로 열린다.
   const pickRef = React.useRef(null);
   pickRef.current = h.size ? y : null;
@@ -913,7 +952,7 @@ function StockBoardApp() {
       children: jsxs("div", {
         className: "empty-card",
         children: [
-          jsx("h1", { className: "brand", children: "시장" }),
+          jsx("h1", { className: "empty-title", children: "시장" }),
           e === "loading" &&
             jsx("p", {
               children:
@@ -952,63 +991,8 @@ function StockBoardApp() {
   return jsxs("div", {
     className: "shell",
     children: [
-      jsxs("header", {
-        className: "top",
-        children: [
-          jsxs("div", {
-            className: "market-title",
-            children: [
-              jsx("h1", { className: "brand", children: "시장" }),
-              !window.saFamily && jsxs("nav", {
-                className: "market-links",
-                "aria-label": "시장 추가 분석",
-                children: [
-                  jsx("a", { href: JOURNAL + "#/market/levels", children: "관심가 전체" }),
-                  jsx("a", { href: JOURNAL + "#/market/etf", children: "ETF 구성 감시" }),
-                ],
-              }),
-            ],
-          }),
-          jsxs("div", {
-            className: "top-right",
-            children: [
-              jsxs("p", {
-                className: "fresh",
-                "aria-live": "polite",
-                children: [
-                  jsx("span", {
-                    className: `dot ${a ? "is-busy" : ""}`,
-                    "aria-hidden": "true",
-                  }),
-                  jsxs("span", {
-                    className: "fresh-times",
-                    children: [
-                      jsx("span", {
-                        children: `시세 수집 ${formatUpdateTime(t.asof)}${t.stale_quotes?.length
-                          ? ` · ${t.stale_quotes.length}종목 지연`
-                          : t.errors?.length ? ` · 일부 실패 ${t.errors.length}건` : i ? " · 기존 데이터" : ""}`,
-                      }),
-                      jsx("span", {
-                        children: Number.isFinite(Date.parse(t.history_asof))
-                          ? `자산 이력 ${formatUpdateTime(t.history_asof)}${historyIsPrevious(t) ? " · 이전 수집분" : ""}`
-                          : "자산 이력 갱신 대기",
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              jsx("span", {
-                "data-theme-switch": !0,
-                ref: (x) => x && window.saTheme?.mount(x),
-              }),
-              jsx(MarketRefresh, { onRefresh: o, busy: a, result: ownerResult, renderedAsOf: t.asof }),
-
-            ],
-          }),
-        ],
-      }),
+      jsx("h1", { className: "market-name", children: "시장" }),
       i && jsx("p", { className: "alert", role: "alert", children: i }),
-      jsx(PublicationStatus, { result: ownerResult, busy: a, renderedAsOf: t.asof }),
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
@@ -1097,6 +1081,7 @@ function StockBoardApp() {
             className: "side",
             hidden: r && c === "heat",
             children: [
+              !r && jsx(MarketLinks, {}),
               (!r || c === "watch") &&
                 jsxs("div", {
                   className: "panel panel-watch",

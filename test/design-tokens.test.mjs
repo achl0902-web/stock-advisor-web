@@ -23,6 +23,7 @@ function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", shared = "" } 
   writeFileSync(join(dir, "assets/app.css"), app);
   writeFileSync(join(dir, "assets/strategy.css"), strategy);
   writeFileSync(join(dir, "assets/shared.css"), shared);
+  writeFileSync(join(dir, "assets/header.css"), "");
   const allowlist = { runtimeCustomProperties: ["--a", "--b"] };
   writeFileSync(join(dir, "scripts/design-tokens-allowlist.json"), JSON.stringify(allowlist));
   return { dir, allowlist };
