@@ -29,8 +29,6 @@ export function krwShort(v) {
   if (a >= 1e4) return nf(0).format(Math.round(v / 1e4)) + "만원";
   return nf(0).format(Math.round(v)) + "원";
 }
-// 큰 금액의 단위만 작게 둔다. 글자 내용은 그대로라 복사·낭독·검사는 같은 금액을 읽는다.
-export const unitMark = text => esc(text).replace(/([억만]?원)$/, '<span class="unit">$1</span>');
 export function pct(v, d = 1, sign = true) {
   if (v == null || isNaN(v)) return "–";
   return (v > 0 && sign ? "+" : v < 0 ? "−" : "") + nf(d).format(Math.abs(v)) + "%";

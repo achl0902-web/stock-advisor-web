@@ -11,7 +11,7 @@ import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWind
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
 import { inline, markdown } from "./md.js";
-import { view, esc, money, nf, pct, tone, dateLabel, dday, distText, krwShort, usdShort, qtyText, unitMark, head, subtabs, chips, bindChips, icon, MARKET_TABS } from "./ui.js";
+import { view, esc, money, nf, pct, tone, dateLabel, dday, distText, krwShort, usdShort, qtyText, head, subtabs, chips, bindChips, icon, MARKET_TABS } from "./ui.js";
 
 
 /* ---------- 계좌: 위에 기간(버튼·슬라이더), 선택 계좌의 투자성과·평가액 추이·종목 구성 ---------- */
@@ -326,7 +326,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     const before = snapshotAmounts(view);
     unit = wantedUnit = btn.dataset.unit;
     view.querySelectorAll("[data-unit]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
-    view.querySelectorAll("[data-krw]").forEach(x => { const text = short(+x.dataset.krw, Number(x.dataset.fx)); if (x.closest(".total")) x.innerHTML = `<span>${unitMark(text)}</span>`; else x.textContent = text; }); // 합계·계좌·종목 평가액
+    view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw, Number(x.dataset.fx)); }); // 합계·계좌·종목 평가액
     holds?.();
     redraw();
     rollAmounts(view, before);
@@ -402,7 +402,6 @@ const won = v => (v > 0 ? "+" : v < 0 ? "−" : "") + full(Math.abs(v));
 // Mark already-formatted text only: never recompute a value for animation.
 const figure = (name, text) => `<span data-asset-figure="${name}"><span>${esc(text)}</span></span>`;
 const short = (v,fx) => !Number.isFinite(v) ? "–" : usd() ? (Number.isFinite(fx) && fx>0 ? usdShort(v/fx) : "–") : krwShort(v);
-const heroAmt = (v,fx) => !Number.isFinite(v) ? "–" : `<span data-krw="${v}" data-fx="${Number.isFinite(fx)&&fx>0?fx:""}"><span>${unitMark(short(v,fx))}</span></span>`;
 const amt = (v,fx) => !Number.isFinite(v) ? "–" : `<span data-krw="${v}" data-fx="${Number.isFinite(fx)&&fx>0?fx:""}">${esc(short(v,fx))}</span>`;
 
 // 끝 손잡이가 마지막 날이 아니면 그 날의 위치(구성·종목을 그날 것으로), 마지막 날이면 null(지금 시세)
@@ -705,7 +704,7 @@ function assetHeader(v, keys) {
     : esc(title);
   return `<div class="asset-scope-line"><h2 class="asset-scope">${selector}</h2>${keys.length>1 ? `<p class="account-selection" aria-label="현재 선택한 계좌">${esc(scope)}</p>` : ""}</div>
     <p class="asset-basis"><span data-actual-basis>${esc(basis)} · 실제 평가액${usd() && !v.fx ? " · 환율 미확인" : ""}</span><span data-virtual-basis hidden></span></p>
-    <b class="fig total"><span data-total><span data-actual-total>${heroAmt(v.total,v.fx)}</span><span data-virtual-total hidden></span></span></b>
+    <b class="fig total"><span data-total><span data-actual-total>${amt(v.total,v.fx)}</span><span data-virtual-total hidden></span></span></b>
     ${sinceSeen(v, keys)}<p class="asset-basis" data-scenario-actual hidden></p>`;
 }
 const seenScope = keys => [...keys].sort().join("+");

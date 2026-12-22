@@ -3,7 +3,7 @@ import { state, accountGroup, accountView, levelItems, levelLabel, nearest, upco
 import { mergedView } from "./portfolio-merge.js";
 import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { cryptoHidden } from "./crypto-visibility.js";
-import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon, unitMark } from "./ui.js";
+import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 import { marketEvents, calendarNotice } from "./publication.js";
 import { eventClockDetails, eventKstClock } from "./event-clock.js";
@@ -26,7 +26,7 @@ function wealthSummary() {
   void cryptoHidden;
   return `<section class="panel today-wealth" aria-label="자산 요약">
     ${head("자산 요약")}
-    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : unitMark(krwShort(total))}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
+    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
     ${detail ? `<p class="today-wealth-rows">${detail}</p>` : ""}
     <a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>
   </section>`;

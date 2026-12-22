@@ -82,6 +82,8 @@ for (const mode of ["scroll-timeline", "script", "reduce"]) test(`총액 숫자 
   } else assert.ok(path.every(x => Math.abs(x.big.h - path[0].big.h) < 1), "동작 줄이기에서는 크기가 바뀌지 않는다");
   await at(400);
   assert.equal(await bar.locator("b").innerText(), await total.innerText());
+  assert.match(await bar.locator("b").innerText(), /원$/);
+  assert.ok(await bar.evaluate(el => [...el.querySelectorAll("b, b *")].every(x => +getComputedStyle(x).opacity === 1)), "줄어든 총액에서도 단위까지 보인다");
   assert.deepEqual(await bar.evaluate(el => [el.tabIndex, el.getAttribute("aria-hidden")]), [-1, "true"]);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await bar.click();
