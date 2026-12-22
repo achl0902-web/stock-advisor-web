@@ -122,15 +122,19 @@ body { position: relative; z-index: 0; }
 .hold { gap: 1px; padding: 13px 0; border-top: 1px solid var(--hair); }
 .hold:first-child { padding-top: 13px; }
 .asset-holdings .hold { padding-left: 52px; position: relative; }
-.asset-holdings .hold-top, .asset-holdings .hold-sub { flex-wrap: nowrap; padding: 0; }
+/* 이름은 다섯 글자 폭까지만 줄어든다. 글자를 크게 키워 그보다 좁아지면 금액이 다음 줄로 내려간다. */
+.asset-holdings .hold-top, .asset-holdings .hold-sub { flex-wrap: wrap; padding: 0; }
+.asset-holdings .hold-top > b { flex: 1 1 5em; min-width: 0; }
+.asset-holdings .hold-top > .fig, .asset-holdings .hold-sub > span:last-child { margin-left: auto; }
+.asset-holdings .split > * { min-width: 0; max-width: 100%; }
 .asset-holdings .hold-top > b { font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1.35; overflow-wrap: anywhere; }
 .asset-holdings .hold-top > .fig { font-size: 16px; letter-spacing: -.02em; white-space: nowrap; }
 .asset-holdings .hold-top > .fig small { display: none; }
 .asset-holdings .hold-sub { align-items: baseline; font-size: 13px; line-height: 1.5; }
-.asset-holdings .hold-sub > span:last-child { text-align: right; flex: none; max-width: 62%; }
+.asset-holdings .hold-sub > span:last-child { text-align: right; flex: 0 1 auto; max-width: 100%; }
 .asset-holdings .hold-sub .price-date { font-size: 12px; }
 .asset-holdings .price-date.is-common { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.asset-holdings .hold-sub > span:first-child { min-width: 0; }
+.asset-holdings .hold-sub > span:first-child { flex: 1 1 5em; min-width: 0; }
 .asset-holdings .hold > .hold-top .allocation-swatch, .asset-holdings .hold-top > b > .sw { position: absolute; left: 0; top: 50%; margin: 0; translate: 0 -50%; }
 .asset-holdings .allocation-swatch { width: 44px; min-height: 44px; padding: 0; place-items: center start; }
 .asset-holdings .hold-top .sw { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; font: 700 15px/1 var(--font-ui); color: var(--tile, var(--ink)); background: color-mix(in srgb, var(--tile, var(--sub)) 18%, transparent) !important; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--tile, var(--sub)) 40%, transparent); }
@@ -139,14 +143,23 @@ body { position: relative; z-index: 0; }
 .hold.is-allocation-current .allocation-swatch .sw { outline-offset: 2px; }
 .hold-weight { left: 52px; width: calc((100% - 52px) * var(--share, 0)); bottom: -1px; height: 2px; }
 .weight-track { height: 6px; }
-/* 정렬과 비중 막대를 한 줄에 둔다. 이름표는 낭독기에 남는다 */
-.hold-sort { justify-content: flex-end; }
+/* 정렬과 비중 막대를 한 줄에 둔다. 자리가 모자라면 겹치지 않고 다음 줄로 내려간다. 이름표는 낭독기에 남는다 */
+.asset-holdings .split { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 8px; }
+.asset-holdings .split > .donut, .asset-holdings .split > .holds, .asset-holdings .weight-track { flex: 1 0 100%; }
+.asset-holdings .split > .weight-strip { display: contents; }
+.asset-holdings .split > .hold-sort { flex: 0 1 auto; }
+@container acct (min-width: 520px) {
+  .asset-holdings .split:has(.donut) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 20px; }
+  .asset-holdings .split:has(.donut) > .hold-sort { grid-area: 1 / 2; justify-self: start; }
+  .asset-holdings .split .weight-strip button { grid-area: 1 / 3; }
+  .asset-holdings .split .weight-track { grid-area: 2 / 2 / auto / -1; }
+  .asset-holdings .split:has(.donut) > .holds { grid-column: 2 / -1; }
+}
 .hold-sort > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.weight-strip { margin-top: -58px; gap: 14px; pointer-events: none; }
-.weight-strip button { justify-self: start; min-height: 44px; padding: 0 16px; border-radius: var(--round-pill); background: var(--well); color: var(--ink); font-size: 14px; font-weight: 600; pointer-events: auto; }
+.weight-strip button { justify-self: start; min-height: 44px; padding: 0 16px; border-radius: var(--round-pill); background: var(--well); color: var(--ink); font-size: 14px; font-weight: 600; }
 .weight-strip button[aria-pressed="true"] { text-decoration: none; background: var(--accent); color: var(--accent-ink); }
 select { -webkit-appearance: none; appearance: none; }
-.hold-sort select { min-height: 44px; padding: 0 34px 0 16px; border: 0; border-radius: var(--round-pill); font-size: 14px; font-weight: 600; background: linear-gradient(45deg, transparent 50%, var(--sub) 50%) calc(100% - 19px) 52% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--sub) 50%) calc(100% - 14px) 52% / 5px 5px no-repeat, var(--well); }
+.hold-sort select { field-sizing: content; min-width: 0; max-width: 100%; text-overflow: ellipsis; min-height: 44px; padding: 0 34px 0 16px; border: 0; border-radius: var(--round-pill); font-size: 14px; font-weight: 600; background: linear-gradient(45deg, transparent 50%, var(--sub) 50%) calc(100% - 19px) 52% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--sub) 50%) calc(100% - 14px) 52% / 5px 5px no-repeat, var(--well); }
 .perf-facts { gap: 0 !important; }
 .perf-facts > div { padding: 12px 0; border-top: 1px solid var(--hair); }
 .perf-facts > div:nth-child(-n+2) { border-top: 0; }
