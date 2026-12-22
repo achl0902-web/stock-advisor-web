@@ -170,6 +170,7 @@ export function demoResponder(now = Date.now()) {
     if (HEADS[p]) return { json: { commit: { sha: head(HEADS[p][0]) } } };
     for (const [c, files] of Object.values(HEADS)) if (p === "git/trees/" + head(c)) return { json: { tree: files } };
     if (p === "git/trees/demo-head") return { json: { tree: mainTree } };
+    if (p === "contents/heatmap-kr.json" || p === "contents/heatmap-us.json") return { json: heatWires[p.includes("-kr") ? "KR" : "US"] };
     if (p.startsWith("contents/") && raw[p.slice(9)]) return { json: raw[p.slice(9)] };
     if (p.startsWith("git/blobs/") && sha.has(p.slice(10))) { const v = sha.get(p.slice(10)); return typeof v === "string" ? { text: v } : { json: v }; }
     if (p.startsWith("actions/")) return { json: { total_count: 0 } };

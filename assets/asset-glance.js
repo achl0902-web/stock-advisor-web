@@ -1,5 +1,6 @@
 // 자산 화면을 다시 볼 때의 두 가지 단서: 마지막으로 본 평가액과의 차이, 새 시세로 바뀐 보유 줄.
 // 이미 계산된 평가액을 이 기기에만 적어 두고 비교한다. 성과를 새로 계산하지 않으며 가족 보기에서는 쓰지 않는다.
+import { unitMark } from "./ui.js";
 const KEY = "sa:seen", MAX = 24;
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { return {}; } };
 let saved = load(), current = {};
@@ -47,7 +48,7 @@ export function syncMini(view) {
   if (!bar || !total) return;
   const shown = [...total.querySelectorAll("[data-actual-total], [data-virtual-total]")].find(x => !x.hidden);
   const rate = view.querySelector(".perf > div:last-child b");
-  bar.firstElementChild.textContent = shown?.textContent || "";
+  bar.firstElementChild.innerHTML = unitMark(shown?.textContent || "");
   bar.lastElementChild.textContent = rate?.textContent || "";
   bar.lastElementChild.className = rate?.className || "fig";
   bar.classList.toggle("is-virtual", shown?.hasAttribute("data-virtual-total") || false);

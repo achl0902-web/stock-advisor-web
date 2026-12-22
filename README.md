@@ -76,6 +76,7 @@
 - `assets/market-host.js`: 시장 번들을 같은 문서에 한 번만 띄우고 보이기를 바꾼다. 숨은 동안 자동 수집을 시작하지 않는다
 - `assets/sheet.js`·`assets/peek.js`: 종목 시트(틀·내용). `assets/chart-motion.js`: 기간·계좌를 바꿀 때 추이 선의 움직임
 - `assets/asset-glance.js`(마지막으로 본 뒤·붙는 총액·바뀐 줄), `assets/pull-refresh.js`(당겨서 갱신·단계선), `assets/fold.js`(펼침과 접힘): 자산 화면의 작은 조작들
+- `assets/craft.css`: 네 탭이 함께 쓰는 마지막 디자인 층(면으로 묶기, 큰 숫자와 작은 단위, 떠 있는 조작부의 재질, 알약 선택). 두 문서 모두 맨 뒤에 읽는다. 에디토리얼은 종이와 괘선을 지켜 모서리·유리를 쓰지 않는다. 자산 위쪽의 옅은 빛은 고른 기간의 손익 부호를 따르며 숫자·부호가 항상 함께 있다
 - `assets/continuity.css`: 위 네 가지의 모양과 움직임. `assets/market.css`: 시장 화면 스타일(`index.html`과 `log.html` 공용)
 - `assets/update.js`: 새로 배포된 화면 파일이 있으면 한 번 다시 연다(판단 일지·홈 공용)
 - `assets/drawdown.js`: 고점 대비 하락 비교 계산(순수 함수, `test/drawdown.test.mjs`)

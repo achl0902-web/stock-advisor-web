@@ -141,7 +141,7 @@ test("숫자는 자릿수·부호·단위가 바뀌어도 실제 값의 방향�
   assert.deepEqual(seen, ["down","up","down","down","down","up","up","down","down","none","none","none"]);
 }));
 
-test("종목명과 아랫줄 간격은 색 견본 폭만큼이고, 견본의 누르는 자리는 44px다", {timeout:30000}, () => stage("reduce", async p => {
+test("종목명과 아랫줄이 같은 세로선에서 시작하고 그 왼쪽 견본의 누르는 자리는 44px다", {timeout:30000}, () => stage("reduce", async p => {
   const row = p.locator(".holds .hold").first();
   await row.waitFor();
   const at = await row.evaluate(el => {
@@ -149,7 +149,7 @@ test("종목명과 아랫줄 간격은 색 견본 폭만큼이고, 견본의 누
     const s = el.querySelector(".allocation-swatch").getBoundingClientRect();
     return { name: r.getBoundingClientRect().left, color: el.querySelector(".sw").getBoundingClientRect().left, sub: el.querySelector(".hold-sub").getBoundingClientRect().left, w: s.width, h: s.height };
   });
-  assert.ok(Math.abs(at.color - at.sub) <= 1 && at.name - at.sub <= 20, JSON.stringify(at));
+  assert.ok(Math.abs(at.name - at.sub) <= 1 && at.color < at.name - 8, JSON.stringify(at));
   assert.ok(at.w >= 44 && at.h >= 44, JSON.stringify(at));
 }));
 
