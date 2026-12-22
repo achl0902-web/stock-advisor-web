@@ -2,7 +2,7 @@
 import { esc } from "./md.js";
 
 // 색은 몫의 이름을 따라간다(순위가 아니라 순서대로). 다크 패널 두 테마에서 색각 이상 구분 검사를 통과한 순서.
-export const SERIES = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9"];
+export const SERIES = ["#6f8dff", "#e59a63", "#4fb89e", "#cdb25c", "#d9809f", "#7f97b8", "#a78ae6"];
 export const CASH = "var(--dim)";
 
 /* ---------- 도넛: slices [{label, value, color}], 가운데 글자 두 줄 ---------- */

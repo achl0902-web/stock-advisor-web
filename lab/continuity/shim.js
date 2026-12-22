@@ -1,7 +1,7 @@
 // 미리보기 전용: GitHub 요청을 가상 데이터로 답하고, 위에 현행/후보를 오가는 얇은 띠를 둔다. 운영 화면에는 들어가지 않는다.
 import { demoResponder } from "./demo-data.js";
 try {
-  localStorage.setItem("sa:settings", JSON.stringify({ owner: "demo", repo: "demo", token: "demo" }));
+  localStorage.setItem("sa:settings", JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token: "demo" }));
   if (!localStorage.getItem("board:last")) localStorage.setItem("board:last", "HBSEMI");
 } catch { /* 저장이 막힌 브라우저 */ }
 const answer = demoResponder(), real = window.fetch.bind(window);

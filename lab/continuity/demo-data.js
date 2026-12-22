@@ -126,7 +126,8 @@ export function demoFiles(now = Date.now()) {
   const snap = { asof: new Date(now - 6 * 60000).toISOString(), watch, macro, errors: [], stale_quotes: [], plan_lines: {},
     heat_us: heat([["노바", "반도체", 42e11, 1.8], ["아틀라스", "플랫폼", 36e11, -.6], ["메리디언", "소프트웨어", 33e11, .9], ["코발트", "전자상거래", 22e11, -1.4], ["오리온", "반도체", 13e11, 2.7], ["베가", "미디어", 9e11, .3], ["피벗", "소프트웨어", 5e11, -2.2], ["루멘", "바이오", 2.4e11, 1.1], ["오빗", "로봇", 1.8e11, -3.1]], "U"),
     heat_kr: heat([["한빛반도체", "반도체", 520e12, 1.6], ["가람조선", "조선", 96e12, 2.1], ["새봄금융", "금융", 61e12, -.4], ["온결에너지", "에너지", 44e12, -1.2], ["누리바이오", "바이오", 28e12, 3.4], ["한결제약", "바이오", 19e12, -.9]], "K") };
-  snap.history_asof = snap.asof;
+  snap.history_asof = snap.history_source_asof = snap.asof; snap.quality = "ok";
+  worth.asof = new Date(Math.floor(Date.parse(snap.asof) / 60000) * 60000).toISOString(); worth.missing = [];
   snap.required_quotes = Object.fromEntries([...watch.map(x => [x.yf, x.date]), ...macro.map(x => [x.sym, x.date])]);
   snap.quote_valid_until = Object.fromEntries(Object.keys(snap.required_quotes).map(s => [s, "2099-01-01T00:00:00Z"]));
   for (const c of Object.keys(bars)) { board[`bars--${c}.json`] = bars[c]; board[`barsrecent--${c}.json`] = bars[c]; }
@@ -135,20 +136,40 @@ export function demoFiles(now = Date.now()) {
   return { raw, board, strategy };
 }
 
+// 시장 히트맵(schema 3). 회사 이름·시총·등락은 모두 지어낸 값이다.
+function demoHeat(now) {
+  const KR = [["정보기술", "반도체", "한빛반도체 520 1.6,미르전자 310 -0.8,도담소재 48 2.4,새론칩스 31 3.1,가온회로 18 -1.7,이든디스플 14 0.4"], ["산업재", "조선·기계", "가람조선 96 2.1,태산중공업 72 1.2,누리항공 41 -0.9,보람기계 22 0.3,해솔건설 15 -2.6"], ["금융", "은행·증권", "새봄금융 61 -0.4,한울은행 52 0.6,다온증권 24 1.9,미래보험 19 -1.1"], ["헬스케어", "바이오", "누리바이오 58 3.4,한결제약 29 -0.9,온새미로 21 1.4,라온메디 12 -3.2"], ["커뮤니케이션", "플랫폼", "모아플랫폼 44 -1.5,하람게임즈 17 0.9,소리엔터 11 2.2"], ["소재·에너지", "화학·전력", "온결에너지 38 -1.2,청람화학 26 0.8,늘봄전력 20 0"]];
+  const US = [["정보기술", "Semiconductors", "Nova 4200 1.8,Orion 1300 2.7,Helix 610 -1.9,Quanta 420 0.7"], ["정보기술", "Software", "Meridian 3300 0.9,Pivot 500 -2.2,Lattice 380 1.3"], ["커뮤니케이션", "Platforms", "Atlas 3600 -0.6,Vega 900 0.3,Echo 260 -1.4"], ["임의소비재", "Retail", "Cobalt 2200 -1.4,Harbor 470 0.5,Maple 240 1.1"], ["헬스케어", "Biotech", "Lumen 540 1.1,Sable 410 -0.7,Fern 220 2.6"], ["금융", "Banks", "Summit 760 0.4,Keystone 520 -0.3,Union 330 1.0"]];
+  const time = new Date(now - 9 * 60000).toISOString().replace(/\.\d+Z/, "Z"), day = iso(now + 9 * 3600000);
+  const make = (market, groups, ids, unit) => {
+    const securities = {}, all = [];
+    groups.forEach(([sector, industry, list], g) => list.split(",").forEach((row, i) => {
+      const [, name, cap, chg] = /^(.*) (\S+) (\S+)$/.exec(row), sym = market === "KR" ? "9" + String(g * 100 + i).padStart(5, "0") : name.slice(0, 4).toUpperCase(), sid = market + ":" + sym;
+      securities[sid] = { sym, name, listing: market === "KR" ? "XKRX" : "XNAS", sector, industry, ...(market === "US" ? { en: name } : {}), price: 100, prev: 100, chg: +chg, cap: cap * unit }; all.push(sid);
+    }));
+    const index = (id, label, members) => { const counts = { up: 0, flat: 0, down: 0 }; for (const m of members) counts[securities[m].chg > 0 ? "up" : securities[m].chg < 0 ? "down" : "flat"]++; return [id, { label, members, total: members.length, quoted: members.length, counts, source: "가상 구성", effective_date: day }]; };
+    return { schema: 3, market, collected_from: time, collected_at: time, duration_s: 4, calls: 12, trade_date: day, session: "open", provider: "가상 공급자", price_basis: "가상 현재가 · 전일 종가 대비", cap_basis: "가상 시가총액", classification: { provider: "가상", taxonomy: "가상 분류", source_url: "https://example.com/" },
+      indexes: Object.fromEntries(ids.map(([id, label, pick]) => index(id, label, all.filter(pick)))), securities };
+  };
+  return { KR: make("KR", KR, [["kospi200", "코스피 200", () => true], ["kosdaq150", "코스닥 150", (_, i) => i % 2]], 1e12), US: make("US", US, [["sp500", "S&P 500", () => true], ["nasdaq100", "나스닥 100", (_, i) => i % 3 !== 2]], 1e9) };
+}
+
 // 운영 화면의 GitHub 요청에 가상 파일로 답하는 fetch. 브라우저 미리보기와 자동 확인이 같이 쓴다.
 export function demoResponder(now = Date.now()) {
-  const { raw, board, strategy } = demoFiles(now), sha = new Map();
-  const tree = (files, p) => Object.keys(files).map((path, i) => { sha.set(`${p}${i}`, files[path]); return { path, sha: `${p}${i}`, type: "blob" }; });
-  const mainTree = tree(raw, "demo-m"), boardTree = tree(board, "demo-b");
+  const { raw, board, strategy } = demoFiles(now), sha = new Map(), heatWires = demoHeat(now);
+  const tree = (files, p) => Object.keys(files).map((path, i) => { const id = p.length === 2 ? (p + i.toString(16).padStart(4, "0")).padEnd(40, "0") : `${p}${i}`; sha.set(id, files[path]); return { path, sha: id, type: "blob" }; });
+  const mainTree = tree(raw, "demo-m"), boardTree = tree(board, "b0"), heatTree = tree({ "heatmap-kr.json": heatWires.KR, "heatmap-us.json": heatWires.US }, "e0");
+  const HEADS = { "branches/board-data": ["b", boardTree], "branches/market-heatmap": ["e", heatTree] };
+  const head = c => c.repeat(40);
   return url => {
     const u = new URL(url);
     if (u.host === "raw.githubusercontent.com") return { json: strategy };
     if (u.host !== "api.github.com") return null;
     const p = u.pathname.replace(/^\/repos\/[^/]+\/[^/]+\//, "");
     if (p === "commits") return { json: [{ sha: "demo-head", commit: { committer: { date: new Date(now - 6 * 60000).toISOString() }, message: "가상 데이터" } }] };
-    if (p === "branches/board-data") return { json: { commit: { sha: "demo-board" } } };
+    if (HEADS[p]) return { json: { commit: { sha: head(HEADS[p][0]) } } };
+    for (const [c, files] of Object.values(HEADS)) if (p === "git/trees/" + head(c)) return { json: { tree: files } };
     if (p === "git/trees/demo-head") return { json: { tree: mainTree } };
-    if (p === "git/trees/demo-board") return { json: { tree: boardTree } };
     if (p.startsWith("contents/") && raw[p.slice(9)]) return { json: raw[p.slice(9)] };
     if (p.startsWith("git/blobs/") && sha.has(p.slice(10))) { const v = sha.get(p.slice(10)); return typeof v === "string" ? { text: v } : { json: v }; }
     if (p.startsWith("actions/")) return { json: { total_count: 0 } };

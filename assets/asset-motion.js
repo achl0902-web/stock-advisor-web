@@ -95,8 +95,10 @@ function roll(el, old) {
   strip.className = "asset-reels";
   strip.setAttribute("aria-hidden", "true");
   const animations = [];
+  const unitFrom = [...text].length - [...(el.querySelector(".unit")?.textContent || "")].length;
   for (const [i, ch] of [...text].entries()) {
     const cell = document.createElement("span");
+    if (i >= unitFrom) cell.className = "unit";
     strip.append(cell);
     cell.dataset.reel = ch;
     if (!/\d/.test(ch) || (sameFormat && old[i] === ch)) continue;
