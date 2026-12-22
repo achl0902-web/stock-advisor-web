@@ -232,7 +232,10 @@ test("글자를 240%로 키운 320px 화면에서도 보유 목록이 넘치거�
   assert.deepEqual(await read(), { over: 0, overlap: false });
   await p.evaluate(() => { for (const [e, size] of [...document.querySelectorAll("body *")].filter(e => e instanceof HTMLElement).map(e => [e, parseFloat(getComputedStyle(e).fontSize)])) if (size) e.style.fontSize = `${size * 2.4}px`; });
   assert.deepEqual(await read(), { over: 0, overlap: false });
+  await p.addStyleTag({ content: "body * { letter-spacing: .09em !important }" }); // 기기마다 다른 넓은 한글 글꼴
+  assert.deepEqual(await read(), { over: 0, overlap: false });
 }, { reduced: "reduce", options: { large: true, long: false } }));
+
 test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서도 당겨서 한 번만 새로 부른다", { timeout: 60000 }, () => stage(async (p, { mock }) => {
   await p.locator("[data-actual-total]").waitFor();
   await p.waitForLoadState("networkidle");

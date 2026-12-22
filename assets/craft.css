@@ -126,8 +126,10 @@ body { position: relative; z-index: 0; }
 .asset-holdings .hold-top > .fig, .asset-holdings .hold-sub > span:last-child { margin-left: auto; }
 .asset-holdings .split > * { min-width: 0; max-width: 100%; }
 .asset-holdings .hold-top > b { font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1.35; overflow-wrap: anywhere; }
-.asset-holdings .hold-top > .fig { font-size: 16px; letter-spacing: -.02em; white-space: nowrap; }
-.asset-holdings .hold-top > .fig small { margin-left: 7px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--sub); }
+/* 금액과 비중은 각각 끊기지 않되, 글자를 크게 키우면 비중이 금액 아래로 내려간다 */
+.asset-holdings .hold-top > .fig { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 7px; min-width: 0; max-width: 100%; font-size: 16px; letter-spacing: -.02em; }
+.asset-holdings .hold-top > .fig > * { white-space: nowrap; }
+.asset-holdings .hold-top > .fig small { margin-left: 0; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--sub); }
 .asset-holdings .hold-sub { align-items: baseline; font-size: 13px; line-height: 1.5; }
 .asset-holdings .hold-sub > span:last-child { text-align: right; flex: 0 1 auto; max-width: 100%; }
 .asset-holdings .hold-sub .price-date { font-size: 12px; }
