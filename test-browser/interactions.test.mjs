@@ -194,6 +194,43 @@ test("당겨서 새로 불러오기는 충분히 당겼을 때 한 번만 요청
   assert.equal(await p.locator(".hold.is-changed").count(), 0, "계좌 변경은 시세 변화로 표시하지 않는다");
 }, { options: { onPublish: s => { s.watch.find(x => x.code === "SYN-A").last = 171; } } }));
 
+test("새 시세로 바뀐 종목에만 이전 값이 남았다 사라지고 금액 자리와 글자는 그대로다", { timeout: 60000 }, () => stage(async p => {
+  const row = p.locator('.hold[data-peek="SYN-A"]');
+  await row.waitFor();
+  await p.waitForLoadState("networkidle");
+  const amount = row.locator(".hold-top [data-krw]"), was = p.locator(".hold-was"), before = await amount.textContent();
+  await drag(p, ".asset-header", line([200, 150], [202, 260]));
+  await p.evaluate(() => finishDrag());
+  await p.waitForFunction(() => /1종목 바뀜/.test(document.querySelector("#sync").textContent), null, { timeout: 15000 });
+  assert.equal(await was.count(), 0, "목록이 화면 밖이면 보일 때까지 기다린다");
+  const place = () => row.evaluate(el => { const r = el.querySelector(".hold-top [data-krw]").getBoundingClientRect(), w = el.querySelector(".hold-was")?.getBoundingClientRect(), n = document.createRange(); n.selectNodeContents(el.querySelector(".hold-open")); const m = n.getBoundingClientRect(), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5; return { x: r.right, dy: r.top - el.getBoundingClientRect().top, height: el.offsetHeight, clash: !!w && (hit(w, r) || hit(w, m) || w.left < 0) }; });
+  await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await was.waitFor();
+  assert.match(await was.innerText(), new RegExp(before.replace(/[$.]/g, "\\$&")));
+  assert.equal(await was.getAttribute("aria-hidden"), "true");
+  await p.waitForTimeout(500);
+  const during = await place();
+  assert.equal(during.clash, false, "이전 값이 지금 금액이나 이름을 덮지 않는다");
+  assert.notEqual(await amount.textContent(), before);
+  await was.waitFor({ state: "detached", timeout: 5000 });
+  assert.deepEqual(await place(), during, "사라질 때 줄이 움직이지 않는다");
+  await p.locator("[data-dock-period='7']").click();
+  await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
+  await p.waitForTimeout(300);
+  assert.equal(await was.count(), 0, "기간·계좌 변경에는 나오지 않는다");
+  // 이름이 길어 왼쪽에 자리가 없으면 금액 위에 서고, 그래도 이름과 금액을 덮지 않는다
+  await row.evaluate(async el => {
+    const m = await import("/assets/asset-glance.js");
+    el.querySelector(".hold-open").textContent = "합성 기술이전바이오액티브 증권상장지수";
+    m.markChanged(document.querySelector("#view"), new Map([["holding:SYN-A:value", "1,234만원"]]), Date.now() + 1e9);
+    el.scrollIntoView({ block: "center" });
+  });
+  await was.waitFor();
+  await p.waitForTimeout(400);
+  assert.equal(await was.innerText(), "이전 1,234만원");
+  assert.equal((await place()).clash, false);
+}, { options: { onPublish: s => { s.watch.find(x => x.code === "SYN-A").last = 171; } } }));
+
 test("접근 레일의 점은 관심가까지 남은 비율과 같고, 펼침은 열린 만큼 되돌아 닫힌다", { timeout: 60000 }, () => stage(async p => {
   const box = p.locator(".return-bridge"), summary = box.locator("summary");
   await summary.waitFor();
