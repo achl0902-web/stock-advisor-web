@@ -34,11 +34,12 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .tape { overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; scroll-snap-type: x proximity; }
 .tape::-webkit-scrollbar { display: none; }
 .tape-track { display: flex; gap: 6px; width: max-content; }
-/* 이어 보기: 종목 머리와 탭 사이의 조용한 한 줄 */
-.market-links { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; }
-.market-links a { display: flex; min-width: 0; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--sub); overflow-wrap: anywhere; }
-.market-links a + a { border-left: 1px solid var(--line); }
-.market-links a::after { content: ""; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 1.4px 1.4px 0 0; transform: rotate(45deg); }
+/* 이어 보기: 제목 줄 오른쪽의 조용한 글자 단추 */
+.quick-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.quick-head .quick-title { padding-block: 0; }
+.market-links { display: flex; flex-wrap: wrap; gap: 0 14px; padding-right: 4px; min-width: 0; }
+.market-links a { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; text-decoration: none; color: var(--sub); }
+.market-links a::after { content: ""; flex: none; width: 5px; height: 5px; border: solid currentColor; border-width: 1.4px 1.4px 0 0; transform: rotate(45deg); }
 .market-links a:hover { color: var(--accent); }
 .tick { scroll-snap-align: start; width: 132px; display: grid; gap: 1px; padding: 8px 10px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s; }
 .tick:hover { border-color: var(--sub); }

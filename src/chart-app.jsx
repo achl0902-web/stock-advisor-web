@@ -282,6 +282,18 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
     })
   );
 }
+// 차트를 펴도 첫 화면에 남도록 휴대폰에서는 종목 바로 보기 제목 줄, 넓은 화면에서는 옆 칸 맨 위에 둔다.
+function MarketLinks() {
+  if (window.saFamily) return null;
+  return jsxs("nav", {
+    className: "market-links",
+    "aria-label": "시장 추가 분석",
+    children: [
+      jsx("a", { href: JOURNAL + "#/market/levels", children: "관심가 전체" }),
+      jsx("a", { href: JOURNAL + "#/market/etf", children: "ETF 구성 감시" }),
+    ],
+  });
+}
 function QuickSymbols({ reg, active, pick }) {
   const items = [...reg.values()].filter(item => item.kind === "watch");
   if (!items.length) return null;
@@ -289,7 +301,7 @@ function QuickSymbols({ reg, active, pick }) {
     className: "quick-symbols",
     "aria-label": "관심종목 빠른 선택",
     children: [
-      jsx("span", { className: "quick-title", children: "종목 바로 보기" }),
+      jsxs("div", { className: "quick-head", children: [jsx("span", { className: "quick-title", children: "종목 바로 보기" }), jsx(MarketLinks, {})] }),
       jsx("div", {
         className: "quick-track",
         children: items.map(item => jsx("button", {
@@ -1067,14 +1079,7 @@ function StockBoardApp() {
             className: "side",
             hidden: r && c === "heat",
             children: [
-              !window.saFamily && jsxs("nav", {
-                className: "market-links",
-                "aria-label": "시장 추가 분석",
-                children: [
-                  jsx("a", { href: JOURNAL + "#/market/levels", children: "관심가 전체" }),
-                  jsx("a", { href: JOURNAL + "#/market/etf", children: "ETF 구성 감시" }),
-                ],
-              }),
+              !r && jsx(MarketLinks, {}),
               (!r || c === "watch") &&
                 jsxs("div", {
                   className: "panel panel-watch",
