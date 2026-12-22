@@ -152,3 +152,15 @@ test("종목명과 아랫줄 간격은 색 견본 폭만큼이고, 견본의 누
   assert.ok(Math.abs(at.color - at.sub) <= 1 && at.name - at.sub <= 20, JSON.stringify(at));
   assert.ok(at.w >= 44 && at.h >= 44, JSON.stringify(at));
 }));
+
+test("새로 읽는 도중 환율 이력이 잠깐 비어도 고른 달러 표시는 돌아온다", {timeout:30000}, () => stage("reduce", async p => {
+  await p.locator("[data-unit=USD]").evaluate(el => el.click());
+  const units = await p.evaluate(async () => {
+    const { state } = await import("/assets/store.js"), { renderAccounts } = await import("/assets/view-assets.js");
+    const read = () => document.querySelector("[data-unit=USD]")?.getAttribute("aria-pressed") ?? null, worth = state.model.worth, out = [read()];
+    state.model.worth = { ...worth, fx: worth.fx.map(() => null) }; renderAccounts(); out.push(read());
+    state.model.worth = worth; renderAccounts(); out.push(read());
+    return out;
+  });
+  assert.deepEqual(units, ["true", null, "true"]);
+}));
