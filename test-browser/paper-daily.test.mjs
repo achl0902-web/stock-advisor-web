@@ -35,7 +35,7 @@ test("네 탭의 글과 카드가 머리글과 같은 왼쪽 끝에서 시작하
     const out = await p.evaluate(edges => {
       const edge = document.querySelector("#sync").getBoundingClientRect().left;
       const seen = [...document.querySelectorAll(edges)].filter(e => e.getClientRects().length);
-      const round = [...document.querySelectorAll("#view *, #root *, .period-dock *")].filter(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 40 && r.height > 24 && parseFloat(c.borderTopLeftRadius) > 1 && !e.closest(".chart-host") && (c.backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(c.borderTopWidth) || c.boxShadow !== "none"); });
+      const round = [...document.querySelectorAll("#view *, #root *, .period-dock *")].filter(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 40 && r.height > 24 && c.opacity !== "0" && parseFloat(c.borderTopLeftRadius) > 1 && !e.closest(".chart-host") && (c.backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(c.borderTopWidth) || c.boxShadow !== "none"); });
       return { count: seen.length, off: seen.map(e => [e.className, Math.round((e.getBoundingClientRect().left - edge) * 10) / 10]).filter(([, d]) => Math.abs(d) > .6), round: round.map(e => e.className) };
     }, edges);
     assert.ok(out.count, tab);

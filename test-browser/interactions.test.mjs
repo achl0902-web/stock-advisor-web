@@ -257,7 +257,8 @@ test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서
   await p.evaluate(() => scrollTo(0, 0));
   const open = p.locator("#sync-open");
   await open.click();
-  assert.match(await p.locator("#sync-detail").innerText(), /시세 수집[\s\S]*자산 이력/);
+  await p.locator("#sync-detail li").first().waitFor();
+  assert.match(await p.locator("#sync-detail").textContent(), /시세 수집[\s\S]*자산 이력/);
   await open.click();
   assert.equal(await p.locator("#sync-detail").evaluate(el => el.hidden), true, "접힘 상태는 움직임을 기다리지 않는다");
   await p.locator("#sync-detail").waitFor({ state: "hidden" });

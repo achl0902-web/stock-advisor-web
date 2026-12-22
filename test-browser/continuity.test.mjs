@@ -600,9 +600,11 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   await p.locator('[data-asset-figure="opening"]').evaluate(el=>el.scrollIntoView({block:"center"}));
   await p.waitForTimeout(300);
   assert.deepEqual(await p.evaluate(()=>["opening","closing","principal"].filter(k=>window.motionEvidence[k])),[]);
-  // 묶음마다 화면에 올려 둔 채 계좌를 뺐다 다시 넣어, 지금 보이는 값으로 움직인 증거를 얻는다
+  // 묶음마다 화면에 올려 둔 채 계좌를 뺐다 다시 넣어, 지금 보이는 값으로 움직인 증거를 얻는다.
+  // WebKit은 위쪽 보유 목록이 길어지면 상세가 화면 밖으로 밀리므로, 전부 들어오는 높이에서 잰다.
+  const normal = p.viewportSize();
+  await p.setViewportSize({ ...normal, height: 4000 });
   const change = async group => {
-    await p.locator('[data-asset-figure="'+group[0]+'"]').first().evaluate(el=>el.scrollIntoView({block:"center"}));
     for (let i=0;i<2;i++) {
       await p.evaluate(()=>{window.motionEvidence={};});
       await p.locator("[data-compare-key=pension]").evaluate(el=>el.click());
@@ -610,7 +612,7 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
     }
   };
   for (const group of [["profit","return"], ["chart-value","chart-principal"], ["opening","closing","principal"], ["holding-return"]]) {
-    if (group[0] === "holding-return") await earlier(p); else await change(group);
+    if (group[0] === "holding-return") { await p.setViewportSize(normal); await earlier(p); } else await change(group);
     for (const k of group) {
       const f = p.locator('[data-asset-figure="'+k+'"]').first();
       await f.evaluate(el=>el.scrollIntoView({block:"center"}));
