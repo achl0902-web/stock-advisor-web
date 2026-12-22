@@ -36,7 +36,7 @@ var UP_COLOR = "var(--up)",
     formatNumber(e, t.country === "KR" && t.kind !== "macro" ? 0 : pricePrecision(t)),
   // 미국 연장장 구분: 2026-12-07부터 밤 세션(증권사 '주간거래')도 온다
   sessionLabel = (s) => (s === "pre" ? "장전" : s === "overnight" ? "주간거래" : "장후"),
-  $n = (t) => `${t > 0 ? "+" : ""}${t.toFixed(2)}%`,
+  $n = (t) => `${t > 0 ? "+" : t < 0 ? "−" : ""}${Math.abs(t).toFixed(2)}%`, // 다른 탭과 같은 빼기 기호
   changeClass = (t) => (t > 0 ? "is-up" : t < 0 ? "is-down" : "is-flat"),
   quoteUnit = (t) =>
     (t.country === "KR" && t.kind !== "macro") || t.country === "CRYPTO"
@@ -477,7 +477,7 @@ function Watchlist({ reg: t, active: e, pick: n, quoteFor }) {
                     jsxs("span", {
                       className: "w-quote",
                       children: [
-                        jsx("b", { children: detail.last===null?"가격 미확인":formatQuotePrice(r,detail.last) }),
+                        jsx("b", { children: detail.last===null?"가격 미확인":(quoteUnit(r)==="$"?"$":"")+formatQuotePrice(r,detail.last) }),
                         jsx("i", {
                           className:`chip ${changeClass(detail.change)}`,
                           children: detail.change===null?"전일비 없음":$n(detail.change),

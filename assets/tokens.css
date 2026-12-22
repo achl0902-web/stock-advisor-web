@@ -4,6 +4,8 @@
    모든 글자색(--ink·--sub·--dim·--up-ink·--down-ink·--flat·--warn·--virtual)은 --bg·--panel·--raised 위에서 4.5:1 이상.
    기준: docs/design/DESIGN_SEED.md · 참조: prototypes/f-final/ */
 
+/* 종목·계좌를 가르는 색. 순서대로 쓰고 손익·주의·가상의 뜻으로는 쓰지 않는다. */
+:root { --s1: #6f8dff; --s2: #e59a63; --s3: #4fb89e; --s4: #cdb25c; --s5: #d9809f; --s6: #7f97b8; --s7: #a78ae6; --s8: #9bb06a; }
 :root {
   --glide: cubic-bezier(.32, .72, 0, 1);
   --period-dock-h: 0px;
@@ -156,6 +158,8 @@
   --focus: #2F5E9E;
   --line-strong: #7F7A70;
   --font-fig: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "AppleMyungjo", serif;
+  /* 종이 위에서는 밝은 색이 묻히고 이웃끼리 섞여 보여 따로 잡았다(바탕 대비 3:1 이상, 이웃 색각 구분 ΔE 8 이상). */
+  --s1: #4A6CB8; --s2: #C0703A; --s3: #26947A; --s4: #A8862A; --s5: #B4587C; --s6: #2F86B8; --s7: #7E8E2C; --s8: #7F5FB8;
 }
 
 /* 옵시디언 · 금빛은 움직이는 지표와 선택에만. 수치·면과 위계는 무채색으로 읽는다. */

@@ -6,7 +6,7 @@ header.top { view-transition-name: top; position: relative; margin-bottom: var(-
 header.top.is-pulling { transition: none; }
 .top-inner { position: relative; box-sizing: border-box; min-width: 0; max-width: var(--page, none); min-height: 48px; margin: 0 auto; padding: 4px var(--top-gut, var(--gut, 16px)) 0; }
 .top .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.top-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.top-tools { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: -13px; } /* 누르는 자리는 44px 그대로 두고 그림의 오른쪽 끝을 본문에 맞춘다 */
 .top-tools > .icon-btn, .top-tools > [data-theme-switch] { flex: none; }
 .top .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--sub); cursor: pointer; }
 .top .icon-btn[hidden] { display: none; }
@@ -26,7 +26,7 @@ header.top.is-pulling { transition: none; }
 .sync i.warn { background: var(--warn); }
 @keyframes sync-pulse { 50% { opacity: .25; } }
 .sync-detail { list-style: none; box-sizing: border-box; max-width: var(--page, none); margin: 0 auto; padding: 6px var(--top-gut, var(--gut, 16px)) 10px; color: var(--sub); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.sync-detail[hidden] { display: none; }
+.sync-detail[hidden] { display: none; } .sync-detail[data-closing] { display: block; }
 .sync-detail li { padding: 3px 0 3px 14px; }
 
 .stage-line { position: absolute; left: var(--top-gut, var(--gut, 16px)); right: var(--top-gut, var(--gut, 16px)); bottom: -3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 3px; opacity: 0; transition: opacity .16s; pointer-events: none; }

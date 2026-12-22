@@ -595,8 +595,22 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   await p.goto(origin + "/log.html#/assets");
   await p.locator("[data-actual-total]").waitFor();
   await p.locator("[data-compare-key=pension]").evaluate(el=>el.click()); // 값이 실제로 바뀐 때만 굴린다
+  // 화면 밖에 있던 성과 상세는 나중에 내려가 봐도 뒤늦게 움직이지 않고, 보이는 동안 바뀌면 굴린다
+  await p.waitForFunction(()=>!!window.motionEvidence.profit);
+  await p.locator('[data-asset-figure="opening"]').evaluate(el=>el.scrollIntoView({block:"center"}));
+  await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(()=>["opening","closing","principal"].filter(k=>window.motionEvidence[k])),[]);
+  // 묶음마다 화면에 올려 둔 채 계좌를 뺐다 다시 넣어, 지금 보이는 값으로 움직인 증거를 얻는다
+  const change = async group => {
+    await p.locator('[data-asset-figure="'+group[0]+'"]').first().evaluate(el=>el.scrollIntoView({block:"center"}));
+    for (let i=0;i<2;i++) {
+      await p.evaluate(()=>{window.motionEvidence={};});
+      await p.locator("[data-compare-key=pension]").evaluate(el=>el.click());
+      await p.waitForFunction(group=>group.every(k=>window.motionEvidence[k]),group);
+    }
+  };
   for (const group of [["profit","return"], ["chart-value","chart-principal"], ["opening","closing","principal"], ["holding-return"]]) {
-    if (group[0] === "holding-return") await earlier(p);
+    if (group[0] === "holding-return") await earlier(p); else await change(group);
     for (const k of group) {
       const f = p.locator('[data-asset-figure="'+k+'"]').first();
       await f.evaluate(el=>el.scrollIntoView({block:"center"}));

@@ -105,6 +105,7 @@ test("차트를 길게 눌러 끌거나 Shift+방향키로 두 기록의 평가�
   await chart.dispatchEvent("pointermove", at(1));
   assert.match(await tip.innerText(), /^\+30원 \+20\.0%/);
   assert.match(await tip.innerText(), /평가액 차이\(입출금 포함\)/);
+  assert.ok(await p.evaluate(() => { const t = document.querySelector(".asset-lens .ln-tip").getBoundingClientRect(); return [...document.querySelectorAll(".perf b, .asset-period-label")].every(x => x.getBoundingClientRect().bottom <= t.top) && t.left >= 0; }), "잰 값이 손익·수익률·기간을 덮지 않는다");
   await chart.dispatchEvent("pointerup", at(1));
   assert.equal(await tip.isVisible(), true, "손을 떼도 결과를 읽을 수 있다");
   assert.equal(await p.locator("[data-actual-total]").innerText(), "180원");
@@ -258,7 +259,8 @@ test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서
   await open.click();
   assert.match(await p.locator("#sync-detail").innerText(), /시세 수집[\s\S]*자산 이력/);
   await open.click();
-  assert.equal(await p.locator("#sync-detail").isVisible(), false);
+  assert.equal(await p.locator("#sync-detail").evaluate(el => el.hidden), true, "접힘 상태는 움직임을 기다리지 않는다");
+  await p.locator("#sync-detail").waitFor({ state: "hidden" });
   await drag(p, ".quick-symbols", line([200, 150], [202, 260]));
   assert.match(await p.locator("#sync").innerText(), /놓으면 새로 불러오기/);
   await p.evaluate(() => finishDrag());

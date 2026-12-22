@@ -17,11 +17,8 @@ h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
 .is-up { color: var(--up-ink); } .is-down { color: var(--down-ink); } .is-flat { color: var(--sub); }
 .sub { color: var(--sub); font-size: 12.5px; }
 
-body { --page: none; --top-gut: 0px; max-width: 1480px; margin: 0 auto; padding-block: 0 calc(var(--tab-h) + 36px + env(safe-area-inset-bottom, 0px)); padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 10px; }
+body { --page: none; --top-gut: 0px; max-width: 1480px; margin: 0 auto; padding-block: 0 calc(var(--tab-h) + 36px + env(safe-area-inset-bottom, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 10px; }
 html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 20px); }
-/* 휴대폰에서는 머리글을 다른 탭과 같은 16px에 맞춘다 */
-@media (max-width: 419px) { body { --top-gut: 4px; } }
-@media (min-width: 420px) { body { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); } }
 
 .btn { display: inline-flex; align-items: center; min-height: 44px; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); text-decoration: none; white-space: nowrap; }
 .btn:hover { border-color: var(--accent); }
@@ -31,7 +28,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
 .empty-card a { color: var(--accent); }
 
 /* tape */
-.tape { overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; scroll-snap-type: x proximity; }
+.tape { overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .tape::-webkit-scrollbar { display: none; }
 .tape-track { display: flex; gap: 6px; width: max-content; }
 /* 이어 보기: 제목 줄 오른쪽의 조용한 글자 단추 */
@@ -387,7 +384,7 @@ html { scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0p
   .nested-stock { outline: 1px solid CanvasText; }
 }
 
-.foot { color: var(--sub); font-size: 11.5px; padding-inline: 2px; }
+.foot { color: var(--sub); font-size: 11.5px; }
 
 /* 홈 패널: #root·.shell을 풀어 body가 줄을 세우고, 홈 패널(#home, assets/home.js)을 시세 띠 바로 아래에 끼운다 */
 #root, .shell { display: contents; }

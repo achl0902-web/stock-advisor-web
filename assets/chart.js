@@ -1,8 +1,8 @@
 // 자산 화면 차트: 도넛(나눠진 몫)과 평가액 추이 선. SVG를 직접 그리고, 선은 누르거나 올리면 그날 값을 보여 준다.
 import { esc } from "./md.js";
 
-// 색은 몫의 이름을 따라간다(순위가 아니라 순서대로). 다크 패널 두 테마에서 색각 이상 구분 검사를 통과한 순서.
-export const SERIES = ["#6f8dff", "#e59a63", "#4fb89e", "#cdb25c", "#d9809f", "#7f97b8", "#a78ae6"];
+// 색은 몫의 이름을 따라간다(순위가 아니라 순서대로). 값은 화면 모양마다 tokens.css의 --s1~--s8이다.
+export const SERIES = Array.from({ length: 8 }, (_, i) => `var(--s${i + 1})`);
 export const CASH = "var(--dim)";
 
 /* ---------- 도넛: slices [{label, value, color}], 가운데 글자 두 줄 ---------- */
@@ -44,7 +44,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
   const vals = points.map(p => p.v).filter(v => v != null);
   if (vals.length < 2) return `<p class="hint">추이를 그릴 만큼 기록이 아직 없습니다.</p>`;
   const refs = points.map(p => p.p).filter(v => v != null);
-  const W = 600, H = height, pad = { t: 10, r: 8, b: 22, l: 8 };
+  const W = 600, H = height, pad = { t: 10, r: 8, b: 22, l: assetReadout ? 0 : 8 };
   const comps = comparisonValues?.filter(Number.isFinite) || [];
   let lo = Math.min(...vals, ...refs, ...comps), hi = Math.max(...vals, ...refs, ...comps);
   const span = hi - lo || hi * 0.02 || 1;
@@ -210,7 +210,7 @@ export function bindLines(root, onRead) {
       }
       tip.hidden = false; tip.dataset.span = "";
       const half = tip.offsetWidth / 2;
-      tip.style.left = `clamp(${half}px, ${(c.xs[a] + c.xs[b]) / 2 / c.W * 100}%, 100% - ${half}px)`;
+      tip.style.left = `clamp(${half}px + var(--tip-edge, 0px), ${(c.xs[a] + c.xs[b]) / 2 / c.W * 100}%, 100% - ${half}px)`;
       if (output && a !== b) { const s = document.createElement("small"); s.className = "fig"; s.dataset.span = ""; s.textContent = `구간 ${tip.firstChild.textContent}`; output.querySelector("[data-span]")?.remove(); output.append(s); }
     };
     const release = () => {
