@@ -1197,7 +1197,7 @@ html.family .no-token .tabbar { display: grid; }
 .hold-weight { position: absolute; left: 0; bottom: 0; width: var(--w, 0%); height: 3px; border-radius: 2px; transform-origin: 0 0; visibility: hidden; pointer-events: none; }
 .weight-strip.is-spread ~ .holds .hold-weight { visibility: visible; }
 @container acct (min-width: 520px) {
-  .split:has(.weight-strip) > .donut { grid-area: 1 / 1 / 4 / 2; }
+  .split:has(.weight-strip) > .donut { grid-area: 1 / 1 / 4 / 2; align-self: start; }
   .split > .weight-strip { grid-column: 2 / -1; }
 }
 

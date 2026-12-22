@@ -200,7 +200,6 @@ function syncModel(model) {
 const ownerRefresh = createPublicationRefresh();
 const stages = stageLine(document.querySelector("header.top"));
 const viewerConfig = () => FAMILY ? shareSettings.load() : settings.load();
-let receipt = 0; // 갱신으로 평가액이 바뀐 보유 종목 수
 let latestPair = null; // 이번 문서에서 확인한 가장 새 수집분. 느린 첫 읽기가 이보다 오래된 것을 덮지 않게 한다.
 function applyLatestPair(model, repo) {
   if (latestPair && Date.parse(latestPair.snapshot.asof) > (+model.boardAt || 0)) {
@@ -211,15 +210,13 @@ function applyLatestPair(model, repo) {
 }
 if (window.saShell) window.saShell.ownerRefresh = ownerRefresh;
 ownerRefresh.subscribe(paintRefresh);
-let lastRefresh = null; // 기록 읽기가 끝나 머리글을 다시 쓴 뒤에도 진행 중인 갱신을 이어 보인다
+let refreshFrom = Infinity, lastRefresh = null; // 기록 읽기가 끝나 머리글을 다시 쓴 뒤에도 진행 중인 갱신을 이어 보인다
 function paintRefresh(status, docs, phase) {
   lastRefresh = [status, docs, phase];
   const states = Object.values(status), isPending = states.some(item => item.state === "pending");
-  const before = state.model?.boardAt;
+  if (phase === "requesting" && !Object.values(status).some(item => item.state === "done")) refreshFrom = +state.model?.boardAt || 0;
   if (status.board?.state === "done") applyPair(docs.board);
-  const applied = +state.model?.boardAt !== +before; // 이번 알림에서 새 시세가 화면에 들어왔는가
   stages.show(isPending ? phase === "waiting" ? "waiting" : "requesting" : states.some(item => item.state === "done") ? "done" : "");
-  if (applied) receipt = lastPath === "assets" ? changedHoldings() : 0;
   // Market publication can finish before the independent foreground repository read.
   // Apply the validated pair immediately, but only the read can end its pending header.
   if (!isPending && booting) {
@@ -227,10 +224,12 @@ function paintRefresh(status, docs, phase) {
     syncEl.title = "저장소 기록을 불러오는 중이에요.";
     return;
   }
-  const rows = receipt ? ` · ${receipt}종목 바뀜` : "";
+  // 새 시세는 게시 확인이나 기록 읽기 중 먼저 끝난 쪽으로 들어온다. 어느 쪽이든 시작 때보다 새 시세일 때만 센다.
+  const changed = lastPath === "assets" && +state.model?.boardAt > refreshFrom ? changedHoldings() : 0;
+  const rows = changed ? ` · ${changed}종목 바뀜` : "";
   setSync(isPending ? "시장 데이터 갱신 중" + rows : (states.every(item => item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지") + rows,
       isPending ? "busy" : "", isPending);
-  if (isPending) stages.show(phase === "waiting" ? "waiting" : "requesting"); else receipt = 0;
+  if (isPending) stages.show(phase === "waiting" ? "waiting" : "requesting");
   syncEl.title = states.filter(item => item.state !== "pending").map(item => item.text).join(" · ") || "시세판·평가손익·국내외 히트맵을 확인 중이에요.";
 }
 function applyPair(pair) {

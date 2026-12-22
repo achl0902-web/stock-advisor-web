@@ -151,14 +151,19 @@ test("당겨서 새로 불러오기는 충분히 당겼을 때 한 번만 요청
   await p.evaluate(() => finishDrag());
   assert.equal(await sync.innerText(), before);
   assert.equal(mock.dispatched.length, 0, "조금 당기면 요청하지 않는다");
+  await p.evaluate(() => { // 짧은 표시를 놓치지 않게 생기는 순간을 적는다
+    window.marked = [];
+    new MutationObserver(() => window.marked.push(...[...document.querySelectorAll(".hold.is-changed")].map(x => x.dataset.peek)))
+      .observe(document.querySelector("#view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  });
   await drag(p, ".asset-header", line([200, 150], [202, 260]));
   assert.match(await sync.innerText(), /놓으면 새로 불러오기/);
   await p.evaluate(() => finishDrag());
   await p.waitForFunction(() => document.querySelector(".stage-line").dataset.stage === "waiting");
   assert.equal(await p.locator("[data-elapsed]").getAttribute("aria-hidden"), "true", "매초 바뀌는 시간은 낭독하지 않는다");
-  await p.locator(".hold.is-changed").first().waitFor({ state: "attached", timeout: 15000 });
-  assert.deepEqual(await p.locator(".hold.is-changed").evaluateAll(els => els.map(x => x.dataset.peek)), ["SYN-A"]);
-  assert.match(await sync.innerText(), /1종목 바뀜/);
+  await p.waitForFunction(() => window.marked?.length, null, { timeout: 15000 });
+  assert.deepEqual(await p.evaluate(() => [...new Set(window.marked)]), ["SYN-A"]);
+  await p.waitForFunction(() => /1종목 바뀜/.test(document.querySelector("#sync").textContent));
   assert.equal(mock.dispatched.length, 1);
   await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
   assert.equal(await p.locator(".hold.is-changed").count(), 0, "계좌 변경은 시세 변화로 표시하지 않는다");

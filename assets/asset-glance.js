@@ -24,19 +24,20 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 addEventListener("pagehide", keep);
 
 // 새 시세가 들어와 다시 그린 때만 바뀐 줄을 표시한다. 정렬·계좌 변경은 시세 변화가 아니다.
-let paintedAt = null, changed = 0;
-export const changedHoldings = () => changed;
+let paintedAt = null, marks = new Set(), markedAt = 0;
+export const changedHoldings = () => marks.size; // 가장 최근 시세가 들어올 때 바뀐 종목 수
 export function markChanged(root, before, boardAt) {
-  const fresh = paintedAt != null && +boardAt > paintedAt;
-  if (+boardAt) paintedAt = +boardAt;
-  changed = 0;
-  if (!fresh) return;
-  for (const row of root.querySelectorAll(".hold[data-hold-index]")) {
-    const el = row.querySelector(".hold-top [data-krw]"), old = before.get(`holding:${row.dataset.peek}:value`);
-    if (!el || old === undefined || old === el.textContent) continue;
-    row.classList.add("is-changed");
-    changed++;
+  const rows = [...root.querySelectorAll(".hold[data-hold-index]")];
+  if (paintedAt != null && +boardAt > paintedAt) {
+    markedAt = Date.now();
+    marks = new Set(rows.filter(row => {
+      const el = row.querySelector(".hold-top [data-krw]"), old = before.get(`holding:${row.dataset.peek}:value`);
+      return el && old !== undefined && old !== el.textContent;
+    }).map(row => row.dataset.peek));
   }
+  if (+boardAt) paintedAt = +boardAt;
+  // 같은 시세로 곧바로 한 번 더 그려도(판단 기록을 이어 읽은 때) 표시가 끊기지 않게 한다
+  if (Date.now() - markedAt < 1100) for (const row of rows) row.classList.toggle("is-changed", marks.has(row.dataset.peek));
 }
 
 // 큰 총액이 화면 위로 나가면 같은 글자를 작은 띠로 남긴다. 띠는 화면용 복제라 낭독기·키보드 순서에는 넣지 않는다.
