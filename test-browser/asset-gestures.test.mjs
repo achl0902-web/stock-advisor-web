@@ -97,6 +97,8 @@ for (const preference of ["no-preference","reduce"]) test("자산: 실제 거래
 test("OS 동작 줄이기를 켜면 진행 중인 롤링과 화면 아래 대기를 취소하고 실제 숫자를 유지한다", {timeout:30000}, () => stage("no-preference", async p => {
   const total=p.locator("[data-actual-total]");
   await total.waitFor();
+  assert.equal(await p.locator(".asset-reels").count(),0,"처음 열 때는 비교할 값이 없어 움직이지 않는다");
+  await p.locator("[data-compare-key=pension]").evaluate(el=>el.click());
   await p.waitForFunction(()=>document.querySelector(".asset-reels"));
   const original=await total.innerText();
   await p.evaluate(()=>{
@@ -110,4 +112,55 @@ test("OS 동작 줄이기를 켜면 진행 중인 롤링과 화면 아래 대기
   await p.locator(".holds li").last().scrollIntoViewIfNeeded();
   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await p.locator(".asset-reels").count(),0,"pending offscreen rows must not start");
+}));
+
+test("숫자는 자릿수·부호·단위가 바뀌어도 실제 값의 방향으로 굴러간다", {timeout:30000}, () => stage("no-preference", async p => {
+  await p.locator("[data-actual-total]").waitFor();
+  const seen = await p.evaluate(async () => {
+    const m = await import("/assets/asset-motion.js"), out = [];
+    const native = Element.prototype.animate;
+    let frames = [];
+    Element.prototype.animate = function(k, o) { if (this.dataset?.reel !== undefined) frames.push(k.transform); return native.call(this, k, o); };
+    const box = document.createElement("div");
+    box.className = "asset-workspace";
+    document.body.append(box);
+    const play = (before, after) => {
+      frames = [];
+      box.innerHTML = `<b><span data-asset-figure="t"><span>${after}</span></span></b>`;
+      m.rollAmounts({ querySelectorAll: s => box.querySelectorAll(s), querySelector: () => null }, before == null ? new Map() : new Map([["t", before]]));
+      const way = !frames.length ? "none" : frames.every(f => f[0] === "translateY(0)") ? "up" : frames.every(f => f[1] === "translateY(0)") ? "down" : "mixed";
+      m.finishAmountRolls(document);
+      return way;
+    };
+    for (const pair of [["1억원","9,950만원"],["9,950만원","1.01억원"],["1,234만원","1,221만원"],["+120만원","−35만원"],["−35만원","−80만원"],
+      ["−80만원","−35만원"],["+9.80%","+10.20%"],["+10.20%","+9.80%"],["$1.01M","$998K"],["180원","$1"],["180원","180원"],[null,"180원"]]) out.push(play(...pair));
+    Element.prototype.animate = native;
+    box.remove();
+    return out;
+  });
+  assert.deepEqual(seen, ["down","up","down","down","down","up","up","down","down","none","none","none"]);
+}));
+
+test("종목명과 아랫줄 간격은 색 견본 폭만큼이고, 견본의 누르는 자리는 44px다", {timeout:30000}, () => stage("reduce", async p => {
+  const row = p.locator(".holds .hold").first();
+  await row.waitFor();
+  const at = await row.evaluate(el => {
+    const r = document.createRange(); r.selectNodeContents(el.querySelector(".hold-open"));
+    const s = el.querySelector(".allocation-swatch").getBoundingClientRect();
+    return { name: r.getBoundingClientRect().left, color: el.querySelector(".sw").getBoundingClientRect().left, sub: el.querySelector(".hold-sub").getBoundingClientRect().left, w: s.width, h: s.height };
+  });
+  assert.ok(Math.abs(at.color - at.sub) <= 1 && at.name - at.sub <= 20, JSON.stringify(at));
+  assert.ok(at.w >= 44 && at.h >= 44, JSON.stringify(at));
+}));
+
+test("새로 읽는 도중 환율 이력이 잠깐 비어도 고른 달러 표시는 돌아온다", {timeout:30000}, () => stage("reduce", async p => {
+  await p.locator("[data-unit=USD]").evaluate(el => el.click());
+  const units = await p.evaluate(async () => {
+    const { state } = await import("/assets/store.js"), { renderAccounts } = await import("/assets/view-assets.js");
+    const read = () => document.querySelector("[data-unit=USD]")?.getAttribute("aria-pressed") ?? null, worth = state.model.worth, out = [read()];
+    state.model.worth = { ...worth, fx: worth.fx.map(() => null) }; renderAccounts(); out.push(read());
+    state.model.worth = worth; renderAccounts(); out.push(read());
+    return out;
+  });
+  assert.deepEqual(units, ["true", null, "true"]);
 }));

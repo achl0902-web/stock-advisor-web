@@ -5,6 +5,7 @@
    기준: docs/design/DESIGN_SEED.md · 참조: prototypes/f-final/ */
 
 :root {
+  --glide: cubic-bezier(.32, .72, 0, 1);
   --period-dock-h: 0px;
   --glass-opacity: 93%;
   --modal-scrim: .5;

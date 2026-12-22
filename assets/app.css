@@ -386,7 +386,7 @@ html.family #settings-link[hidden] { display: none; }
 @container acct (min-width: 520px) { .split { grid-template-columns: auto minmax(0, 1fr); align-items: start; justify-items: stretch; gap: 20px; } }
 .account, .accounts .panel { container: acct / inline-size; }
 /* Separate 44px color keys leave the original stock sheet click target intact. */
-.allocation-swatch { position:relative; z-index:1; display:inline-grid; place-items:center; width:44px; min-height:44px; margin-block:-5px; padding:0; border:0; border-radius:var(--r-item); vertical-align:middle; color:var(--ink); background:none; cursor:pointer; }
+.allocation-swatch { position:relative; z-index:1; display:inline-grid; place-items:center; justify-items:start; width:44px; min-height:44px; margin:-10px -10px -10px -16px; padding:0 0 0 16px; box-sizing:border-box; border:0; border-radius:var(--r-item); vertical-align:middle; color:var(--ink); background:none; cursor:pointer; }
 .hold-top .allocation-swatch .sw { margin:0; }
 .allocation-swatch:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .hold.is-allocation-current .allocation-swatch .sw { outline:2px solid var(--ink); outline-offset:3px; }
@@ -405,7 +405,7 @@ html.family #settings-link[hidden] { display: none; }
   .asset-workspace[data-gift-turn="virtual"].is-virtual .ln-path { animation:gift-comparison-ink 220ms ease-out both; }
 }
 @keyframes gift-comparison-ink { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
-@keyframes asset-basis-leaf { from { transform:translateY(4px) rotateX(-10deg); } to { transform:none; } }
+@keyframes asset-basis-leaf { from { transform:translateY(4px); } to { transform:none; } }
 .donut { position: relative; width: var(--size); height: var(--size); margin: 0; flex: none; }
 .donut svg { width: 100%; height: 100%; display: block; }
 /* One native keyboard/VoiceOver control for all slices. Row buttons retain their original tab order. */
@@ -1053,24 +1053,27 @@ html.family .no-token .tabbar { display: grid; }
 
 /* The pill tracks the existing pressed state; dates, filters, and actual figures don't move with it. */
 @supports selector(:has(a)) {
-  .period-dock-presets.asset-period-presets::after {
+  .period-dock-presets::after {
     content: "";
     position: absolute;
-    inset: 4px auto 4px 3px;
-    width: calc(20% - 6px);
+    inset: 0 auto 0 0;
+    width: 20%;
     border-radius: var(--r-item);
     opacity: 0;
     background: color-mix(in srgb, var(--accent) 11%, transparent);
-    translate: calc(var(--i, 4) * (100% + 6px)) 0;
-    transition: translate .34s cubic-bezier(.28,.82,.24,1), opacity .14s ease-out;
+    translate: calc(var(--i, 4) * 100%) 0;
+    transition: translate .28s var(--glide), opacity .16s;
     pointer-events: none;
   }
-  .asset-period-presets:has([aria-pressed="true"])::after { opacity: 1; }
-  .asset-period-presets button { z-index: 1; }
-  :root[data-palette="editorial"] .asset-period-presets::after { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .period-dock-presets:has([aria-pressed="true"])::after { opacity: 1; }
+  /* 자리를 옮기는 표시는 알약 하나뿐이다. 도착하면 같은 자리에 테두리가 켜져 색 말고도 선택을 알린다. */
+  .period-dock-presets button { z-index: 1; border-radius: var(--r-item); }
+  .period-dock-presets button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow 0s .28s; }
+  :root[data-palette="editorial"] .period-dock-presets button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
+  :root[data-palette="editorial"] .period-dock-presets::after { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 }
 @media (forced-colors: active) {
-  .asset-period-presets::after { display: none; }
+  .period-dock-presets::after { display: none; }
   .ln-lens-halo { outline: 1px solid Highlight; }
 }
 

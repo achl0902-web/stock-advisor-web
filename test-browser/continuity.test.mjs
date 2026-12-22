@@ -16,6 +16,12 @@ async function stage(options, run, more = {}) {
   } finally { await browser.close(); await server.close(); }
 }
 const y = p => p.evaluate(() => Math.round(scrollY));
+// 확정한 끝날을 기록 앞쪽으로 옮긴다
+const earlier = p => p.locator('.slider input[data-end="to"]').evaluate(el => {
+  el.value = Math.floor(el.max / 2);
+  el.dispatchEvent(new Event("input", {bubbles:true}));
+  el.dispatchEvent(new Event("change", {bubbles:true}));
+});
 const tab = (p, id) => p.locator(`#tabbar a[data-tab=${id}]`).click();
 
 test("시장 탭은 같은 문서에서 열리고 종목·차트·스크롤이 남으며, 숨은 동안 수집을 시작하지 않는다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin, mock }) => {
@@ -533,7 +539,7 @@ test("동작 줄이기에서는 계좌·통화 전환과 보유 목록에 롤러
   assert.equal(await p.locator(".asset-reels").count(), 0);
 }));
 
-test("처음 보이는 보유 금액만 한 번 움직이고 차트 읽기와 다른 탭은 즉시 표시한다", {timeout: 30000}, () => stage({}, async ({page: p, origin}) => {
+test("처음 열 때는 멈춰 있고 바뀐 보유 금액만 보일 때 한 번 움직이며 차트 읽기와 다른 탭은 즉시 표시한다", {timeout: 30000}, () => stage({}, async ({page: p, origin}) => {
   await p.addInitScript(() => {
     window.rolls = [];
     new MutationObserver(changes => {
@@ -547,14 +553,15 @@ test("처음 보이는 보유 금액만 한 번 움직이고 차트 읽기와 �
   await p.goto(origin + "/log.html#/assets");
   const line = p.locator(".line");
   await line.waitFor();
-  assert.deepEqual(await p.evaluate(() => window.rolls.filter(k => ["total","profit","return"].includes(k))), ["total","profit","return"]);
+  assert.deepEqual(await p.evaluate(() => window.rolls.filter(k => ["total","profit","return"].includes(k))), []);
   const box = await line.boundingBox();
   await line.dispatchEvent("pointerdown", {pointerType: "touch", clientX: box.x + 8, clientY: box.y + 80, buttons: 1});
   assert.equal(await p.locator("[data-actual-total]").innerText(), await p.locator(".ln-selected b").innerText());
   await line.dispatchEvent("pointerup", {pointerType: "touch"});
   assert.equal(await p.locator("[data-actual-total]").innerText(), "180원");
-  // 계좌를 바꿔도 화면 밖에 있던 보유 행의 첫 재생은 남아 있다.
+  // 계좌를 바꿔 달라진 보유 행은 화면 밖에 있다가 처음 보일 때 움직인다.
   await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
+  await earlier(p); // 끝날을 옮기면 보유 금액이 그날 값으로 바뀐다
   const row = p.locator('.hold[data-peek="SYN-A"]');
   await row.evaluate(el => el.scrollIntoView({block:"center"}));
   await p.waitForFunction(() => window.rolls.includes("SYN-A"));
@@ -586,7 +593,10 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
     }).observe(document,{subtree:true,childList:true});
   });
   await p.goto(origin + "/log.html#/assets");
-  for (const group of [["profit","return"], ["chart-value","chart-principal"], ["holding-return"], ["opening","closing","principal"]]) {
+  await p.locator("[data-actual-total]").waitFor();
+  await p.locator("[data-compare-key=pension]").evaluate(el=>el.click()); // 값이 실제로 바뀐 때만 굴린다
+  for (const group of [["profit","return"], ["chart-value","chart-principal"], ["opening","closing","principal"], ["holding-return"]]) {
+    if (group[0] === "holding-return") await earlier(p);
     for (const k of group) {
       const f = p.locator('[data-asset-figure="'+k+'"]').first();
       await f.evaluate(el=>el.scrollIntoView({block:"center"}));
@@ -619,7 +629,7 @@ test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성�
   assert.equal(await p.locator(".asset-reels").count(),0);
 },{reducedMotion:"no-preference"}));
 
-test("자산 탭 복귀와 확정 기간 변경에서 다시 롤링하되 드래그와 동작 줄이기는 즉시 표시한다", {timeout:45000}, () => stage({
+test("확정 기간 변경에서만 롤링하고 같은 값으로 돌아온 자산 탭·드래그와 동작 줄이기는 즉시 표시한다", {timeout:45000}, () => stage({
   configureBoard(board) { board["networth--history.json"].v.main[0] -= 20; },
 }, async ({page:p,origin}) => {
   await p.addInitScript(() => {
@@ -650,9 +660,9 @@ test("자산 탭 복귀와 확정 기간 변경에서 다시 롤링하되 드래
   await tab(p, "sise");
   await p.locator("#view").waitFor({state:"hidden"});
   await tab(p, "assets");
-  await rolls();
-  const returned = await take();
-  assert.ok(returned.some(([k,v]) => k === "profit" && v === after), "같은 값으로 돌아와도 다시 롤링");
+  await profit.waitFor();
+  await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.deepEqual(await take(), [], "같은 값으로 돌아오면 움직이지 않는다");
   assert.equal(await profit.textContent(), after);
   assert.equal(await dock.locator("[data-dock-period='7']").getAttribute("aria-pressed"), "true");
 
@@ -674,6 +684,8 @@ test("자산 탭 복귀와 확정 기간 변경에서 다시 롤링하되 드래
   assert.ok((await take()).some(([k,v]) => k === "profit" && v === dragged));
 
   await p.emulateMedia({reducedMotion:"reduce"});
+  await p.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches && !document.querySelector(".asset-reels"));
+  await take(); // 설정을 켜기 전에 시작한 움직임은 세지 않는다
   await dock.locator("[data-dock-period='all']").click();
   await tab(p,"sise");
   await p.locator("#view").waitFor({state:"hidden"});

@@ -31,6 +31,7 @@ function datePicker(end, label, date, min, max) {
 }
 // 고른 기간: preset을 누르면 끝은 마지막 날, 슬라이더를 움직이면 preset이 풀린다. 날짜는 worth.t의 값
 const win = { preset: "main-start", from: null, to: null };
+let wantedUnit = "KRW"; // 사용자가 고른 통화. 환율 이력이 잠깐 비어 원화로만 보여도 지우지 않는다
 let unit = "KRW"; // 계좌 탭의 성과를 원화로 볼지 달러로 볼지
 let unitOn = false; // 지금 화면이 원/달러 고르기를 쓰는지(계좌 탭만)
 let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: 기간을 바꾸면 이것만 다시 그린다
@@ -73,7 +74,7 @@ function handlePicker() {
 let rangeUnitSeg = "";
 function rangeBox({ units = false } = {}) {
   unitOn = units && !!inUsd(state.model.worth);
-  if (!unitOn) unit = "KRW";
+  unit = unitOn ? wantedUnit : "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
   const unitSeg = unitOn ? `<div class="seg seg-unit" role="group" aria-label="통화 기준">${[["KRW", "원"], ["USD", "$"]].map(([v, l]) => `<button type="button" data-unit="${v}" aria-pressed="${unit === v}" aria-label="${v === "KRW" ? "원화 기준" : "달러 기준"}">${l}</button>`).join("")}</div>` : "";
@@ -322,7 +323,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
   }));
   if (accounts) view.querySelectorAll("[data-unit]").forEach(btn => btn.addEventListener("click", () => {
     const before = snapshotAmounts(view);
-    unit = btn.dataset.unit;
+    unit = wantedUnit = btn.dataset.unit;
     view.querySelectorAll("[data-unit]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
     view.querySelectorAll("[data-krw]").forEach(x => { x.textContent = short(+x.dataset.krw, Number(x.dataset.fx)); }); // 합계·계좌·종목 평가액
     holds?.();
@@ -805,7 +806,7 @@ function restoreMarketHandoff(options) {
     if (p === "main-start" || PERIODS.some(([k])=>k===p)) Object.assign(win,{preset:p,from:null,to:null});
     else if (p === null && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(saved.win.to || ""))
       Object.assign(win,{preset:null,from:saved.win.from,to:saved.win.to});
-    unit = saved.unit === "USD" ? "USD" : "KRW";
+    unit = wantedUnit = saved.unit === "USD" ? "USD" : "KRW";
     giftMode = saved.giftMode === "without" ? "without" : "actual";
     historicalIncluded = saved.historical === true;
   } catch {}

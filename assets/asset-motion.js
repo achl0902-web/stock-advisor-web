@@ -8,14 +8,35 @@ function key(el) {
 }
 const enabled = () => !calm.matches && document.visibilityState === "visible";
 
+const UNIT = { 억: 1e8, 만: 1e4, K: 1e3, M: 1e6, B: 1e9 };
+// 이미 표시된 글자의 크기만 비교한다(굴림 방향용). 통화·비율이 다르면 비교하지 않는다.
+export function shownAmount(text = "") {
+  const kind = text.includes("%") ? "%" : text.includes("$") ? "$" : "원";
+  let value = 0, seen = false;
+  for (const [, n, unit] of text.replace(/,/g, "").matchAll(/(\d+(?:\.\d+)?)\s*([억만KMB]?)/g)) {
+    value += Number(n) * (UNIT[unit] || 1);
+    seen = true;
+  }
+  return seen ? { kind, value: /^\s*[-−]/.test(text) ? -value : value } : null;
+}
+
+// 화면을 떠날 때의 표시값. 다른 탭에 있는 동안 새로 그려져도 바뀐 값만 알아볼 수 있게 한다.
+let lastShown = new Map();
+export function rememberAmounts(view) { lastShown = new Map(readAmounts(view)); }
+
+function readAmounts(view) {
+  // 아직 화면에 나타나지 않은 행은 마지막으로 실제 본 값을 기준으로 남긴다.
+  return [...view.querySelectorAll(amounts)].flatMap(el => {
+    const text = pending?.rows.has(el) ? pending.rows.get(el) : el.textContent;
+    return text == null ? [] : [[key(el), text]];
+  });
+}
+
 export function snapshotAmounts(view) {
   const before = new Map();
   if (!enabled()) return before;
-  for (const el of view.querySelectorAll(amounts)) {
-    // 화면 아래에서 아직 나타나지 않은 행은 계좌를 바꿔도 첫 재생을 남겨 둔다.
-    if (!pending?.rows.has(el)) before.set(key(el), el.textContent);
-  }
-  return before;
+  for (const [k, text] of readAmounts(view)) before.set(k, text);
+  return before.size ? before : new Map(lastShown);
 }
 
 let pending;
@@ -32,7 +53,8 @@ export function rollAmounts(view, before = new Map()) {
   const rows = new Map();
   for (const el of view.querySelectorAll(amounts)) {
     const old = before.get(key(el));
-    if (old === el.textContent || !/\d/.test(el.textContent) || el.closest("[hidden]")) continue;
+    if (old === undefined || old === el.textContent || // 비교할 이전 값이 없거나 같으면 움직이지 않는다
+        shownAmount(old)?.kind !== shownAmount(el.textContent)?.kind || !/\d/.test(el.textContent) || el.closest("[hidden]")) continue;
     if (el.closest(".hold, .asset-detail, .ln-selected") && typeof IntersectionObserver === "function") rows.set(el, old);
     else roll(el, old);
   }
@@ -68,8 +90,7 @@ function roll(el, old) {
   if (el.getClientRects().length !== 1) return; // 확대 등으로 여러 줄이면 원래 줄바꿈 유지
   const text = el.textContent;
   const sameFormat = old?.replace(/\d/g, "#") === text.replace(/\d/g, "#");
-  // 부호·단위·자릿수가 같을 때만 이전 숫자와 자릿수별로 비교한다.
-  const down = sameFormat && (/^[-−]/.test(text) ? text > old : text < old);
+  const down = shownAmount(text).value < shownAmount(old).value; // 자릿수·단위·부호가 바뀌어도 실제 크기로 정한다
   const strip = document.createElement("span");
   strip.className = "asset-reels";
   strip.setAttribute("aria-hidden", "true");
