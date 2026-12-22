@@ -13,6 +13,14 @@ export function applyQuoteExpiry(snapshot, now = Date.now()) {
   }
   return {...snapshot, stale_quotes:stale};
 }
+// 수집 뒤 새 거래일 종가가 확정된 것(expiry)과 수집 때 종가를 받지 못한 것을 구별해 알린다.
+export function staleQuoteNotice(quotes, collected) {
+  const expired = quotes.filter(q => q.reason === "expiry"), missed = quotes.filter(q => q.reason !== "expiry");
+  return [
+    missed.length && `최신 거래일의 종가를 받지 못한 종목 ${missed.length}건: ${missed.map(q => `${q.sym} ${q.date || "미확인"} (필요 ${q.expected || "미확인"})`).join(" · ")}. 기존 가격은 최신 시세가 아닙니다.`,
+    expired.length && `${expired.map(q => q.sym).join(" · ")}: ${collected}에 받은 가격입니다. 그 뒤 새 종가가 나와 다시 받아야 합니다.`,
+  ].filter(Boolean).join(" ");
+}
 export function statusForDisplay(status, now = Date.now()) {
   if (!status || typeof status !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(status.date || "")
       || !["in","out","staged"].includes(status.regime)) return {unavailable:true,stale:true};
