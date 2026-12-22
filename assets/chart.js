@@ -100,7 +100,7 @@ export function line(points, { height = 240, fmt = String, readFmt = fmt, series
     <i class="ln-pt ln-dot" hidden>${assetReadout ? `<i class="ln-lens-halo" aria-hidden="true"></i>` : ""}</i>
     <span class="ln-x"><span>${dayText(points[0].t)}</span><span>${dayText(points[last].t)}</span></span>
     <span class="ln-y"><span class="fig">${esc(fmt(hi - span * 0.12))}</span><span class="fig">${esc(fmt(lo + span * 0.12))}</span></span>
-    <output class="ln-tip" hidden></output>
+    ${assetReadout ? `<i class="ln-span" aria-hidden="true" hidden></i>` : ""}<output class="ln-tip" hidden></output>
   </div>
   <div class="ln-inspect" role="group" aria-label="차트 기록 날짜 탐색">
     <button type="button" data-line-first aria-label="처음 기록으로 이동">처음</button>
@@ -162,7 +162,7 @@ export function bindLines(root, onRead) {
           duration: 215, easing: "ease-out",
         });
       }
-      tip.hidden = false;
+      tip.hidden = false; delete tip.dataset.span;
       tip.textContent = "";
       const b = document.createElement("b"); b.className = "fig"; b.textContent = (c.referenceMode === "line" ? c.valueLabel+" " : "") + c.fmt(p.v);
       const r = p.p != null ? Object.assign(document.createElement("small"), { textContent: `${c.referenceMode === "line" ? c.referenceLabel : "원금"} ${c.fmt(p.p)}` }) : null;
@@ -191,29 +191,73 @@ export function bindLines(root, onRead) {
       if (next) next.disabled = idx === valid.at(-1);
       return true;
     };
-    const hide = () => { tip.hidden = true; }; // 읽어 둔 날짜와 선택 점은 유지한다.
+    // 구간 재기: 길게 누른 채 끌거나 Shift+방향키. 두 기록의 평가액 차이만 읽고 수익률은 새로 만들지 않는다.
+    const span = el.querySelector(".ln-span");
+    let anchor = null, hold = 0, press = null;
+    const measure = () => {
+      if (!span || anchor == null) return;
+      const [a, b] = anchor <= idx ? [anchor, idx] : [idx, anchor], p = c.points[a], q = c.points[b], d = q.v - p.v;
+      const way = d > 0 ? "up" : d < 0 ? "down" : "flat", share = p.v > 0 ? ` ${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d / p.v * 100).toFixed(1)}%` : "";
+      span.hidden = false;
+      span.style.left = `${c.xs[a] / c.W * 100}%`; span.style.width = `${(c.xs[b] - c.xs[a]) / c.W * 100}%`;
+      span.dataset.way = way;
+      if (a === b) { tip.textContent = "끌어서 구간 재기"; }
+      else {
+        const value = document.createElement("b"), days = document.createElement("small");
+        value.className = `fig tone-${way}`; value.textContent = `${d > 0 ? "+" : d < 0 ? "−" : ""}${c.fmt(Math.abs(d))}${share}`;
+        days.textContent = `${dayText(p.t)} → ${dayText(q.t)} · 평가액 차이(입출금 포함)`;
+        tip.replaceChildren(value, days);
+      }
+      tip.hidden = false; tip.dataset.span = "";
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `clamp(${half}px, ${(c.xs[a] + c.xs[b]) / 2 / c.W * 100}%, 100% - ${half}px)`;
+      if (output && a !== b) { const s = document.createElement("small"); s.className = "fig"; s.dataset.span = ""; s.textContent = `구간 ${tip.firstChild.textContent}`; output.querySelector("[data-span]")?.remove(); output.append(s); }
+    };
+    const release = () => {
+      clearTimeout(hold); press = null;
+      if (anchor == null) return;
+      anchor = null; span.hidden = true; el.classList.remove("is-measuring");
+      output?.querySelector("[data-span]")?.remove();
+    };
+    const startSpan = () => { anchor = idx; el.classList.add("is-measuring"); measure(); };
+    const hide = () => { tip.hidden = true; release(); if (span) { span.hidden = true; output?.querySelector("[data-span]")?.remove(); } }; // 읽어 둔 날짜와 선택 점은 유지한다.
     const pick = e => {
       const r = svg.getBoundingClientRect();
       if (!r.width) return;
       // SVG 안쪽 여백을 제외한 실제 기록 구간에 포인터를 맞춘다.
       const X = (e.clientX - r.left) * c.W / r.width;
       const fraction = (X - c.xs[0]) / (c.xs.at(-1) - c.xs[0]);
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(hold); press = null; }
       const changed = show(Math.max(0, Math.min(c.points.length - 1, Math.round(fraction * (c.points.length - 1)))));
       if (changed || !reading) onRead?.(c.points[idx]);
       reading = true;
+      measure();
     };
     el.addEventListener("pointermove", e => { if (e.pointerType !== "touch" || e.buttons === 1) pick(e); });
-    el.addEventListener("pointerdown", pick);
+    el.addEventListener("pointerdown", e => {
+      release(); if (span) { span.hidden = true; output?.querySelector("[data-span]")?.remove(); } pick(e);
+      if (!span || !e.isPrimary || e.button) return;
+      press = { x: e.clientX, y: e.clientY };
+      hold = setTimeout(startSpan, 380);
+    });
+    // 잡은 뒤에는 세로로 조금 흔들려도 화면이 스크롤되며 놓치지 않게 한다
+    el.addEventListener("touchmove", e => { if (anchor != null && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener("contextmenu", e => { if (anchor != null || press) e.preventDefault(); });
     el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); stopRead(); });
-    el.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") stopRead(); });
-    el.addEventListener("pointercancel", stopRead);
+    el.addEventListener("pointerup", e => { const measured = anchor != null && c.points[anchor] !== c.points[idx]; clearTimeout(hold); press = null;
+      if (anchor != null) { anchor = null; el.classList.remove("is-measuring"); if (!measured) hide(); } // 잰 결과는 다시 누를 때까지 남긴다
+      if (e.pointerType !== "mouse") stopRead(); });
+    el.addEventListener("pointercancel", () => { release(); stopRead(); });
     el.tabIndex = 0;
     el.addEventListener("keydown", e => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
+      if (!e.shiftKey) { if (anchor != null || span && !span.hidden) { release(); span.hidden = true; } }
+      else if (span && anchor == null) startSpan();
       if (e.key === "Home") show(valid[0]);
       else if (e.key === "End") show(valid.at(-1));
       else step(e.key === "ArrowLeft" ? -1 : 1);
+      measure();
     });
     el.addEventListener("blur", hide);
     const jump = (i, neighbour) => {

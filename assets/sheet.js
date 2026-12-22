@@ -96,9 +96,28 @@ export function openSheet({ title, html, from, steps, dir }) {
   const h = sheet.panel.offsetHeight, mid = innerHeight * .6;
   if (modal && h > mid + 60) sheet.rest = restFor(sheet);
   slide(`translate3d(0,${sheet.rest}px,0)`, { ms: modal ? 420 : 220 });
+  if (modal) lift(sheet);
   return sheet.body;
 }
+// 누른 줄의 종목명이 그대로 시트 제목 자리로 올라간다. 두 줄로 접힌 이름이나 보이지 않는 줄에서는 하지 않는다.
+function lift(s) {
+  const name = s.from?.querySelector(".hold-open") || s.from?.querySelector("b"), title = s.dialog.querySelector(".sheet-title h2");
+  if (calm.matches || !name || !title || !name.animate || name.textContent.trim() !== title.textContent.trim()) return;
+  const words = el => { const r = document.createRange(); r.selectNodeContents(el); const all = r.getClientRects(); return all.length === 1 ? all[0] : null; };
+  const a = words(name), b = words(title);
+  if (!a || !b || a.bottom < 0 || a.top > innerHeight) return;
+  const end = b.top - offset(s.panel)[1] + s.rest, size = parseFloat(getComputedStyle(name).fontSize) / parseFloat(getComputedStyle(title).fontSize);
+  const fly = document.createElement("span"), css = getComputedStyle(title);
+  fly.className = "sheet-lift"; fly.setAttribute("aria-hidden", "true"); fly.textContent = title.textContent;
+  fly.style.font = css.font; fly.style.letterSpacing = css.letterSpacing; fly.style.lineHeight = `${b.height}px`;
+  s.dialog.append(fly);
+  title.style.opacity = 0;
+  const done = () => { fly.remove(); title.style.opacity = ""; };
+  fly.animate({ transform: [`translate(${a.left}px,${a.top}px) scale(${size})`, `translate(${b.left}px,${end}px)`] }, { duration: 340, easing: EASE, fill: "both" }).finished.then(done, done);
+  s.dialog.addEventListener("touchstart", done, { once: true, passive: true });
+}
 function fill({ title, html }) {
+  sheet.dialog.querySelector(".sheet-lift")?.remove(); // 제목을 새로 채우면 날아가던 이름은 거둔다
   sheet.dialog.querySelector(".sheet-title").innerHTML = title;
   sheet.body.innerHTML = html;
 }
@@ -169,7 +188,21 @@ addEventListener("popstate", e => { if (sheet?.pushed && !sheet.closing) closeSh
 // 손가락을 그대로 따라간다. 본문은 맨 위에서 더 내릴 때만 종이가 움직이고, 그 밖에는 평소처럼 스크롤된다.
 function drag(s) {
   const { panel, shade, scroller, dialog } = s;
-  let t0 = null, held = false, base = 0, pts = [];
+  let t0 = null, held = false, base = 0, pts = [], side = 0;
+  // 옆으로 밀면 같은 목록의 이웃 종목으로 넘어간다. 끝에서는 조금만 따라오고 제자리로 돌아온다.
+  const pages = () => dialog.querySelectorAll(".sheet-title, .sheet-body");
+  const shift = x => {
+    const edge = s.steps && (x > 0 ? s.steps.index === 0 : s.steps.index === s.steps.count - 1);
+    side = edge ? x * .22 : x;
+    for (const el of pages()) { el.style.transform = `translateX(${side}px)`; el.style.opacity = String(1 - Math.min(.55, Math.abs(side) / innerWidth)); }
+  };
+  const settle = () => {
+    const x = side; side = 0;
+    for (const el of pages()) {
+      el.style.transform = ""; el.style.opacity = "";
+      if (x && !calm.matches) el.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], { duration: 200, easing: EASE });
+    }
+  };
   const move = y => {
     const d = base + y - t0.y, h = panel.offsetHeight;
     const at = d > 0 ? d : -Math.sqrt(-d) * 1.6; // 끝까지 올라온 뒤에는 고무줄처럼 조금만
@@ -180,13 +213,20 @@ function drag(s) {
   dialog.addEventListener("touchstart", e => {
     if (s.closing || e.touches.length > 1) return;
     const p = e.touches[0];
-    t0 = { x: p.clientX, y: p.clientY, bar: !!e.target.closest(".sheet-bar"), out: !e.target.closest(".sheet-panel") };
+    t0 = { x: p.clientX, y: p.clientY, side: null, bar: !!e.target.closest(".sheet-bar"), fixed: !s.steps || p.clientX < 24 || p.clientX > innerWidth - 24 || !!e.target.closest("input, select, .ladder-scroll, .md"), out: !e.target.closest(".sheet-panel") };
     held = false; pts = [];
   }, { passive: true });
   dialog.addEventListener("touchmove", e => {
     if (!t0) return;
     const p = e.touches[0], dx = p.clientX - t0.x, dy = p.clientY - t0.y;
     if (t0.out) { e.preventDefault(); return; } // 어두운 바탕을 끌어도 뒤 화면이 움직이지 않게
+    if (!held && !t0.fixed && (t0.side || t0.side == null && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4)) {
+      if (!t0.side) { t0.side = true; t0.x = p.clientX; }
+      e.preventDefault(); shift(p.clientX - t0.x);
+      pts.push([performance.now(), p.clientX]); if (pts.length > 5) pts.shift();
+      return;
+    }
+    if (!held && Math.abs(dy) > 10) t0.side ??= false; // 세로로 읽기 시작했으면 옆 넘김으로 바꾸지 않는다
     if (!held) {
       if (Math.abs(dy) < 5 || Math.abs(dx) > Math.abs(dy)) return;
       if (!t0.bar && !s.rest && (dy < 0 || scroller.scrollTop > 0)) { t0 = null; return; }
@@ -196,7 +236,18 @@ function drag(s) {
     }
     e.preventDefault(); move(p.clientY);
   }, { passive: false });
-  const drop = () => {
+  const drop = e => {
+    if (t0?.side) {
+      const a = pts[0], b = pts.at(-1), v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, x = side, dir = x < 0 ? 1 : -1;
+      t0 = null;
+      const next = s.steps && s.steps.index + dir >= 0 && s.steps.index + dir < s.steps.count;
+      if (e?.type === "touchend" && next && (Math.abs(x) > 72 || Math.abs(x) > 24 && Math.abs(v) > .4 && Math.sign(v) === Math.sign(x))) {
+        side = 0;
+        for (const el of pages()) { el.style.transform = ""; el.style.opacity = ""; }
+        s.steps.move(dir);
+      } else settle();
+      return;
+    }
     if (!t0 || !held) { t0 = null; return; }
     t0 = null; held = false; panel.classList.remove("is-held");
     const a = pts[0], b = pts.at(-1), v = a && b && b[0] > a[0] && performance.now() - b[0] < 80 ? (b[1] - a[1]) / (b[0] - a[0]) : 0; // px/ms

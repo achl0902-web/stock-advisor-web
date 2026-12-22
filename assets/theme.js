@@ -43,6 +43,18 @@
     });
     window.dispatchEvent(new CustomEvent("sa-theme", { detail: id }));
   }
+  // 새 모양이 모양 단추 자리에서 원으로 번진다. 지원하지 않거나 동작 줄이기면 바로 바뀐다.
+  function ripple(from, change) {
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calm || !document.startViewTransition || document.visibilityState !== "visible") { change(); return; }
+    var root = document.documentElement, r = from.getBoundingClientRect();
+    root.style.setProperty("--look-x", r.left + r.width / 2 + "px");
+    root.style.setProperty("--look-y", r.top + r.height / 2 + "px");
+    root.setAttribute("data-look-change", "");
+    var done = function () { root.removeAttribute("data-look-change"); };
+    try { var t = document.startViewTransition(change); if (t.ready) t.ready.catch(function () {}); t.finished.then(done, done); }
+    catch (e) { done(); change(); }
+  }
   function mount(el) {
     if (!el || el.dataset.mounted) return;
     el.dataset.mounted = "1";
@@ -68,7 +80,7 @@
       paint(b, t);
       b.innerHTML = '<span class="theme-dot" aria-hidden="true"></span><span class="theme-name"></span><span class="theme-bar" aria-hidden="true"><i></i><i></i><i></i></span>';
       b.querySelector(".theme-name").textContent = t.label;
-      b.addEventListener("click", function () { set(t.id); close(); btn.focus(); });
+      b.addEventListener("click", function () { ripple(btn, function () { set(t.id); close(); }); btn.focus(); });
       menu.appendChild(b);
     });
     // 가로 화면에서도 마지막 항목으로 이동할 때 문서가 아니라 목록 안에서만 스크롤한다.
@@ -95,6 +107,10 @@
   }
   var css = document.createElement("style");
   css.textContent =
+    "html[data-look-change] :is(.top,.tabbar,.period-dock,.sheet){view-transition-name:none!important}" +
+    "html[data-look-change]::view-transition-old(root){animation:none}" +
+    "html[data-look-change]::view-transition-new(root){animation:look-spread .34s cubic-bezier(.32,.72,0,1)}" +
+    "@keyframes look-spread{from{clip-path:circle(0 at var(--look-x) var(--look-y))}to{clip-path:circle(150vmax at var(--look-x) var(--look-y))}}" +
     "[data-theme-switch]{position:relative;display:inline-flex;align-items:center}" +
     ".theme-dot{display:inline-block;width:24px;height:24px;border-radius:50%;padding:0;flex:none;border:1px solid color-mix(in srgb,var(--dot-accent) 40%,transparent);" +
     "background:radial-gradient(circle at 50% 50%,var(--dot-accent) 0 30%,var(--dot-base) 33%)}" +

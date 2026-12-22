@@ -90,11 +90,13 @@ function referencePanel() {
   const m = state.model, today = todayKST();
   const items = levelItems();
   const approaching = nearest(items, m.quotes, Infinity).filter(x => !x.reached);
-  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b></span><span class="today-result">${distText(x.dist)}${icon("next")}</span></a></li>`).join("")}</ul>`;
+  // 레일 전체가 가격의 20%. 오른쪽 끝이 관심가이고 점이 현재가다. 숫자는 옆에 그대로 있다.
+  const rail = x => `<span class="near-rail" aria-hidden="true" data-near="${esc(`${x.item.code}:${x.level.op}:${x.level.price}`)}" style="--near:${(1 - Math.min(20, Math.abs(x.dist)) / 20).toFixed(4)}"><i></i></span>`;
+  const alertRows = list => `<ul class="today-list">${list.map(x => `<li><a data-peek="${esc(x.item.code)}" href="${marketLevels}/${encodeURIComponent(x.item.code)}"><span><b>${esc(x.item.name)}</b></span><span class="today-result">${distText(x.dist)}${icon("next")}</span>${rail(x)}</a></li>`).join("")}</ul>`;
   const dates = upcoming(items, 2);
   if (!approaching.length && !dates.length) return "";
   return `<section class="panel today-actions today-ref">
-    ${approaching.length ? `<h3 class="today-reference">미도달 관심가 · 참고 ${approaching.length}건</h3>${alertRows(approaching.slice(0,3))}${approaching.length>3 ? `<a class="more" href="${marketLevels}">전체 관심가 보기${icon("next")}</a>` : ""}` : ""}
+    ${approaching.length ? `<h3 class="today-reference">미도달 관심가 · 참고 ${approaching.length}건</h3>${alertRows(approaching.slice(0,3))}<p class="hint near-key">점이 오른쪽 끝에 가까울수록 관심가에 가깝습니다(끝까지 20%).</p>${approaching.length>3 ? `<a class="more" href="${marketLevels}">전체 관심가 보기${icon("next")}</a>` : ""}` : ""}
     ${dates.length ? `<h3>관심 일정</h3><ul class="today-list">${dates.map(d => `<li class="today-order"><span><b>${esc(d.item.name)}</b><small>${esc(d.msg)}</small></span><span class="today-result">${dday(d.date, today)}</span></li>`).join("")}</ul>` : ""}
   </section>`;
 }
@@ -144,6 +146,19 @@ function qldBrief() {
     <p class="hint">가상 전략 · 실계좌 지시와 별도${s.stale ? " · 최신 종가 미확인" : ""}</p></section>`;
 }
 
+// 다시 그렸을 때 거리가 달라진 점만 이전 자리에서 새 자리로 옮긴다
+let rails = new Map();
+function glideRails() {
+  const next = new Map(), calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches !== false || document.visibilityState !== "visible";
+  for (const el of view.querySelectorAll("[data-near]")) {
+    const to = parseFloat(el.style.getPropertyValue("--near")), from = rails.get(el.dataset.near), dot = el.firstElementChild;
+    next.set(el.dataset.near, to);
+    if (!calm && dot.animate && from !== undefined && Math.abs(from - to) > .002)
+      dot.animate({ transform: [`translateX(${(from - to) * el.clientWidth}px)`, "none"] }, { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" });
+  }
+  rails = next;
+}
+
 export function renderToday() {
   const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : "시세 수집 이력 없음";
   view.innerHTML = `<div class="today-page">
@@ -154,6 +169,7 @@ export function renderToday() {
     <section class="panel today-events">${head("주요 시장 일정", `<span class="hint">한국 시간 기준</span>`)}<div data-today-events><p class="hint">일정을 불러오는 중…</p></div><details class="day-feature" data-date-calendar><summary>날짜별 보기 <small>시장 일정 · 투자 기록</small></summary>
       <div data-today-calendar><p class="hint" role="status">달력을 불러오는 중…</p></div></details></section></div>
   </div>`;
+  glideRails();
   const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
   const doc = marketEvents(state.repo.token, () => state.repo.raw("reports/events.json"), { kind: "owner" });

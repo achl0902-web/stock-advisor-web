@@ -1159,3 +1159,71 @@ html.family .no-token .tabbar { display: grid; }
   .event-clock[open] .event-clock-local { animation: event-clock-in 180ms ease-out; }
   @keyframes event-clock-in { from { opacity: .45; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 }
+
+/* 마지막으로 본 뒤의 변화 */
+.asset-since { margin: 8px 0 0; font-size: 13px; color: var(--sub); }
+.asset-since[hidden] { display: none; }
+.asset-since b { font-weight: 600; white-space: nowrap; }
+.asset-since small { font-size: 12px; }
+
+/* 총액이 위로 나가면 같은 글자를 띠로 남긴다. 움직임은 스크롤 위치를 그대로 따른다. */
+.asset-mini { position: fixed; z-index: 28; inset: 0 0 auto; display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; min-height: 48px; padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gut) 10px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--font-ui); text-align: left; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s; -webkit-tap-highlight-color: transparent; }
+.asset-mini b { font-size: 17px; font-weight: 600; }
+.asset-mini.is-virtual b:first-child { color: var(--virtual); }
+.asset-mini.is-on { opacity: 1; visibility: visible; }
+@media (min-width: 1024px) { .asset-mini { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (timeline-scope: --total) {
+    #view { timeline-scope: --total; }
+    .asset-header .total { view-timeline: --total block; view-timeline-inset: 48px 0px; }
+    .asset-mini.is-on > * { animation: mini-settle linear both; animation-timeline: --total; animation-range: exit 0% exit 100%; }
+  }
+}
+@keyframes mini-settle { from { transform: translateY(10px); } to { transform: none; } }
+
+/* 새 시세로 평가액이 바뀐 줄만 한 번 밝아진다 */
+@media (prefers-reduced-motion: no-preference) { .hold.is-changed { animation: hold-changed 1.1s ease-out; } }
+@keyframes hold-changed { from { background-color: var(--accent-wash); box-shadow: 0 0 0 8px var(--accent-wash); } }
+
+/* 비중 띠와 종목별 막대 */
+.weight-strip { display: grid; gap: 4px; width: 100%; grid-column: 1 / -1; }
+.weight-strip button { justify-self: end; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; }
+.weight-strip button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .3em; }
+.weight-strip button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.weight-track { display: flex; gap: 2px; height: 10px; }
+.weight-track i { min-width: 2px; border-radius: 3px; }
+.is-spread .weight-track { visibility: hidden; }
+.hold:has(> .hold-weight) { position: relative; }
+.hold-weight { position: absolute; left: 0; bottom: 0; width: var(--w, 0%); height: 3px; border-radius: 2px; transform-origin: 0 0; visibility: hidden; pointer-events: none; }
+.weight-strip.is-spread ~ .holds .hold-weight { visibility: visible; }
+@container acct (min-width: 520px) {
+  .split:has(.weight-strip) > .donut { grid-area: 1 / 1 / 4 / 2; align-self: start; }
+  .split > .weight-strip { grid-column: 2 / -1; }
+}
+
+/* 차트 구간 재기 */
+.ln-span { position: absolute; top: 0; bottom: 24px; border-inline: 1px solid var(--sub); background: var(--read-surface); pointer-events: none; }
+.ln-span[hidden] { display: none; }
+@media (pointer: coarse) { .ln-tip[data-span]:not([hidden]) { display: grid !important; } } /* 휴대폰에서는 구간 값만 띄운다 */
+.ln-span[data-way="up"] { background: var(--up-wash); }
+.ln-span[data-way="down"] { background: var(--down-wash); }
+
+/* 관심가 접근 레일 */
+.near-rail { grid-column: 1 / -1; position: relative; display: block; height: 14px; margin-inline: 5px; }
+.near-rail::before { content: ""; position: absolute; inset: 6px 0 auto; height: 2px; border-radius: 1px; background: var(--line-strong); opacity: .5; }
+.near-rail::after { content: ""; position: absolute; right: 0; top: 2px; width: 2px; height: 10px; background: var(--warn); }
+.near-rail i { position: absolute; top: 2px; left: calc(var(--near, 0) * 100%); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--ink); }
+.near-key { margin: 6px 0 0; font-size: 12px; }
+
+/* 당겨서 새로 불러오기와 실제 단계 */
+html:not(.in-market) { overscroll-behavior-y: contain; }
+header.top { position: relative; margin-bottom: var(--pull, 0px); transition: margin-bottom .28s var(--glide); }
+header.top.is-pulling { transition: none; }
+.stage-line { position: absolute; left: var(--gut); right: var(--gut); bottom: -3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 3px; opacity: 0; transition: opacity .16s; pointer-events: none; }
+.stage-line:is([data-stage="pull"], [data-stage="requesting"], [data-stage="waiting"], [data-stage="done"]) { opacity: 1; }
+.stage-line i { border-radius: 2px; background: linear-gradient(var(--accent) 0 0) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong); }
+.stage-line[data-stage="pull"] i:first-child { --fill: calc(var(--pulled, 0) * 100%); }
+.stage-line:is([data-stage="waiting"], [data-stage="done"]) i:first-child, .stage-line[data-stage="done"] i { --fill: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage-line:not([data-stage="pull"]) i { transition: background-size .28s var(--glide); }
+}

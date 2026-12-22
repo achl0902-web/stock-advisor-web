@@ -11,6 +11,9 @@ import { homeOf, arrive, play, remember, goBackTo, bindNavigation, sourceOf, res
 import { finishAmountRolls, rememberAmounts } from "./asset-motion.js";
 import { showMarket, dropMarket, restoreMarketSpot } from "./market-host.js";
 import { closeSheet } from "./sheet.js";
+import { changedHoldings, forgetSeen } from "./asset-glance.js";
+import { bindPull, stageLine } from "./pull-refresh.js";
+import "./fold.js";
 import { bindPeek } from "./peek.js";
 
 const DEFAULT_REPO = "achl0902-web/stock-advisor";
@@ -167,7 +170,7 @@ function renderSetup(message) {
     if (booting) booting.finally(() => boot()); else boot();
   });
   document.getElementById("forget")?.addEventListener("click", () => {
-    settings.clear();
+    settings.clear(); forgetSeen();
     if (dropMarket()) return;
     Object.assign(state, { repo: null, model: null, strategy: null });
     setSync("연결 안 됨", "off");
@@ -177,8 +180,9 @@ function renderSetup(message) {
 
 /* ---------- 불러오기 ---------- */
 // 상태 점: busy는 깜빡임, off는 연결 안 됨·실패(회색)
-function setSync(text, dot = "") {
-  syncEl.innerHTML = `<i class="${dot}"></i>${esc(text)}`;
+// 지난 시간은 매초 바뀌므로 낭독 영역에서 빼고 화면에만 둔다
+function setSync(text, dot = "", timed = false) {
+  syncEl.innerHTML = `<i class="${dot}"></i><span>${esc(text)}${timed ? '<span data-elapsed aria-hidden="true"></span>' : ""}</span>`;
 }
 
 function syncModel(model) {
@@ -194,6 +198,7 @@ function syncModel(model) {
 // 새로 불러오기(Runner 수집 요청)는 판단 일지와 시장 화면이 같은 작업 하나를 함께 본다.
 // 게시가 확인된 시세판·평가 이력 한 쌍만 지금 보는 모델에 반영한다(판단 기록까지 다시 받지는 않는다).
 const ownerRefresh = createPublicationRefresh();
+const stages = stageLine(document.querySelector("header.top"));
 const viewerConfig = () => FAMILY ? shareSettings.load() : settings.load();
 let latestPair = null; // 이번 문서에서 확인한 가장 새 수집분. 느린 첫 읽기가 이보다 오래된 것을 덮지 않게 한다.
 function applyLatestPair(model, repo) {
@@ -204,9 +209,14 @@ function applyLatestPair(model, repo) {
   }
 }
 if (window.saShell) window.saShell.ownerRefresh = ownerRefresh;
-ownerRefresh.subscribe((status, docs) => {
+ownerRefresh.subscribe(paintRefresh);
+let refreshFrom = Infinity, lastRefresh = null; // 기록 읽기가 끝나 머리글을 다시 쓴 뒤에도 진행 중인 갱신을 이어 보인다
+function paintRefresh(status, docs, phase) {
+  lastRefresh = [status, docs, phase];
   const states = Object.values(status), isPending = states.some(item => item.state === "pending");
+  if (phase === "requesting" && !Object.values(status).some(item => item.state === "done")) refreshFrom = +state.model?.boardAt || 0;
   if (status.board?.state === "done") applyPair(docs.board);
+  stages.show(isPending ? phase === "waiting" ? "waiting" : "requesting" : states.some(item => item.state === "done") ? "done" : "");
   // Market publication can finish before the independent foreground repository read.
   // Apply the validated pair immediately, but only the read can end its pending header.
   if (!isPending && booting) {
@@ -214,10 +224,14 @@ ownerRefresh.subscribe((status, docs) => {
     syncEl.title = "저장소 기록을 불러오는 중이에요.";
     return;
   }
-  setSync(isPending ? "시장 데이터 갱신 중" : states.every(item => item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지",
-      isPending ? "busy" : "");
+  // 새 시세는 게시 확인이나 기록 읽기 중 먼저 끝난 쪽으로 들어온다. 어느 쪽이든 시작 때보다 새 시세일 때만 센다.
+  const changed = lastPath === "assets" && +state.model?.boardAt > refreshFrom ? changedHoldings() : 0;
+  const rows = changed ? ` · ${changed}종목 바뀜` : "";
+  setSync(isPending ? "시장 데이터 갱신 중" + rows : (states.every(item => item.state === "done") ? "시장 데이터 갱신 완료" : "일부 데이터 유지") + rows,
+      isPending ? "busy" : "", isPending);
+  if (isPending) stages.show(phase === "waiting" ? "waiting" : "requesting");
   syncEl.title = states.filter(item => item.state !== "pending").map(item => item.text).join(" · ") || "시세판·평가손익·국내외 히트맵을 확인 중이에요.";
-});
+}
 function applyPair(pair) {
   if (!pair || Date.parse(pair.snapshot.asof) <= Date.parse(latestPair?.snapshot.asof)) return;
   latestPair = pair;
@@ -312,7 +326,10 @@ async function boot() {
         view.innerHTML = `${note(e?.message || String(e))}<button class="btn" type="button" id="retry">다시 시도</button>`;
         document.getElementById("retry").addEventListener("click", boot);
       }
-    } finally { booting = null; }
+    } finally {
+      booting = null;
+      if (ownerRefresh.busy && lastRefresh && state.model) paintRefresh(...lastRefresh);
+    }
   })();
   return booting;
 }
@@ -383,6 +400,17 @@ document.getElementById("refresh").addEventListener("click", () => {
   });
 });
 document.getElementById("settings-link").innerHTML = icon("gear");
+let pulledFrom = null; // 당기기 전 상태 문구
+bindPull({
+  header: document.querySelector("header.top"), line: stages,
+  ready: () => KEEP.has(lastPath) && !!state.model && !booting && !ownerRefresh.busy && !document.querySelector(".sheet"),
+  start: () => document.getElementById("refresh").click(),
+  say: text => {
+    if (text == null) { if (pulledFrom != null) syncEl.innerHTML = pulledFrom; pulledFrom = null; return; }
+    pulledFrom ??= syncEl.innerHTML;
+    if (syncEl.textContent !== text) setSync(text);
+  },
+});
 document.addEventListener("visibilitychange", () => {
   // 오래 켜 두었다 다시 열면 새 커밋을 확인
   if (document.visibilityState === "visible" && state.model && Date.now() - state.loadedAt > 10 * 60 * 1000) boot();

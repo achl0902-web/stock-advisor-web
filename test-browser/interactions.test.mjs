@@ -1,0 +1,200 @@
+// 자산·오늘의 이어지는 조작: 마지막으로 본 뒤, 붙는 총액, 구간 재기, 시트 연결·넘김, 비중 막대, 당겨서 갱신, 접근 레일, 접힘, 모양 전환.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { mockProduction } from "./helpers/mock-production.mjs";
+
+async function stage(run, { reduced = "no-preference", options = {}, seen, path = "/log.html#/assets", family = false } = {}) {
+  const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin;
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: reduced });
+    const mock = await mockProduction(ctx, origin, { expanded: true, long: true, fullRoutes: true, f3Orders: true, ...options });
+    const p = await ctx.newPage(), errors = [];
+    p.on("pageerror", e => errors.push(String(e)));
+    if (seen) await p.addInitScript(v => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("sa:seen", JSON.stringify(v)); } }, seen);
+    await p.goto(origin + path);
+    await run(p, { mock, ctx, origin });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await server.close(); }
+}
+// WebKit에는 CDP가 없어 실제 TouchEvent를 만들어 보낸다. 브라우저 스크롤 판정은 실물 기기에서 확인한다.
+const drag = (p, selector, points) => p.evaluate(async ([selector, points]) => {
+  const target = document.querySelector(selector);
+  const send = (type, [x, y] = []) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    e.touches = x == null ? [] : [{ clientX: x, clientY: y, identifier: 1 }];
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  send("touchstart", points[0]);
+  let held = false;
+  for (const at of points.slice(1)) { held = send("touchmove", at) || held; await new Promise(r => setTimeout(r, 16)); }
+  window.finishDrag = () => send("touchend");
+  return held;
+}, [selector, points]);
+const line = (from, to, n = 8) => Array.from({ length: n + 1 }, (_, i) => from.map((v, k) => v + (to[k] - v) * i / n));
+
+for (const reduced of ["no-preference", "reduce"]) test(`마지막으로 본 평가액과의 차이는 실제 지금 값에서만 보이고 기준은 떠날 때 저장한다 (${reduced})`, { timeout: 60000 }, () => stage(async p => {
+  const note = p.locator("[data-since]");
+  await note.waitFor();
+  assert.match(await note.innerText(), /마지막으로 본 뒤 \+30원/);
+  assert.match(await note.innerText(), /입출금 포함/);
+  await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
+  assert.equal(await note.count(), 0, "본 적 없는 계좌 조합과는 비교하지 않는다");
+  await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
+  await note.waitFor();
+  await p.locator("[data-unit=USD]").evaluate(el => el.click());
+  await p.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("sa:seen")));
+  assert.equal(saved["bio+main"].v, 180);
+  assert.equal(saved["bio+main+pension"].v, 390);
+  await p.reload();
+  await p.locator("[data-actual-total]").waitFor();
+  assert.equal(await note.count(), 0, "같은 값이면 아무 말도 하지 않는다");
+}, { reduced, seen: { "bio+main": { v: 150, at: Date.parse("2026-12-01T03:00:00Z") } } }));
+
+test("총액이 화면 위로 나간 동안만 같은 금액의 띠가 남고 낭독·키보드 순서에는 들어가지 않는다", { timeout: 45000 }, () => stage(async p => {
+  const bar = p.locator("[data-asset-mini]"), total = p.locator("[data-actual-total]");
+  await total.waitFor();
+  assert.equal(await bar.evaluate(el => getComputedStyle(el).visibility), "hidden");
+  await p.locator(".holds").evaluate(el => el.scrollIntoView());
+  await p.waitForFunction(() => getComputedStyle(document.querySelector("[data-asset-mini]")).opacity === "1");
+  assert.equal(await bar.locator("b").innerText(), await total.innerText());
+  assert.deepEqual(await bar.evaluate(el => [el.tabIndex, el.getAttribute("aria-hidden")]), [-1, "true"]);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await bar.click();
+  await p.waitForFunction(() => scrollY < 2 && getComputedStyle(document.querySelector("[data-asset-mini]")).visibility === "hidden");
+}));
+
+test("차트를 길게 눌러 끌거나 Shift+방향키로 두 기록의 평가액 차이를 잰다", { timeout: 45000 }, () => stage(async p => {
+  const chart = p.locator(".asset-lens").first(), span = chart.locator(".ln-span"), tip = chart.locator(".ln-tip");
+  await chart.waitFor();
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox(), at = f => ({ pointerType: "touch", isPrimary: true, buttons: 1, clientX: box.x + 8 + (box.width - 16) * f, clientY: box.y + 90 });
+  await chart.dispatchEvent("pointerdown", at(0));
+  await chart.dispatchEvent("pointermove", at(.5));
+  await p.waitForTimeout(450);
+  assert.equal(await span.isVisible(), false, "바로 끌면 원래처럼 날짜만 읽는다");
+  await chart.dispatchEvent("pointerup", at(.5));
+  await chart.dispatchEvent("pointerdown", at(0));
+  await span.waitFor({ state: "visible" });
+  await chart.dispatchEvent("pointermove", at(1));
+  assert.match(await tip.innerText(), /^\+30원 \+20\.0%/);
+  assert.match(await tip.innerText(), /평가액 차이\(입출금 포함\)/);
+  await chart.dispatchEvent("pointerup", at(1));
+  assert.equal(await tip.isVisible(), true, "손을 떼도 결과를 읽을 수 있다");
+  assert.equal(await p.locator("[data-actual-total]").innerText(), "180원");
+  await chart.dispatchEvent("pointerdown", at(.2));
+  assert.equal(await span.isVisible(), false);
+  await chart.dispatchEvent("pointerup", at(.2));
+  await chart.focus();
+  await chart.press("Home");
+  for (let i = 0; i < 20; i++) await chart.press("Shift+ArrowRight");
+  assert.match(await p.locator(".ln-selected [data-span]").first().innerText(), /구간 \+30원 \+20\.0%/);
+  await chart.press("ArrowLeft");
+  assert.equal(await p.locator("[data-span]:not(.ln-tip)").count(), 0);
+}));
+
+for (const reduced of ["no-preference", "reduce"]) test(`시트는 누른 종목명에서 이어지고 옆으로 밀면 이웃 종목으로 넘어간다 (${reduced})`, { timeout: 60000 }, () => stage(async p => {
+  const first = p.locator(".hold-open").first();
+  await first.evaluate(el => el.scrollIntoView({ block: "center" }));
+  assert.equal(await p.evaluate(() => { document.querySelector(".hold-open").click(); return !!document.querySelector(".sheet-lift"); }), reduced !== "reduce");
+  await p.locator(".sheet-lift").waitFor({ state: "detached" });
+  const title = p.locator(".sheet-title h2");
+  await p.waitForFunction(() => getComputedStyle(document.querySelector(".sheet-title h2")).opacity === "1");
+  const name = await title.innerText();
+  await p.waitForTimeout(450);
+  assert.equal(await drag(p, ".sheet-body", line([300, 700], [180, 704])), true);
+  await p.evaluate(() => finishDrag());
+  await p.waitForFunction(n => document.querySelector(".sheet-title h2").textContent !== n, name);
+  assert.match(await p.locator(".sheet-steps span").innerText(), /^2 \//);
+  await drag(p, ".sheet-body", line([120, 700], [260, 700]));
+  await p.evaluate(() => finishDrag());
+  await p.waitForFunction(n => document.querySelector(".sheet-title h2").textContent === n, name);
+  await drag(p, ".sheet-body", line([120, 700], [260, 700]));
+  await p.evaluate(() => finishDrag());
+  assert.equal(await title.innerText(), name, "첫 종목에서는 더 넘어가지 않는다");
+  assert.equal(await p.locator(".sheet-body").evaluate(el => el.style.transform), "");
+  await drag(p, ".sheet-body", line([200, 700], [216, 640]));
+  await p.evaluate(() => finishDrag());
+  assert.equal(await title.innerText(), name, "세로로 읽는 동작은 종목을 바꾸지 않는다");
+}, { reduced }));
+
+for (const reduced of ["no-preference", "reduce"]) test(`비중 막대는 도넛과 같은 비율이고 도넛·정렬·목록을 그대로 둔다 (${reduced})`, { timeout: 45000 }, () => stage(async p => {
+  const toggle = p.locator("[data-weight-toggle]"), bars = p.locator("[data-weight-bar]");
+  await toggle.waitFor();
+  assert.ok((await toggle.boundingBox()).height >= 44);
+  assert.equal(await bars.first().isVisible(), false);
+  const text = await p.locator(".holds").innerText();
+  await toggle.click();
+  await p.waitForFunction(() => document.querySelector("[data-weights]").classList.contains("is-spread") && !document.querySelector("[data-weight-bar]").getAnimations().length);
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  const seen = await p.evaluate(() => {
+    const share = i => +document.querySelector(`[data-arc-index="${i}"]`).dataset.arcShare;
+    const all = [...document.querySelectorAll("[data-weight-bar]")].map(b => [b.getBoundingClientRect().width, share(b.dataset.weightBar)]);
+    const top = all.reduce((a, b) => b[1] > a[1] ? b : a);
+    return all.every(([w, s]) => Math.abs(w / top[0] - s / top[1]) < .02) && all.length;
+  });
+  assert.ok(seen >= 2);
+  assert.equal(await p.locator(".holds").innerText(), text);
+  assert.equal(await p.locator(".donut").isVisible(), true);
+  await toggle.click();
+  await p.waitForFunction(() => !document.querySelector("[data-weights]").classList.contains("is-spread"));
+}, { reduced }));
+
+test("당겨서 새로 불러오기는 충분히 당겼을 때 한 번만 요청하고 바뀐 종목 줄만 표시한다", { timeout: 60000 }, () => stage(async (p, { mock }) => {
+  await p.locator("[data-actual-total]").waitFor();
+  await p.waitForLoadState("networkidle");
+  const sync = p.locator("#sync"), before = await sync.innerText();
+  await drag(p, ".asset-header", line([200, 150], [202, 190]));
+  assert.match(await sync.innerText(), /당겨서 새로 불러오기/);
+  await p.evaluate(() => finishDrag());
+  assert.equal(await sync.innerText(), before);
+  assert.equal(mock.dispatched.length, 0, "조금 당기면 요청하지 않는다");
+  await p.evaluate(() => { // 짧은 표시를 놓치지 않게 생기는 순간을 적는다
+    window.marked = [];
+    new MutationObserver(() => window.marked.push(...[...document.querySelectorAll(".hold.is-changed")].map(x => x.dataset.peek)))
+      .observe(document.querySelector("#view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  });
+  await drag(p, ".asset-header", line([200, 150], [202, 260]));
+  assert.match(await sync.innerText(), /놓으면 새로 불러오기/);
+  await p.evaluate(() => finishDrag());
+  await p.waitForFunction(() => document.querySelector(".stage-line").dataset.stage === "waiting");
+  assert.equal(await p.locator("[data-elapsed]").getAttribute("aria-hidden"), "true", "매초 바뀌는 시간은 낭독하지 않는다");
+  await p.waitForFunction(() => window.marked?.length, null, { timeout: 15000 });
+  assert.deepEqual(await p.evaluate(() => [...new Set(window.marked)]), ["SYN-A"]);
+  await p.waitForFunction(() => /1종목 바뀜/.test(document.querySelector("#sync").textContent));
+  assert.equal(mock.dispatched.length, 1);
+  await p.locator("[data-compare-key=pension]").evaluate(el => el.click());
+  assert.equal(await p.locator(".hold.is-changed").count(), 0, "계좌 변경은 시세 변화로 표시하지 않는다");
+}, { options: { onPublish: s => { s.watch.find(x => x.code === "SYN-A").last = 171; } } }));
+
+test("접근 레일의 점은 관심가까지 남은 비율과 같고, 펼침은 열린 만큼 되돌아 닫힌다", { timeout: 60000 }, () => stage(async p => {
+  const box = p.locator(".return-bridge"), summary = box.locator("summary");
+  await summary.waitFor();
+  await summary.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const shut = await box.evaluate(el => el.offsetHeight);
+  await summary.click();
+  assert.equal(await box.evaluate(el => el.open), true, "내용은 바로 열린다");
+  await p.waitForFunction(() => !document.querySelector(".return-bridge").getAnimations().length);
+  assert.ok(await box.evaluate(el => el.offsetHeight) > shut);
+  await summary.press("Enter");
+  await p.waitForFunction(() => !document.querySelector(".return-bridge").open);
+  assert.equal(await box.evaluate(el => el.offsetHeight), shut);
+  await summary.click(); await summary.click(); await summary.click();
+  await p.waitForFunction(() => !document.querySelector(".return-bridge").getAnimations().length);
+  assert.equal(await box.evaluate(el => el.open && !el.hasAttribute("data-folding")), true, "빠르게 눌러도 마지막 선택으로 끝난다");
+  await p.locator("#tabbar a[data-tab=today]").click();
+  const rail = p.locator(".near-rail").first();
+  await rail.waitFor();
+  const { near, text } = await rail.evaluate(el => ({ near: +el.style.getPropertyValue("--near"), text: el.closest("a").querySelector(".today-result").textContent }));
+  assert.ok(Math.abs((1 - near) * 20 - parseFloat(text)) < .06, text);
+}));
+
+for (const reduced of ["no-preference", "reduce"]) test(`화면 모양은 바로 저장되고 전환 표식을 남기지 않는다 (${reduced})`, { timeout: 45000 }, () => stage(async p => {
+  await p.locator("[data-actual-total]").waitFor();
+  await p.locator(".theme-btn").first().click();
+  await p.locator('.theme-menu [data-palette="silver"]').first().click();
+  await p.waitForFunction(() => document.documentElement.dataset.palette === "silver" && !document.documentElement.hasAttribute("data-look-change"));
+  assert.equal(await p.evaluate(() => localStorage.getItem("sa:theme")), "silver");
+}, { reduced }));
