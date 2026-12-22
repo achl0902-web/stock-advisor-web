@@ -231,6 +231,37 @@ test("새 시세로 바뀐 종목에만 이전 값이 남았다 사라지고 금
   assert.equal((await place()).clash, false);
 }, { options: { onPublish: s => { s.watch.find(x => x.code === "SYN-A").last = 171; } } }));
 
+// 두 계좌가 모두 늦으면 지난 기록으로 목록이 보이고, 한 계좌만 늦으면 기준일이 엇갈려 목록을 보류한다.
+for (const [codes, reduced] of [[["SYN-A", "SYN-C"], "no-preference"], [["SYN-A"], "no-preference"], [["SYN-A", "SYN-C"], "reduce"]]) test(`새 종가가 확인된 종목만 날짜 밑줄이 이어졌다 사라진다 (${codes.join("·")}, ${reduced})`, { timeout: 60000 }, () => stage(async p => {
+  const row = p.locator('.hold[data-peek="SYN-A"]'), late = p.locator(".is-late"), peeks = l => l.evaluateAll(all => all.map(x => x.closest(".hold").dataset.peek).sort());
+  await p.locator(".price-status.error").waitFor();
+  await p.waitForLoadState("networkidle");
+  if (codes.length > 1) {
+    assert.deepEqual(await peeks(late), codes);
+    assert.match(await late.first().innerText(), /^지연 종가 /);
+    assert.equal(await late.first().evaluate(el => { const w = document.createElement("i"); w.style.color = "var(--warn)"; el.append(w); const warn = getComputedStyle(w).color; w.remove(); const c = getComputedStyle(el); return c.textDecorationStyle === "dotted" && c.color === warn; }), true);
+  } else assert.equal(await row.count(), 0);
+  await drag(p, ".asset-header", line([200, 150], [202, 260]));
+  await p.evaluate(() => finishDrag());
+  await p.locator(".price-status.error").waitFor({ state: "detached", timeout: 20000 });
+  await row.waitFor();
+  assert.equal(await late.count(), 0);
+  const settled = p.locator(".is-settled"), height = await row.evaluate(el => el.offsetHeight);
+  assert.equal(await settled.count(), 0, "보일 때까지 기다린다");
+  await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+  if (reduced === "reduce") { await p.waitForTimeout(400); assert.equal(await settled.count(), 0); return; }
+  await settled.first().waitFor();
+  assert.deepEqual(await peeks(settled), codes, "늦었던 종목에만 나온다");
+  assert.match(await settled.first().innerText(), /종가 /);
+  assert.deepEqual(await settled.evaluateAll(all => all.filter(x => { const a = x.getBoundingClientRect(), b = x.closest(".hold").getBoundingClientRect(); return a.height > 24 || a.width < 40 || a.right > b.right + .5 || a.bottom > b.bottom + .5; }).length), 0, "날짜가 한 줄로 자기 줄 안에 선다");
+  assert.equal(await row.evaluate(el => el.offsetHeight), height, "표시가 줄 높이를 바꾸지 않는다");
+  await p.waitForFunction(() => !document.querySelector(".is-settled"), null, { timeout: 5000 });
+  assert.equal(await row.evaluate(el => el.offsetHeight), height);
+}, { reduced, options: {
+  configureBoard: b => { const s = b["market--snapshot.json"]; s.stale_quotes = s.watch.filter(x => codes.includes(x.code)).map(x => ({ sym: x.yf || x.code, date: x.date, expected: "2026-12-04" })); },
+  onPublish: s => { s.stale_quotes = []; },
+} }));
+
 test("접근 레일의 점은 관심가까지 남은 비율과 같고, 펼침은 열린 만큼 되돌아 닫힌다", { timeout: 60000 }, () => stage(async p => {
   const box = p.locator(".return-bridge"), summary = box.locator("summary");
   await summary.waitFor();

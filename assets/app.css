@@ -1163,6 +1163,16 @@ html.family .no-token .tabbar { display: grid; }
 .hold-was { position: absolute; color: var(--sub); font-size: 13px; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; pointer-events: none; }
 .hold-was.is-above { font-size: 12px; line-height: 1; transform: translateY(-100%); }
 
+/* 날짜가 늦은 종가는 점선 밑줄, 확인되면 실선으로 이어졌다 사라진다 */
+.asset-holdings .hold-sub .price-date.is-late { color: var(--warn); font-weight: 600; text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .asset-holdings .price-date.is-settled { position: relative; width: fit-content; margin-left: auto; }
+  .asset-holdings .hold .price-date.is-settled.is-common { position: absolute; right: 0; bottom: 3px; margin: 0; width: max-content; height: auto; white-space: nowrap; overflow: visible; clip-path: none; line-height: 1; animation: date-rest 1.4s linear both; animation-delay: calc(var(--spent, 0ms) * -1); }
+  .price-date.is-settled::after { content: ""; position: absolute; inset: auto 0 -2px; height: 1.5px; background: var(--ink); transform-origin: 0 50%; animation: date-line 1.4s linear both; animation-delay: calc(var(--spent, 0ms) * -1); }
+}
+@keyframes date-line { 0% { transform: scaleX(0); animation-timing-function: var(--glide); } 20%, 62% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes date-rest { 0%, 62% { opacity: 1; } 100% { opacity: 0; } }
+
 /* 비중 띠와 종목별 막대 */
 .weight-strip { display: grid; gap: 4px; width: 100%; grid-column: 1 / -1; }
 .weight-strip button { justify-self: end; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; }

@@ -3,7 +3,7 @@ import { bindAllocation, bindWeights, weightStrip, animateGiftBasis, giftCompari
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
 import { snapshotAmounts, rollAmounts, finishAmountRolls, stopWatchingAmounts } from "./asset-motion.js";
-import { lastSeen, noteSeen, markChanged, miniBar, syncMini } from "./asset-glance.js";
+import { lastSeen, noteSeen, markChanged, noteLate, miniBar, syncMini } from "./asset-glance.js";
 import { valuationDepth, bridgeFigure } from "./performance-visuals.js";
 import { snapshotLine, moveLine } from "./chart-motion.js";
 import { slide } from "./slide.js";
@@ -642,6 +642,7 @@ function reorderHoldings(select) {
     holdMotion.set(node, motion);
   }
 }
+const priceDate = (v, q, commonDay) => v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date${q.invalid ? " is-late" : q.barDate === commonDay ? " is-common" : ""}">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
 function holdBlock(v) {
   const { a } = v, m = state.model;
   const safe = a.safe_assets || {};
@@ -665,7 +666,10 @@ function holdBlock(v) {
     .sort((a, b) => holdingRank(holdingOrder, a, b));
   const rows = ranked.map(({r: { h, q, value, pl, weight }, i, return: ret}) => {
     const unit = h.market === "CRYPTO" ? h.symbol : "주";
-    const priceDay = v.on && q ? `<small class="price-date">${q.barDate ? "실제 종가 " + esc(q.barDate) + (q.barDate !== v.on ? " · 이전 거래일" : "") : "실제 종가일 미확인" + (q.slotDate ? " · 평가 기록 " + esc(q.slotDate) : "")}</small>` : q?.barDate ? `<small class="price-date${!q.invalid && q.barDate === commonDay ? " is-common" : ""}">${q.invalid ? "지연 종가" : q.source === "KIS" ? "KIS 종가" : "종가"} ${esc(dayText(q.barDate))}</small>` : q?.at ? `<small class="price-date">확인 ${esc(dateLabel(q.at))}</small>` : "";
+    // 늦은 시세 때문에 지난 평가 기록으로 대신 보일 때도, 어느 종목이 언제 종가에 멈췄는지는 그 줄에서 알린다
+    const latest = v.fallbackWorthDate ? m.quotes[h.symbol] : null;
+    const lateDay = latest?.invalid && latest.barDate ? `<small class="price-date is-late">지연 종가 ${esc(dayText(latest.barDate))}</small>` : "";
+    const priceDay = lateDay && q?.barDate === latest.barDate ? lateDay : lateDay + priceDate(v, q, commonDay);
     return `<li class="hold" data-hold-index="${i}" data-hold-value="${Number.isFinite(value) ? value : ""}" data-hold-return="${Number.isFinite(ret) ? ret : ""}"${window.saFamily ? "" : ` data-peek="${esc(h.symbol)}"`}>
       <div class="hold-top"><b>${swatch(i)}${window.saFamily ? esc(m.names[h.symbol] || h.symbol) : `<button type="button" class="hold-open" aria-haspopup="dialog">${esc(m.names[h.symbol] || h.symbol)}</button>`}${safe[h.symbol] ? `<span class="tag">안전자산</span>` : ""}${h.leverage > 1 ? `<span class="tag">${h.leverage}배</span>` : ""}</b><span class="fig">${amt(value,v.fx)}<small>${!v.compositionUnavailable && weight != null ? nf(1).format(weight) + "%" : ""}</small></span></div>
       <div class="hold-sub"><span>${qtyText(h.qty, unit)}${h.avg_price ? `, 평단 ${money(h.avg_price, h.currency)}` : ""}</span><span>${q?.price != null ? `<span class="fig">${money(q.price, h.currency)}</span>${pl != null ? ` <b class="fig tone-${tone(pl)}">${figure("holding-return", pct(pl))}</b>` : ""}${priceDay}` : "시세 없음"}</span></div>${weightBar(i)}
@@ -908,7 +912,9 @@ function renderGroup() {
   const seen = !usd() && comparableNow(shownNow) ? lastSeen(seenScope(keys)) : null;
   if (seen && !before.has("value")) before.set("value", krwShort(seen.v)); // 다시 열면 지난번 본 값에서 바뀐 자리만 굴린다
   view.innerHTML=`${miniBar()}<div class="accounts">${accountPanel(shownNow,keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
-  if (!shownNow.on) markChanged(view, before, state.model.boardAt);
+  const late = fam || asOfIdx() != null ? [] : keys.flatMap(k => state.model.accounts[k]?.holdings || []).map(h => h.symbol).filter(s => state.model.quotes[s]?.invalid && state.model.quotes[s].barDate);
+  if (late.length) noteLate(late);
+  else if (!shownNow.on) markChanged(view, before, state.model.boardAt);
   bindAllocation(view.querySelector("[data-hold]"));
   bindWeights(view.querySelector("[data-hold]"));
   view.querySelector("[data-hold]").addEventListener("change", e => {
