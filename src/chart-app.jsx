@@ -19,6 +19,7 @@ import { MarketRefresh, PublicationStatus } from "./market-refresh-capsule.jsx";
 // 시세 공급자와 GitHub 저장소 통신은 화면 컴포넌트와 분리한다.
 import { BoardDatafeed, buildRegistry, pricePrecision } from "./board-datafeed.js";
 import { GithubBoard, readGithubConfig } from "./github-board.js";
+import { staleQuoteNotice } from "../assets/freshness.js";
 import { shouldAutoCollect, historyIsPrevious } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 import { activePlanLines } from "../assets/plan-lines.js";
@@ -1009,7 +1010,7 @@ function StockBoardApp() {
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
-          : `최신 거래일의 종가를 받지 못한 종목 ${t.stale_quotes.length}건: ${t.stale_quotes.map(x => `${x.sym} ${x.date || "미확인"} (필요 ${x.expected || "미확인"})`).join(" · ")}. 기존 가격은 최신 시세가 아닙니다.`,
+          : staleQuoteNotice(t.stale_quotes, formatUpdateTime(t.asof)),
       }),
       jsxs("div", {
         className: "main",

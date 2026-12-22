@@ -70,3 +70,9 @@ test("미국 현지 시세일, 정규장·장전·야간 관측의 날짜 순서
   const overnight={...pre,session:"overnight",asof:"2026-12-16T20:55:00-05:00"};
   assert.equal(trustedQuote({...item,extended:overnight},{},nyEvening).layer.change,2);
 });
+
+test("서머타임 아침에도 런던 날짜의 환율을 미래 가격으로 숨기지 않는다",()=>{
+  const fx={kind:"macro",country:"GL",sym:"KRW=X",last:1340,chg:.1,macro:{date:"2027-06-02"}};
+  assert.equal(trustedQuote(fx,{},Date.parse("2027-06-01T23:30:00Z")).last,1340);
+  assert.equal(trustedQuote(fx,{},Date.parse("2027-06-01T22:30:00Z")).last,null);
+});

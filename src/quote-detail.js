@@ -33,7 +33,8 @@ const quoteTime=value=>typeof value==="string" && TIMED.test(value) && priceDay(
 const sourceText=value=>typeof value==="string" && value.trim() ? value.trim() : "출처 미표기";
 const days = new Map();
 function observedDay(now,country){
-  const zone=({US:"America/New_York",KR:"Asia/Seoul",JP:"Asia/Tokyo",CRYPTO:"Asia/Seoul"})[country]??"UTC";
+  // 환율 일봉 날짜는 런던 기준이라 서머타임에는 UTC보다 한 시간 먼저 바뀐다.
+  const zone=({US:"America/New_York",KR:"Asia/Seoul",JP:"Asia/Tokyo",CRYPTO:"Asia/Seoul"})[country]??"Europe/London";
   if(!days.has(zone)) days.set(zone,new Intl.DateTimeFormat("en",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}));
   const parts=days.get(zone).formatToParts(now);
   return ["year","month","day"].map(type=>parts.find(x=>x.type===type)?.value).join("-");
