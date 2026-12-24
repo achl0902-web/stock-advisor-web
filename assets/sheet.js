@@ -178,7 +178,8 @@ export function closeSheet({ silent = false, ms = 260, ease = EASE, popped = fal
   const refocus = () => { if (!silent && s.from?.isConnected) (s.from.querySelector(".hold-open") || s.from).focus({ preventScroll: true }); };
   if (silent) { finish(); return; }
   s.dialog.style.pointerEvents = "none";
-  slide(away(s.modal), { ms, ease, shade: 0 }).then(() => { if (sheet === s) finish(); refocus(); });
+  if (s.modal) { s.dialog.inert = true; s.dialog.close(); s.dialog.show(); } // 내려가는 동안에도 뒤 화면을 바로 누를 수 있게 잠금부터 푼다
+  slide(away(s.modal), { ms, ease, shade: 0 }).then(() => { if (sheet === s) { finish(); refocus(); } });
 }
 // 분할 화면 등으로 옆 칸이 사라지면 좁은 폭으로 잘라내는 대신 선택 행으로 돌아간다.
 wide.addEventListener("change", () => { if (!wide.matches && sheet && !sheet.modal) closeSheet({ ms: 0 }); });
@@ -199,8 +200,9 @@ function drag(s) {
   const settle = () => {
     const x = side; side = 0;
     for (const el of pages()) {
+      const opacity = el.style.opacity || 1;
       el.style.transform = ""; el.style.opacity = "";
-      if (x && !calm.matches) el.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], { duration: 200, easing: EASE });
+      if (x && !calm.matches) el.animate([{ transform: `translateX(${x}px)`, opacity }, { transform: "none", opacity: 1 }], { duration: 200, easing: EASE });
     }
   };
   const move = y => {

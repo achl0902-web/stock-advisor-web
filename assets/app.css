@@ -144,6 +144,7 @@ html.family #settings-link[hidden] { display: none; }
 .hero-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; text-decoration: none; }
 .hero-id { display: grid; gap: 4px; min-width: 0; }
 .hero-when { font-size: 13px; color: var(--sub); }
+.hero h1:focus { outline: none; }
 .hero h1 { font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 16px; }
 .hero-meta > b { font-weight: 700; }
@@ -918,7 +919,8 @@ details.rung { display: block; }
 .log-sentence { font: var(--type-hero); letter-spacing: var(--type-hero-spacing); margin: 10px 0 4px; color: var(--ink); text-wrap: balance; word-break: keep-all; }
 .log-sentence.unscored { font: var(--type-secondary); color: var(--sub); margin: 0; }
 .log-sentence-sub { margin: 0 0 4px; color: var(--sub); font: var(--type-secondary); }
-.log-sentence-sub a { color: inherit; text-underline-offset: 3px; }
+.log-sentence-sub a { position: relative; color: inherit; text-underline-offset: 3px; }
+.log-sentence-sub a::after { content: ""; position: absolute; inset: -14px -8px; } /* 문장 속 링크도 누르는 자리는 44px */
 .log-search { position: relative; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .log-search .ic { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); color: var(--sub); pointer-events: none; }
 .log-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

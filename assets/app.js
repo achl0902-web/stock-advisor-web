@@ -119,6 +119,7 @@ function route({ keep = false } = {}) {
     }
     scrollTo(0, move.y);
     restoreSource(move.source);
+    if (move.kind === "push") view.querySelector(".run .hero h1")?.focus({ preventScroll: true }); // 새로 연 화면의 제목부터 읽고 옮겨 다니게 한다
   };
   const detailIdentity = () => ({ title:view.querySelector(".run .hero h1"), symbol:view.querySelector(".run [data-record-symbol]") });
   play(move.kind, draw, {

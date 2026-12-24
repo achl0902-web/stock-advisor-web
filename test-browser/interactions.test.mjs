@@ -336,3 +336,60 @@ test("머리글은 네 탭에서 같은 자리·같은 문구이고 시장에서
   await p.locator('header.top[data-stage="waiting"]').waitFor();
   assert.equal(mock.dispatched.length, 1);
 }));
+
+test("시트가 내려가는 동안 누른 다음 종목이 바로 열리고 뒤로 가기는 한 번에 닫는다", { timeout: 60000 }, () => stage(async p => {
+  const rows = p.locator(".hold-open");
+  await rows.first().click();
+  const first = await p.locator(".sheet-title h2").textContent();
+  await p.waitForFunction(() => !document.querySelector(".sheet-panel").getAnimations().length);
+  // 닫힘이 끝나기 전의 순간을 붙잡아, 뒤 화면이 이미 눌리는 상태인지 본다
+  const free = await p.evaluate(async () => {
+    document.querySelector(".sheet-x").click();
+    await new Promise(r => setTimeout(r, 60));
+    const next = document.querySelectorAll(".hold-open")[1];
+    next.scrollIntoView({ block: "center" });
+    const box = next.getBoundingClientRect(), hit = document.elementFromPoint(box.left + 12, box.top + box.height / 2);
+    const closing = !!document.querySelector("dialog.sheet"), reach = next.closest(".hold").contains(hit);
+    next.click();
+    return { closing, reach, modal: document.querySelectorAll("dialog.sheet:modal").length, count: document.querySelectorAll("dialog.sheet").length };
+  });
+  assert.deepEqual(free, { closing: true, reach: true, modal: 1, count: 1 });
+  assert.notEqual(await p.locator(".sheet-title h2").textContent(), first);
+  await p.goBack();
+  await p.waitForFunction(() => !document.querySelector("dialog.sheet"));
+  assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll(".hold-open")[1]), true, "초점은 마지막으로 연 줄로 돌아온다");
+}));
+
+test("시장 차트를 접으면 누른 관심종목 줄로 돌아오고 히트맵은 탭 바로 아래에 놓인다", { timeout: 60000 }, () => stage(async p => {
+  await p.locator("#tabbar a[data-tab=sise]").click();
+  await p.locator(".chart-open").click();
+  assert.equal(await p.evaluate(() => document.activeElement.className), "chart-close");
+  await p.locator(".chart-close").click();
+  assert.equal(await p.evaluate(() => document.activeElement.className), "chart-open");
+  const row = p.locator(".w-row").nth(1);
+  await p.evaluate(() => scrollTo(0, 240));
+  const top = () => row.evaluate(el => el.getBoundingClientRect().top), before = await top();
+  await row.evaluate(el => el.click());
+  await p.locator(".chart-close").waitFor();
+  assert.ok(await top() > before + 200, "차트가 줄 위에 펼쳐진다");
+  await p.locator(".chart-close").evaluate(el => el.click());
+  assert.ok(Math.abs(await top() - before) < 2, "접으면 줄이 누를 때의 높이로 돌아온다");
+  assert.equal(await row.evaluate(el => el === document.activeElement && el.getAttribute("aria-current") === "true"), true);
+  await p.locator(".seg-wide button").nth(2).click();
+  const [seg, heat, context] = await Promise.all([".seg-wide", ".heat", ".market-context"].map(s => p.locator(s).evaluate(el => el.getBoundingClientRect().top)));
+  assert.ok(seg < heat && heat < context, JSON.stringify({ seg, heat, context }));
+}, { reduced: "reduce" }));
+
+test("기록을 열면 초점이 제목으로 가고, 동작 줄이기는 시장 탭의 표시선에도 적용된다", { timeout: 60000 }, () => stage(async p => {
+  await p.locator("#tabbar a[data-tab=sise]").click();
+  await p.locator(".selected-price").waitFor();
+  const quiet = await p.locator("#tabbar a[data-tab=sise]").evaluate(el => ["::before", "::after"].map(s => getComputedStyle(el, s).animationName).concat(getComputedStyle(el.parentElement, "::before").transitionDuration));
+  assert.deepEqual(quiet.slice(0, 2), ["none", "none"]);
+  await p.locator("#tabbar a[data-tab=log]").click();
+  const link = p.locator(".log-sentence-sub a");
+  const reach = await link.evaluate(el => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.bottom + 12) === el; });
+  assert.equal(reach, true, "문장 속 링크도 44px 높이에서 눌린다");
+  await p.locator("#view .rr").first().click();
+  await p.locator(".run .hero h1").waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement.matches(".run .hero h1")), true);
+}, { reduced: "reduce" }));
