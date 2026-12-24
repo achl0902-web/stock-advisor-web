@@ -178,18 +178,11 @@ export function closeSheet({ silent = false, ms = 260, ease = EASE, popped = fal
   const refocus = () => { if (!silent && s.from?.isConnected) (s.from.querySelector(".hold-open") || s.from).focus({ preventScroll: true }); };
   if (silent) { finish(); return; }
   s.dialog.style.pointerEvents = "none";
-  if (s.modal) { // 내려가는 동안에도 뒤 화면을 바로 누를 수 있게 잠금부터 푼다
-    const x = scrollX, y = scrollY;
-    s.dialog.inert = true; s.dialog.close(); s.dialog.show();
-    refocus(); scrollTo({ left: x, top: y, behavior: "instant" }); // Safari는 close()가 초점을 돌려주며 그 줄까지 화면을 옮긴다
+  if (s.modal) { // 내려가는 동안에도 뒤 화면을 바로 누를 수 있게 잠금부터 풀고, 그림만 남긴다. show()는 초점과 화면을 옮기므로 쓰지 않는다.
+    s.dialog.inert = true; s.dialog.close(); s.dialog.style.display = "block";
+    refocus();
   }
-  slide(away(s.modal), { ms, ease, shade: 0 }).then(() => {
-    if (sheet !== s) return;
-    const moved = s.modal && document.activeElement !== document.body && !s.dialog.contains(document.activeElement), x = scrollX, y = scrollY;
-    finish();
-    if (!moved) refocus();
-    if (s.modal && scrollY !== y) scrollTo({ left: x, top: y, behavior: "instant" });
-  });
+  slide(away(s.modal), { ms, ease, shade: 0 }).then(() => { if (sheet === s) { finish(); if (!s.modal) refocus(); } });
 }
 // 분할 화면 등으로 옆 칸이 사라지면 좁은 폭으로 잘라내는 대신 선택 행으로 돌아간다.
 wide.addEventListener("change", () => { if (!wide.matches && sheet && !sheet.modal) closeSheet({ ms: 0 }); });
