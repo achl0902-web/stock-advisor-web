@@ -231,16 +231,16 @@ test("새 시세로 바뀐 종목에만 이전 값이 남았다 사라지고 금
   assert.equal((await place()).clash, false);
 }, { options: { onPublish: s => { s.watch.find(x => x.code === "SYN-A").last = 171; } } }));
 
-// 두 계좌가 모두 늦으면 지난 기록으로 목록이 보이고, 한 계좌만 늦으면 기준일이 엇갈려 목록을 보류한다.
+// 두 계좌가 모두 늦든 한 계좌만 늦든 같은 날 기록으로 맞춘 목록이 보이고, 지연 표시는 늦은 종목에만 붙는다.
 for (const [codes, reduced] of [[["SYN-A", "SYN-C"], "no-preference"], [["SYN-A"], "no-preference"], [["SYN-A", "SYN-C"], "reduce"]]) test(`새 종가가 확인된 종목만 날짜 밑줄이 이어졌다 사라진다 (${codes.join("·")}, ${reduced})`, { timeout: 60000 }, () => stage(async p => {
   const row = p.locator('.hold[data-peek="SYN-A"]'), late = p.locator(".is-late"), peeks = l => l.evaluateAll(all => all.map(x => x.closest(".hold").dataset.peek).sort());
   await p.locator(".price-status.error").waitFor();
   await p.waitForLoadState("networkidle");
-  if (codes.length > 1) {
-    assert.deepEqual(await peeks(late), codes);
-    assert.match(await late.first().innerText(), /^지연 종가 /);
-    assert.equal(await late.first().evaluate(el => { const w = document.createElement("i"); w.style.color = "var(--warn)"; el.append(w); const warn = getComputedStyle(w).color; w.remove(); const c = getComputedStyle(el); return c.textDecorationStyle === "dotted" && c.color === warn; }), true);
-  } else assert.equal(await row.count(), 0);
+  assert.deepEqual(await peeks(late), codes);
+  assert.match(await late.first().innerText(), /^지연 종가 /);
+  assert.equal(await late.first().evaluate(el => { const w = document.createElement("i"); w.style.color = "var(--warn)"; el.append(w); const warn = getComputedStyle(w).color; w.remove(); const c = getComputedStyle(el); return c.textDecorationStyle === "dotted" && c.color === warn; }), true);
+  assert.match(await p.locator("[data-actual-basis]").innerText(), /이력 대체/, "현재 값과 섞지 않고 같은 날 이력임을 밝힌다");
+  assert.notEqual(await p.locator("[data-actual-total]").innerText(), "–");
   await drag(p, ".asset-header", line([200, 150], [202, 260]));
   await p.evaluate(() => finishDrag());
   await p.locator(".price-status.error").waitFor({ state: "detached", timeout: 20000 });

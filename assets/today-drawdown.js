@@ -43,7 +43,7 @@ function table(m) {
 
 export function drawdownBody(m, width) {
   const c = m.cur;
-  return `<div class="dd-now"><b class="fig">${pc(c.now)}</b><span>${md(c.peak)} 고점 이후 ${c.days}거래일 · 최저 ${pc(c.low)} · ${md(c.last)} 종가</span></div>
+  return `<div class="dd-now"><b class="fig">${pc(c.now)}</b><span>${md(c.peak)} 고점 이후 ${c.days}거래일 · 최저 ${pc(c.low)} · ${md(c.last)} 가격</span></div>
     <p class="dd-lede">같은 ${c.days}일째 깊이는 ${esc(m.similar.map(e => e.label).join("·"))} 때와 가장 비슷합니다.</p>
     <figure class="dd-figure"><div data-dd-chart>${chart(m, width)}</div>${legend(m)}</figure>
     ${table(m)}`;

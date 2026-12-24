@@ -2,7 +2,7 @@ import { createPublicationRefresh } from "./publication.js";
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
-import { state, loadModel, loadAssetModel, adoptMarketSnapshot, FIRST_PAGE } from "./store.js";
+import { state, loadModel, loadAssetModel, adoptMarketSnapshot, FIRST_PAGE, noBoardText } from "./store.js";
 import { view, esc, ago, icon, sealChars, note } from "./ui.js";
 import { renderRuns, renderScore, renderRun } from "./view-log.js";
 import { renderToday } from "./view-today.js";
@@ -162,8 +162,7 @@ function renderSetup(message) {
     const token = String(f.get("token")).trim();
     if (!owner || !repo || !token) return;
     settings.save({ owner, repo, token });
-    Object.assign(state,{repo:null,model:null,strategy:null});
-    lastPath = null; kept.clear();
+    forgetModel();
     const start = "#/assets";
     if (location.hash !== start) location.hash = start;
     if (dropMarket()) return;
@@ -172,7 +171,7 @@ function renderSetup(message) {
   document.getElementById("forget")?.addEventListener("click", () => {
     settings.clear(); forgetSeen();
     if (dropMarket()) return;
-    Object.assign(state, { repo: null, model: null, strategy: null });
+    forgetModel();
     setSync("연결 안 됨", "off");
     renderSetup("토큰을 지웠습니다.");
   });
@@ -194,10 +193,11 @@ function paintTop() {
   top.show({
     refresh: lastRefresh, paintedAt: market?.snapshot.asof, reading: !!booting || !!market?.busy,
     late: late ? FAMILY ? "일부 시세 지연" : `시세 ${late}건 지연` : "",
-    rest: at ? `${stampText(at)} 수집` : "시세 수집 이력 없음",
+    rest: at ? `${stampText(at)} 수집` : noBoardText(model),
     suffix: changed ? ` · ${changed}종목 바뀜` : "",
     notes: [
       ...(shot ? collectedRows(shot) : [at && `시세 수집 ${stampText(at)}`]),
+      !at && model?.boardError,
       model?.head && `판단 기록 ${ago(new Date(model.head.date))}`,
       delayed.length && (FAMILY ? "일부 종목의 시세 날짜가 지연됐습니다." : `지연 종목: ${delayed.map(x => `${x.sym} ${x.date || "가격 없음"}(기준 ${x.expected || "확인 불가"})`).join(", ")}`),
     ],
@@ -274,6 +274,11 @@ let booting = null;
 const loadingView = text => `<div class="loading">${sealChars(["읽", "는", "중", "…"], "flat", "불러오는 중")}<p class="hint" id="progress">${esc(text)}</p></div>`;
 // 가족 보기 연결. 토큰은 개인 보기와 같은 세 저장소 권한이 필요하고(새로 불러오기는 Actions 쓰기),
 // 화면에는 주 계좌·비트코인 자산과 시장만 보여 준다. GitHub 권한 자체가 줄어들지는 않는다.
+// 연결을 바꾸거나 지우면 이미 읽은 자산도 이 화면에서 비운다.
+function forgetModel() {
+  Object.assign(state, { repo: null, model: null, strategy: null });
+  latestPair = null; lastPath = null; kept.clear();
+}
 function shareUnavailable(message = "") {
   setSync("공유 데이터 없음", "off");
   const had = !!shareSettings.load();
@@ -291,9 +296,16 @@ function shareUnavailable(message = "") {
     if (!token) return;
     shareSettings.save(token);
     document.getElementById("settings-link").hidden = false;
-    boot();
+    forgetModel();
+    if (location.hash !== "#/assets") location.hash = "#/assets"; // 설정에서 넣어도 연결 뒤에는 자산이 열린다
+    if (booting) booting.finally(() => boot()); else boot();
   });
-  view.querySelector("#share-forget")?.addEventListener("click", () => { shareSettings.clear(); shareUnavailable(); });
+  view.querySelector("#share-forget")?.addEventListener("click", () => {
+    shareSettings.clear();
+    forgetModel();
+    setSync("연결 안 됨", "off");
+    shareUnavailable();
+  });
 }
 async function boot() {
   if (booting) return booting;
