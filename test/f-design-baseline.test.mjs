@@ -15,7 +15,7 @@ function fixture(options) {
   return {
     headOnly: async () => "synthetic-head", index: async () => "synthetic-head",
     list: () => [], has: () => false,
-    raw: async path => read(raw, path), json: async path => read(raw, path),
+    raw: async path => read(raw, path), usePack: async () => {}, json: async path => read(raw, path),
     board: async (path, pick) => read(board, path, pick),
   };
 }

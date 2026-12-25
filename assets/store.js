@@ -249,6 +249,7 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
     repo.json("config/open_orders.json"),
     repo.board("market--snapshot.json", pickBoard),
     repo.board("networth--history.json"),
+    repo.usePack("reports/runs_pack.json"),
   ]);
   // 비트코인 숨김이면 코인 판단도 기록·성적에서 뺀다
   const syms = cryptoHidden() ? cryptoSymbols(accounts) : new Set();
