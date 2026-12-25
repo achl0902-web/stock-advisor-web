@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 
 // CI WebKit 실측(초). 목록에 없는 파일은 10초로 본다. 틀려도 빠지는 검사는 없고 묶음 길이만 달라진다.
 const SECONDS = {
-  "continuity": 80, "interactions": 70, "f-journeys": 55, "f3-mutation": 50, "production-layout": 50,
+  "continuity": 85, "interactions": 68, "f-journeys": 65, "f3-mutation": 50, "production-layout": 50,
   "f2-layout-1": 48, "f2-layout-2": 48, "f2-layout-3": 48, "f2-layout-4": 48, "f2-layout-5": 48, "f2-layout-6": 48,
-  "mobile-layout": 38, "redteam-new30": 36, "f2-production": 26, "execution-blocked": 25, "optical-craft": 21,
+  "mobile-layout": 38, "redteam-new30": 40, "f2-production": 26, "execution-blocked": 25, "optical-craft": 21,
   "asset-gestures": 18, "date-context": 17, "market-heatmap": 16, "f-release": 14, "asset-basis": 14, "flow-motion": 14,
 };
 const weight = (file) => SECONDS[file.replace(".test.mjs", "")] ?? 10;

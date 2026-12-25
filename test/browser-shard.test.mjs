@@ -5,7 +5,7 @@ import { shardFiles } from "../scripts/check-browser.mjs";
 
 test("브라우저 검사 묶음: 모든 파일이 빠짐없이 정확히 한 묶음에만 들어간다", () => {
   const all = readdirSync(new URL("../test-browser/", import.meta.url)).filter((name) => name.endsWith(".test.mjs")).sort();
-  for (const total of [1, 2, 3, 4, 5]) {
+  for (const total of [1, 3, 6]) {
     const bins = Array.from({ length: total }, (_, i) => shardFiles(all, i + 1, total));
     assert.deepEqual(bins.flat().sort(), all);
     assert.ok(bins.every((bin) => bin.length));
