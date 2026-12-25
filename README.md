@@ -115,7 +115,7 @@
 
 - 시세판(`assets/sise.js`)은 `src/`에서 `npm ci && npm run build:chart`로 만듭니다. 번들을 직접 고치지 않습니다(CI가 다시 빌드한 결과와 같은지 검사). 소스는 2026-11-27 배포 번들에서 기능 기준으로 재구성한 것이라 원래 작성 파일과 같지는 않습니다. React 19.2.0, Funnest Charts 0.6.31(Apache-2.0), esbuild 0.25.12로 고정했습니다.
 - `npm run check`: 구문·단위·DOM 회귀. `npm run check:browser`(먼저 `npx playwright install chromium`), `PLAYWRIGHT_BROWSER=webkit npm run check:browser`: `preview-demo.html`의 가상 데이터로 위 모바일 규칙과 슬라이더 좌표를 실제 브라우저에서 잽니다. 실패 화면은 CI 아티팩트로 남습니다.
-- `npm run check:tokens`는 `npm run check`에 포함됩니다. `scripts/check-design-tokens.mjs`는 assets의 tokens·app·strategy·shared CSS에서 정의·대체값·런타임 공급이 없는 참조를 차단합니다. `scripts/design-tokens-allowlist.json`에는 JS 등에서 실제로 공급하는 속성만 둡니다. 같은 조건·선택자의 중복 정의는 경고합니다. 역할 중복과 테마별 적용 범위는 리뷰합니다. 이 검사는 CSS 캐스케이드, HTML 내부 스타일, 실제 가시성을 판정하지 않습니다.
+- `npm run check:tokens`는 `npm run check`에 포함됩니다. `scripts/check-design-tokens.mjs`는 화면이 쓰는 assets의 모든 CSS에서 정의·대체값·런타임 공급이 없는 참조를 차단합니다. `scripts/design-tokens-allowlist.json`에는 JS 등에서 실제로 공급하는 속성만 둡니다. 같은 조건·선택자의 중복 정의는 경고합니다. 역할 중복과 테마별 적용 범위는 리뷰합니다. 이 검사는 CSS 캐스케이드, HTML 내부 스타일, 실제 가시성을 판정하지 않습니다.
 - `test/ui-visibility.test.mjs`는 기존 테마 보존, 선택기와 토큰의 대응, 대비와 상태 구분을 검사합니다. 브라우저 검사는 선택 단서·조작·가림 등을 확인합니다. 길이, 밑줄 기법, 카드나 열 수는 승인 대상이 아닙니다. 현재 위젯에 결합된 회귀 검사는 변경 시 같은 실패를 재현하는 결과 검사로 갱신합니다.
 - 자동 검사는 실제 iPhone Safari·VoiceOver·실계좌 확인을 대신하지 않습니다. 화면을 크게 바꾼 뒤에는 휴대폰에서 날짜 입력, 슬라이더 드래그, 하단 도크, 종목별 가격일을 한 번 확인합니다.
 

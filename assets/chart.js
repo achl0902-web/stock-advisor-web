@@ -145,8 +145,9 @@ export function bindLines(root, onRead) {
       // 비어 있는 날짜는 가까운 유효 거래일로 정렬한다. 이전/다음은 값이 있는 날만 이동한다.
       if (c.points[i]?.v == null) i = valid.reduce((best, j) => Math.abs(j - i) < Math.abs(best - i) ? j : best);
       // Don't rebuild live-region text or re-measure the tooltip for pointer pixels
-      // that still map to the same observation. Re-entering a hidden tooltip is fine.
-      if (halo && idx === i && el.classList.contains("is-on")) { tip.hidden = false; return false; }
+      // that still map to the same observation. Re-entering a hidden tooltip is fine,
+      // unless it still shows a measured span (구간 재기) instead of that observation.
+      if (halo && idx === i && el.classList.contains("is-on") && tip.dataset.span === undefined) { tip.hidden = false; return false; }
       idx = i;
       const p = c.points[i], X = c.xs[i];
       cross.setAttribute("x1", X); cross.setAttribute("x2", X);

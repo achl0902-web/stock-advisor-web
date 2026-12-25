@@ -14,6 +14,9 @@ async function stage(reducedMotion, run) {
     a.holdings[0].qty = 2;
     a.cash_krw = 10;
     a.holdings.push({symbol:"SYN-D",qty:1,currency:"KRW"});
+    raw["etfwatch/reports/426020.md"] = "# TIME (426020) 구성 변경 이력\n- 데이터: 테스트\n## 리밸런싱 일지 (0회)\n";
+    raw["etfwatch/reports/426020_performance.json"] = {schema:1,currency:"KRW",basis:"vendor_adjusted_market_close",active:"426020",passive:"360750",
+      asof:"2026-12-09",rows:[["2026-11-02",100,100],["2026-12-08",120,110],["2026-12-09",130,115]]};
     await mockProduction(ctx, origin, {...opts, extraRaw: raw, configureBoard(board) {
       const w = board["networth--history.json"], mark = w.v.main;
       const n = w.t.length, day = w.t.at(-1);
@@ -163,4 +166,34 @@ test("새로 읽는 도중 환율 이력이 잠깐 비어도 고른 달러 표�
     return out;
   });
   assert.deepEqual(units, ["true", null, "true"]);
+}));
+
+test("구간을 잰 뒤 같은 날을 다시 누르면 그날의 값이 나온다", {timeout:30000}, () => stage("reduce", async p => {
+  const chart = p.locator(".asset-lens").first();
+  await chart.waitFor();
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  const at = (type, f) => chart.dispatchEvent(type, {pointerType:"touch",isPrimary:true,clientX:box.x + box.width * f,clientY:box.y + 80,buttons:1});
+  const tip = chart.locator(".ln-tip");
+  await at("pointerdown", .3);
+  await p.waitForFunction(() => document.querySelector(".asset-lens.is-measuring, .asset-lens .is-measuring"));
+  await at("pointermove", .8);
+  await at("pointerup", .8);
+  assert.match(await tip.innerText(), /→/);
+  await at("pointerdown", .8);
+  assert.doesNotMatch(await tip.innerText(), /→/);
+}));
+
+test("ETF 화면에 다녀와도 기간 도크가 자산 화면을 바꾼다", {timeout:30000}, () => stage("reduce", async p => {
+  const preset = key => p.locator(`.asset-period-presets [data-dock-period="${key}"]`);
+  const from = () => p.locator("#view [data-date=from]").inputValue();
+  await preset("7").click();
+  const week = await from();
+  await preset("all").click();
+  await p.evaluate(() => { location.hash = "#/market/etf"; });
+  await p.locator("[data-etf-comparison]").waitFor();
+  await p.evaluate(() => { location.hash = "#/assets"; });
+  await preset("7").click();
+  assert.equal(await preset("7").getAttribute("aria-pressed"), "true");
+  assert.equal(await from(), week, "자산 자료의 날짜로 움직인다");
 }));

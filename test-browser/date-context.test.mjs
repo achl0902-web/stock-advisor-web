@@ -38,7 +38,7 @@ const extraRaw = {
 async function stage(width, run, opts = {}) {
   const server=await serveDemo(), origin=new URL(server.url).origin,browser=await launchBrowser();
   try {
-    const context=await browser.newContext({viewport:{width,height:width===320?700:844},isMobile:width<800,hasTouch:width<800,timeZone:"America/Los_Angeles",reducedMotion:"reduce"});
+    const context=await browser.newContext({viewport:{width,height:width===320?700:844},isMobile:width<800,hasTouch:width<800,timezoneId:"America/Los_Angeles",reducedMotion:"reduce"});
     const mock=await mockProduction(context,origin,{expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true,fixedTime:time,extraRaw,...opts});
     const p=await context.newPage(), errors=[];
     p.setDefaultTimeout(9000);p.on("pageerror",x=>errors.push(x.message));await p.clock.setFixedTime(new Date(time));

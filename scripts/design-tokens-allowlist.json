@@ -2,6 +2,9 @@
   "runtimeCustomProperties": [
     "--a",
     "--b",
+    "--n",
+    "--fx-tip",
+    "--gain",
     "--size",
     "--tabs",
     "--dot-base",

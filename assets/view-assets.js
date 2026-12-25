@@ -40,6 +40,7 @@ let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: �
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
 let applyPeriodPreset = null; // bindRange가 정하는 프리셋 상태 변경 함수. 도크 버튼도 같은 함수를 부른다.
+let applyAssetPreset = null; // 자산 화면의 것. 보관해 둔 화면을 다시 붙일 때 되돌린다(그사이 ETF 화면이 위 값을 바꾼다).
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
 let historicalIncluded = false; // 명시적으로 포함할 때만 반영
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
@@ -344,6 +345,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.period === value)));
   });
   applyPeriodPreset = applyPreset;
+  if (accounts) applyAssetPreset = applyPreset;
   view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.period)));
 }
 
@@ -1005,6 +1007,7 @@ export function clearPeriodDock() {
 export function resumePeriodDock() {
   const dock = view.querySelector(".period-dock");
   if (!dock) return;
+  applyPeriodPreset = applyAssetPreset;
   if (!dock.querySelector("[data-dock-settings]").hidden) dock.querySelector("[data-dock-more]").click(); // 설정은 닫힌 채로 돌아온다
   dock.classList.remove("is-tucked");
   watchDock(dock);
@@ -1369,14 +1372,17 @@ export async function renderEtf(restoreFocus = false) {
   const current = () => token === etfRequest && view.querySelector('.seg [aria-current][href="#/market/etf"]');
   const focus = () => { if (restoreFocus) view.querySelector(`[data-chip="${code}"]`)?.focus({preventScroll:true}); };
   const bio = code === "0168K0";
+  const lost = new Set(); // 받지 못한 자료. 저장소에 없는 파일(null)과 구분해 알린다.
+  const get = (request, what) => request.catch(() => { lost.add(what); return null; });
+  const lostPanel = title => `<section class="panel">${head(title)}<p class="hint">자료를 받지 못했습니다. 새로고침해 주세요.</p></section>`;
   const [md, ev, data, performance] = await Promise.all([
-    bio ? Promise.resolve(null) : repo.text(`etfwatch/reports/${code}.md`).catch(() => null),
-    repo.text(`etfwatch/reports/${code}_eval.md`).catch(() => null),
-    bio ? repo.json("etfwatch/reports/0168K0.json").catch(() => null) : Promise.resolve(null),
-    repo.json(`etfwatch/reports/${code}_performance.json`).catch(() => null),
+    bio ? null : get(repo.text(`etfwatch/reports/${code}.md`), "log"),
+    get(repo.text(`etfwatch/reports/${code}_eval.md`), "eval"),
+    bio ? get(repo.json("etfwatch/reports/0168K0.json"), "log") : null,
+    get(repo.json(`etfwatch/reports/${code}_performance.json`), "performance"),
   ]);
   if (!current()) return;
-  if (!md && !bio) { view.innerHTML = `${etfHeader()}<p class="none">감시 리포트가 없습니다.</p>`; bindEtf(); focus(); return; }
+  if (!md && !bio) { view.innerHTML = `${etfHeader()}<p class="none">${lost.has("log") ? "감시 리포트를 받지 못했습니다. 새로고침해 주세요." : "감시 리포트가 없습니다."}</p>`; bindEtf(); focus(); return; }
   const title = bio ? "TIGER 기술이전바이오액티브 (0168K0)" : md.match(/^# (.*)$/m)?.[1]?.replace(/ 구성 변경 이력$/, "") || code;
   const dataLine = bio ? (data?.asof ? `공식 CU ${data.first} ~ ${data.asof} · ${data.observations}개 공시일` : "공개 구성 변경·수량 관측 (일부 이력)") : md.match(/^- 데이터: (.*)$/m)?.[1] || "";
   const dataEnd = bio ? null : dataLine.match(/~ (\d{4}-\d{2}-\d{2})/)?.[1];
@@ -1393,15 +1399,15 @@ export async function renderEtf(restoreFocus = false) {
     <header class="worth"><span>${esc(dataLine)}</span><b>${esc(title)}</b></header>
     <p class="lede">${bio ? "구성 변경을 감시합니다. 날짜를 누르면 변경 사유와 근거를 확인할 수 있습니다." : late
       ? `구성 기록이 ${esc(dataEnd)} 뒤로 갱신되지 않았습니다. 그 뒤의 구성 변경은 알림이 오지 않았을 수 있습니다.` : "하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다."}</p>
-    ${bio ? "" : etfComparison(performance)}
+    ${bio ? "" : lost.has("performance") ? lostPanel("패시브 ETF 대비 성과") : etfComparison(performance)}
     <div class="etf">
       <section class="panel">
-        ${head("리밸런싱 일지", `<span class="hint">${log.length}회, 최근 순</span>`)}
+        ${head("리밸런싱 일지", lost.has("log") ? "" : `<span class="hint">${log.length}회, 최근 순</span>`)}
         <ol class="rebal">${shown.map(etfRow).join("")}</ol>
-        ${bio && !log.length ? '<p class="hint">확인된 구성 변경 내역 없음</p>' : ""}
+        ${bio && !log.length ? `<p class="hint">${lost.has("log") ? "구성 변경 자료를 받지 못했습니다. 새로고침해 주세요." : "확인된 구성 변경 내역 없음"}</p>` : ""}
         ${log.length > 6 ? `<button class="btn btn-ghost" type="button" id="etf-more">${etfAll ? "최근 6회만 보기" : `나머지 ${log.length - 6}회 더 보기`}</button>` : ""}
       </section>
-      ${bio ? bioPerformance(performance) : ev ? `<section class="panel">
+      ${lost.has(bio ? "performance" : "eval") ? lostPanel("매매 사후 평가") : bio ? bioPerformance(performance) : ev ? `<section class="panel">
         ${head("매매 사후 평가")}
         ${evBasis ? `<p class="hint">평가 기준 ${esc(evBasis)}</p>` : ""}
         ${evSummary.length ? `<ul class="plain">${evSummary.map(l => `<li>${inline(l.replace(/^- /, ""))}</li>`).join("")}</ul>` : ""}
@@ -1410,7 +1416,7 @@ export async function renderEtf(restoreFocus = false) {
         ${evTrades ? `<details><summary>리밸런싱별 기여도 보기</summary><div class="md">${markdown(evTrades)}</div></details>` : ""}
       </section>` : ""}
     </div>
-    ${bio ? `<details><summary class="hint">자료 범위 및 사후 평가</summary><p class="hint">공식 CU 미수집 ${missing.length}거래일. 전체 이력 아님. 원본 부족으로 전체 무매매 기여도 미산출. KIS 관측일 및 공개 변경일은 원본 공시일과 다를 수 있습니다.</p>    ${data?.weight_archive ? `<details ><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
+    ${bio ? `<details><summary class="hint">자료 범위 및 사후 평가</summary><p class="hint">${lost.has("log") ? "" : `공식 CU 미수집 ${missing.length}거래일. `}전체 이력 아님. 원본 부족으로 전체 무매매 기여도 미산출. KIS 관측일 및 공개 변경일은 원본 공시일과 다를 수 있습니다.</p>    ${data?.weight_archive ? `<details ><summary class="hint">비중 관측 ${esc(data.weight_archive.first)} ~ ${esc(data.weight_archive.asof)} · ${esc(data.weight_archive.observations)}거래일 / ${esc(data.weight_archive.rows)}행</summary><p class="hint">${esc(data.weight_archive.note)}</p><div class="md"><table><thead><tr><th scope="col">월말 관측일</th><th scope="col">종목 수</th><th scope="col">상위 5개 비중</th></tr></thead><tbody>${(data.weight_archive.monthly||[]).slice().reverse().map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.count)}</td><td>${m.top5.map(x=>esc(x.name)+" "+nf(2).format(x.weight)+"%").join(" · ")}</td></tr>`).join("")}</tbody></table></div><a class="more" href="https://gjbuffet.kr/tools/etf/" target="_blank" rel="noopener noreferrer">비중 자료 출처</a></details>` : ""}
 </details>` : ""}`;
   bindEtf(); if(!bio) bindEtfComparison(performance); focus();
 }

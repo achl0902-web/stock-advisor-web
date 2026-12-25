@@ -226,18 +226,27 @@ export class BoardDatafeed {
     const collection = recent && symbol.col === "bars" ? "barsrecent" : symbol.col;
     const cacheKey = `${collection}/${symbol.doc}`;
     if (!this.docs.has(cacheKey)) {
-      this.docs.set(cacheKey, this.loader(collection, symbol.doc).catch(() => null));
+      this.docs.set(cacheKey, this.read(collection, symbol.doc, cacheKey));
     }
     return this.docs.get(cacheKey);
+  }
+  // 받지 못한 파일은 없는 것으로 다루되 기억하지 않는다. 다음에 열 때 다시 받는다.
+  read(collection, doc, cacheKey) {
+    const pending = this.loader(collection, doc).catch(() => {
+      if (this.docs.get(cacheKey) === pending) this.docs.delete(cacheKey);
+      return null;
+    });
+    return pending;
   }
   async bars(symbol, resolution, full = false) {
     // 좌우 이동·확대할 때 동일 종목·주기를 반복 요청하므로 변환한 봉까지 캐시한다.
     const key = `${symbol.col}/${symbol.doc}/${symbol.sym}/${resolution}/${full ? "full" : "recent"}`;
     if (!this.candles.has(key)) {
-      const pending = this.readBars(symbol, resolution, full).catch(error => {
-        if (this.candles.get(key) === pending) this.candles.delete(key);
-        throw error;
-      });
+      const forget = () => { if (this.candles.get(key) === pending) this.candles.delete(key); };
+      const pending = this.readBars(symbol, resolution, full).then(candles => {
+        if (!candles.length) forget();
+        return candles;
+      }, error => { forget(); throw error; });
       this.candles.set(key, pending);
     }
     return this.candles.get(key);
@@ -248,7 +257,7 @@ export class BoardDatafeed {
       // 별도 시간봉을 우선 조회하면 10년치 일봉 파일을 다운로드하지 않아도 된다.
       const cacheKey = `hourly/${symbol.doc}`;
       if (!this.docs.has(cacheKey)) {
-        this.docs.set(cacheKey, this.loader("hourly", symbol.doc).catch(() => null));
+        this.docs.set(cacheKey, this.read("hourly", symbol.doc, cacheKey));
       }
       const hourlyDoc = await this.docs.get(cacheKey);
       if (hourlyDoc?.sym === symbol.sym && hourlyDoc.h?.t?.length) {

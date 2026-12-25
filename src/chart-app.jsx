@@ -330,6 +330,7 @@ function MacroTicker({ snap: t, reg: e, active: n, pick: i }) {
           "button",
           {
             className: `tick ${n === a.sym ? "is-active" : ""}`,
+            "aria-pressed": n === a.sym,
             onClick: () => i(a.sym),
             type: "button",
             children: [

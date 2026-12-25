@@ -118,3 +118,15 @@ test("신규 상장 첫 거래일은 가격을 표시하되 전일비를 미확�
   assert.equal(registry.get("NEW").last, 42);
   assert.equal(registry.get("NEW").changeUnavailable, true);
 });
+
+test("받지 못한 차트 파일은 기억하지 않고 다음에 다시 받는다", async () => {
+  let down = true;
+  const feed = new BoardDatafeed(async col => {
+    if (down) throw new Error("synthetic outage");
+    return col === "hourly" ? { sym: "QLD", h: rows([1000, 2000]) } : { sym: "QLD", d: rows(days(3)) };
+  });
+  assert.deepEqual([await feed.bars(sym, "1D"), await feed.bars(sym, "60")], [[], []]);
+  down = false;
+  assert.equal((await feed.bars(sym, "1D")).length, 3);
+  assert.equal((await feed.bars(sym, "60")).length, 2);
+});
