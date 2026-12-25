@@ -147,10 +147,21 @@ function localMidnightMs(t, e) {
     r = o - Co(o, e);
   return ((r = o - Co(r, e)), r);
 }
+// 시차는 1년에 두 번만 바뀐다. 40봉 묶음의 양 끝 시차가 같으면 사이 날짜는 계산만으로 구한다.
+function midnights(dates, zone) {
+  const out = new Array(dates.length), utc = i => Date.parse(dates[i]);
+  for (let a = 0; a < dates.length; a += 40) {
+    const z = Math.min(a + 39, dates.length - 1), first = localMidnightMs(dates[a], zone), last = localMidnightMs(dates[z], zone);
+    const shift = first - utc(a), same = last - utc(z) === shift && utc(z) - utc(a) < 80 * 86400000;
+    for (let i = a; i <= z; i++) out[i] = same ? utc(i) + shift : localMidnightMs(dates[i], zone);
+  }
+  return out;
+}
 function toCandles(t, e, n) {
   let i = [];
+  const times = n ? t.t : midnights(t.t, e);
   for (let a = 0; a < t.c.length; a++) {
-    let o = n ? t.t[a] : localMidnightMs(t.t[a], e);
+    let o = times[a];
     i.push({
       time: o,
       open: t.o[a],
