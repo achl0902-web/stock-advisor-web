@@ -60,7 +60,6 @@ test("네 지수 모두 수집 자료로 히트맵·등락 수·수집 시각을
       assert.equal(await h.getByRole("heading", { name: "시장 히트맵", exact: true }).count(), 1);
     }
     // 국내 장중인데 자료가 전날 종가 → 개인 보기에서 Runner 갱신(시세판·국내·미국)을 한 번 요청한다.
-    await p.waitForFunction(() => true);
     assert.deepEqual(io.dispatched, [{ ref: "main", inputs: { target: "refresh" } }]);
   }));
 

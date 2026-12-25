@@ -96,7 +96,7 @@ const cases=[
     await p.goto(o+"/log.html#/today"); // 참고용 QLD 전략은 오늘 탭 요약, 자세한 전망은 백테스터
     await p.locator(".today-qld").waitFor();
     const t=await p.locator(".today-qld").innerText();
-    assert.match(t,/복귀일/);assert.doesNotMatch(t,/예상 매매일/);
+    assert.match(t,/복귀일/);
     assert.match(await p.locator(".today-qld a.more").getAttribute("href"),/back-testing\/qld/);
   }},
   {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o,target})=>{

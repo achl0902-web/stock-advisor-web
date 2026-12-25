@@ -1,5 +1,4 @@
 // 운영 렌더링 근거(F baseline·F0B·F2·F3·F4). mobile-layout.test.mjs와 나눠 CI에서 동시에 돈다.
-import { demoPalettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,44 +6,6 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
-
-// Phase 0 evidence: current production rendering modules with the existing synthetic preview.
-// This is not a live authentication/market/record test. Never capture real accounts.
-test("F baseline: capture synthetic Today and Assets at seven widths", { timeout: 120_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
-    const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
-    const dir = resolve(root, "browser-artifacts", "f-baseline", engine);
-    await mkdir(dir, { recursive: true });
-    for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
-      const context = await browser.newContext({
-        viewport: { width, height: 844 }, deviceScaleFactor: 1,
-        isMobile: width <= 430, hasTouch: width <= 430, reducedMotion: "reduce",
-      });
-      try {
-        const origin = new URL(server.url).origin;
-        await context.route("**/*", route => new URL(route.request().url()).origin === origin
-          ? route.continue() : route.abort());
-        const page = await context.newPage();
-        for (const tab of ["today", "assets"]) {
-          const url = new URL(server.url);
-          url.hash = "/" + tab;
-          await page.goto(url.href, { waitUntil: "load" });
-          await page.waitForFunction(() => document.querySelector("#view")?.children.length > 0);
-          if (tab === "assets") await page.locator(".period-dock .slider").waitFor();
-          await page.screenshot({ path: resolve(dir, tab + "-" + width + ".png"), fullPage: true });
-        }
-      } finally {
-        await context.close();
-      }
-    }
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
-});
 
 // Real entry points, not preview-demo. This exercises auth, Repo, cache, loaders, routes and DOM.
 test("F0B production API harness: J01/J07/J11/J12/J20, independent oracle", { timeout: 120_000 }, async () => {
@@ -269,7 +230,6 @@ test("F3 M07: short viewport and 200% text-size stress evidence", {timeout:60000
   }finally{await browser?.close();await server.close();}
 });
 
-
 test("source v1: production asset route distinguishes raw observation dates, legacy and account gaps", {timeout:60000}, async()=>{
   const {mockProduction}=await import("./helpers/mock-production.mjs");
   const server=await serveDemo(); let browser;
@@ -305,7 +265,6 @@ test("source v1: production asset route distinguishes raw observation dates, leg
     }
   }finally{await browser?.close();await server.close();}
 });
-
 
 test("F4: first-viewport hierarchy and optional actual comparison with equal endpoints", {timeout:90000}, async()=>{
   const {mockProduction}=await import("./helpers/mock-production.mjs");
@@ -356,39 +315,6 @@ test("F4: first-viewport hierarchy and optional actual comparison with equal end
         assert.equal(await page.locator(".account-filter").count(),1);
       }finally{await context.close();}
     }
-  }finally{await browser?.close();await server.close();}
-});
-
-test("F4 design alternatives: three real renders on identical synthetic production DOM", {timeout:90000},async()=>{
-  const {mockProduction}=await import("./helpers/mock-production.mjs");
-  const {writeFile}=await import("node:fs/promises");
-  const server=await serveDemo();let browser;
-  try{
-    browser=await launchBrowser();
-    const origin=new URL(server.url).origin, engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
-    const dir=resolve(root,"browser-artifacts","f-baseline",engine,"phase4-design");
-    await mkdir(dir,{recursive:true});
-    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
-    await mockProduction(context,origin,{expanded:true,provenance:true});
-    const page=await context.newPage();await page.goto(origin+"/log.html#/assets");await page.locator(".perf").waitFor();
-    const variants=[
-      ["A-editorial",""],
-      ["B-compact",".asset-workspace .asset-header>.total{font-size:30px}.asset-workspace .perf b,.asset-workspace .perf>div:last-child b{font-size:19px}.period-dock{padding-top:8px}.asset-workspace .asset-header{gap:2px}"],
-      ["C-layered",".asset-workspace [data-trend-summary]{padding:12px;border-radius:12px;background:var(--raised)}.period-dock{padding:12px;border:1px solid var(--line);border-radius:12px}.asset-workspace .asset-header>.total{font-size:38px}"]
-    ];
-    const evidence=[];
-    for(const [name,css] of variants){
-      const sheet=await page.addStyleTag({content:css||"/* selected production variant */"});
-      const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,summaryBottom:document.querySelector(".price-status").getBoundingClientRect().bottom,dockBottom:document.querySelector(".period-dock").getBoundingClientRect().bottom,chartTop:document.querySelector("[data-trend-chart]").getBoundingClientRect().top,scrollHeight:document.documentElement.scrollHeight}));
-      await page.screenshot({path:resolve(dir,name+".png"),fullPage:true});
-      evidence.push({name,...metrics});await sheet.evaluate(el=>el.remove());
-    }
-    for(const theme of demoPalettes.slice(1)){
-      await page.evaluate(t=>document.documentElement.dataset.palette=t,theme);
-      await page.screenshot({path:resolve(dir,"A-"+theme+".png"),fullPage:true});
-    }
-    await writeFile(resolve(dir,"variants.json"),JSON.stringify(evidence,null,2));
-    await context.close();
   }finally{await browser?.close();await server.close();}
 });
 

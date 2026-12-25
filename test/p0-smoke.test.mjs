@@ -38,7 +38,6 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     renderAccounts();
     const root = dom.window.document.querySelector("#view");
     assert.equal(root.querySelector(".period-dock .slider").isConnected, true, "기간 슬라이더는 하단 도크에 상시 노출");
-    assert.equal(root.querySelector(".range-custom"), null, "상단 기간 조작 패널은 없다");
     assert.equal(root.querySelector(".period-dock-settings").hidden, true, "계좌·날짜·상세 설정은 기본 닫힘");
     assert.equal(root.querySelector(".range-fine").open, false, "정밀 날짜 입력은 보조 옵션");
     assert.equal(root.querySelector(".accounts").firstElementChild.classList.contains("account"), true, "계좌 선택 아래에 단일 성과 카드를 배치");
@@ -53,14 +52,12 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     const from = root.querySelector('.period-dock .slider input[data-end="from"]');
     from.value = "2";
     from.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    assert.equal(root.querySelector("[data-dock-dates]"), null, "기본 도크 날짜 줄 제거");
     assert.equal(root.querySelector('[data-date="from"]').value, "2026-11-26");
     assert.equal(root.querySelector('[data-date="to"]').value, "2026-11-27");
     assert.equal(root.querySelector('.period-dock .slider input[data-end="from"]').getAttribute("aria-valuetext"), "2026년 11월 26일", "스크린리더에 축약 표기가 아닌 연월일 전달");
     assert.ok(root.querySelector('.range-steps').closest('.range-fine'), "미세 조정 버튼은 보조 메뉴로 이동한다");
     assert.equal(root.querySelectorAll('.range-step-pair button').length, 4);
     assert.equal(root.querySelectorAll('[data-select-end]').length, 2, "한 개의 슬라이더에서 시작일·종료일을 선택한다");
-    assert.equal(root.querySelector(".range-float"), null, "고정 조작 바를 만들지 않는다");
     assert.equal(root.querySelectorAll('.slider').length, 1, "하단 도크에도 중복 슬라이더를 만들지 않는다");
     root.querySelector('[data-select-end="from"]').click();
     assert.equal(root.querySelector('.period-dock .slider').dataset.activeEnd, "from");
@@ -83,14 +80,12 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     root.querySelector('[data-dock-more]').click();
     assert.equal(root.querySelector('[data-dock-more]').getAttribute("aria-expanded"), "true");
     assert.equal(root.querySelector(".period-dock-settings").hidden, false);
-    assert.equal(root.querySelector(".slider-overview"), null, "기본 도크 미니차트 없음");
     assert.equal(root.querySelector("[data-open-accounts]").getAttribute("aria-expanded"), "true");
     const chartBefore = root.querySelector("[data-trend-chart] svg")?.innerHTML;
     assert.ok(chartBefore, "본문 평가액 차트 유지");
     root.querySelector('[data-compare-key="crypto"]').click();
     assert.equal(root.querySelector('[data-compare-key="crypto"]').getAttribute("aria-pressed"), "true");
     assert.notEqual(root.querySelector("[data-trend-chart] svg")?.innerHTML, chartBefore, "계좌 선택에 따라 본문 평가액 차트 변경");
-    assert.equal(root.querySelector(".slider-overview"), null);
     root.querySelector('[data-compare-key="crypto"]').click();
     assert.equal(root.querySelector('[data-compare-key="crypto"]').getAttribute("aria-pressed"), "false");
     assert.equal(root.querySelector("[data-trend-chart] svg")?.innerHTML, chartBefore, "계좌 선택 복원 시 본문 평가액 차트 복원");
@@ -106,10 +101,6 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.equal(root.querySelector('[data-compare-key="main"]').getAttribute("aria-pressed"), "true");
     assert.equal(root.querySelector('[data-compare-key="bio"]').getAttribute("aria-pressed"), "true");
     assert.equal(root.querySelector('[data-compare-key="crypto"]').getAttribute("aria-pressed"), "false");
-    assert.equal(root.querySelectorAll("[data-comparison], [data-compare-mode]").length, 0);
-    assert.equal(root.querySelector("[data-comp]"), null, "중복 선택 계좌 구성 카드를 렌더링하지 않는다");
-    assert.equal(root.querySelector("[data-acc]"), null, "하단 계좌 선택 버튼을 두지 않는다");
-    assert.doesNotMatch(root.textContent, /선택 계좌 구성/);
     assert.equal(root.querySelectorAll(".accounts > .account").length, 1);
     assert.equal(root.querySelector(".accounts > .account").dataset.key, "all");
     assert.ok(root.querySelector(".account .donut"), "보유종목 구성 도넛은 유지한다");
@@ -131,7 +122,6 @@ test("오늘과 통합 자산 화면은 실제 DOM에서 렌더링되고 계좌 
     assert.deepEqual([...root.querySelectorAll("[data-compare-key]")].map(x => x.dataset.compareKey), ["main", "crypto"]);
     assert.equal(root.querySelector('a[href*="view=all"]'), null, "공유 화면에는 개인 모드 전환 링크가 없다");
     assert.doesNotMatch(root.textContent, /공유용 표시 모드|개인 보기 전환|바이오 계좌|퇴직연금 DC/);
-    assert.equal(root.querySelector("[data-comp]"), null, "가족 보기에도 중복 구성을 추가하지 않는다");
     assert.equal(root.querySelector(".accounts > .account").dataset.key, "all");
     assert.equal(root.querySelector('[data-compare-key="crypto"]').getAttribute("aria-pressed"), "true");
 

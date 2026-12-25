@@ -133,7 +133,6 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       assert.match(await sync(p).textContent(),/갱신 완료/);
       assert.match(await p.locator("#sync-detail").textContent(),/국내 히트맵 갱신 완료.*미국 히트맵 갱신 완료/);
       await preserveHeader(p, beforeSizes);
-    await preserveHeader(p, beforeSizes);
       assert.equal(requested,1);
       assert.equal(counters(io),1);
       assert.deepEqual(io.dispatched,[requestBody]);

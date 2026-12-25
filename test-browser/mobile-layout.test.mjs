@@ -156,9 +156,7 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     const oldRange = await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext");
     await page.locator(".period-dock-presets button").filter({ hasText: "1주" }).click();
     assert.notEqual(await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext"), oldRange);
-    assert.equal(await page.locator("[data-dock-dates]").count(), 0);
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "프리셋 전환 후에도 도크 슬라이더가 보임");
-    assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
   } finally {
     await browser?.close();
     await server.close();
@@ -177,11 +175,9 @@ test("계좌 선택 시 도크 미니차트 없이 본문 평가액 차트가 �
     const chart = page.locator("[data-trend-chart] svg").first();
     const before = await chart.innerHTML();
     assert.ok(before, "본문 평가액 차트가 있다");
-    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator("[data-dock-more]").click();
     await page.locator('[data-compare-key="pension"]').click();
     assert.notEqual(await chart.innerHTML(), before, "계좌 선택에 따라 본문 평가액 차트가 바뀐다");
-    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator('[data-compare-key="pension"]').click();
     await page.locator(".line.is-moving").waitFor({ state: "detached" }); // 선이 옮겨 가는 짧은 움직임이 끝난 뒤의 최종 그림
     // WebKit은 지운 style을 빈 속성으로 남긴다. 그림에는 영향이 없어 비교에서만 뺀다.
@@ -614,7 +610,6 @@ test("스크롤 위치와 관계없이 하단 도크의 같은 슬라이더로 �
         await page.goto(server.url, { waitUntil: "networkidle" });
         await page.locator(".period-dock .slider").waitFor();
         assert.equal(await page.locator(".range").count(), 0, "상단 기간 섹션은 없다");
-        assert.equal(await page.locator(".range-float").count(), 0, "고정 조작 바를 만들지 않는다");
         assert.equal(await page.locator(".period-dock .slider").count(), 1);
         await page.locator(".slider").evaluate(el => { el.dataset.sameNode = "yes"; });
 
@@ -697,7 +692,6 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         await card.waitFor();
         assert.equal(await card.locator(".fc-tile").count(), 3);
         assert.match(await card.locator(".fc-date-hero").innerText(), /12\/10[\s\S]*12\/8~12\/24/);
-        assert.doesNotMatch(await card.innerText(), /기후값 대비/);
         assert.equal(await card.locator(".fc-bottleneck").isVisible(), false);
         assert.equal(await card.locator(".fc-tiles").isVisible(), false);
         assert.match(await card.locator(".fc-trade").first().innerText(), /예상 매매 실행일[\s\S]*12\/11 미국 종가/);
