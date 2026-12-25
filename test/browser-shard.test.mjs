@@ -13,7 +13,7 @@ test("브라우저 검사 묶음: 모든 파일이 빠짐없이 정확히 한 �
   for (const [shard, total] of [[0, 4], [5, 4], [NaN, 4], [1, undefined]]) assert.throws(() => shardFiles(all, shard, total));
 });
 
-test("팔레트 배치 검사는 네 조각 파일이 모두 있어야 전체를 덮는다", () => {
+test("팔레트 배치 검사는 여섯 조각 파일이 모두 있어야 전체를 덮는다", () => {
   const parts = readdirSync(new URL("../test-browser/", import.meta.url)).filter((name) => name.startsWith("f2-layout-"));
-  assert.deepEqual(parts.sort(), [1, 2, 3, 4].map((n) => `f2-layout-${n}.test.mjs`));
+  assert.deepEqual(parts.sort(), [1, 2, 3, 4, 5, 6].map((n) => `f2-layout-${n}.test.mjs`));
 });
