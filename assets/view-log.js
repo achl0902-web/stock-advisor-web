@@ -202,7 +202,7 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
             ${seal(r.dec?.decision)}
             <span class="hero-id">
               <span class="hero-when"><span>${dateLabel(r.at)} 데이터</span><span>${esc(accountLabel(r.accountKey))}</span></span>
-              <h1>${esc(r.name)}</h1>
+              <h1 tabindex="-1">${esc(r.name)}</h1>
               <span class="hero-meta"><b class="tone-${d?.tone || "flat"}">${esc(d?.label || r.dec?.decision || "")}</b><span class="fig">${money(r.price, r.currency)}</span>${confidence(r.dec?.confidence)}</span>
             </span>
           </div>

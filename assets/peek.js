@@ -1,6 +1,6 @@
 // 종목 들여다보기: 오늘·자산에서 종목을 누르면 화면을 떠나지 않고 이미 있는 정보를 그 자리에서 편다.
 // 기존 보유·주문·관심가·판단은 유지하고 달러 종목의 가격 환산만 별도로 설명한다.
-import { state, accountKeys, accountView, accountLabel, levelItems, shownRuns, todayKST } from "./store.js";
+import { state, accountKeys, accountView, accountLabel, levelItems, shownRuns, todayKST, accountName } from "./store.js";
 import { esc, view, money, pct, pp, tone, dday, qtyText, krwShort, nf, icon, runRow } from "./ui.js";
 import { levelBody, holdingsShown } from "./view-assets.js";
 import { openSheet, closeSheet, refillSheet } from "./sheet.js";
@@ -128,7 +128,7 @@ function waiting(code, failed) {
   if (state.model.light) return `<p class="hint${failed ? " tone-warn" : ""}" role="status">${failed ? "대기 주문을 확인하지 못했습니다. 화면 위쪽의 다시 읽기를 눌러 주세요." : "대기 주문을 확인하는 중…"}</p>`;
   const today = todayKST();
   const rows = state.model.openOrders.filter(o => o.code === code && (!o.expires || o.expires >= today)).map(o =>
-    row(`<span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> ${o.qty != null ? qtyText(o.qty) : ""}`, esc(o.account || ""), money(o.limit, o.market === "US" ? "USD" : "KRW"), o.expires ? `${dday(o.expires, today)} 만료` : "지정가"));
+    row(`<span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> ${o.qty != null ? qtyText(o.qty) : ""}`, esc(accountName(o.account)), money(o.limit, o.market === "US" ? "USD" : "KRW"), o.expires ? `${dday(o.expires, today)} 만료` : "지정가"));
   return rows.length ? `<ul class="pk-list">${rows.join("")}</ul>` : "";
 }
 const partial = () => !!(state.model?.light || state.model?.summaryOnly);

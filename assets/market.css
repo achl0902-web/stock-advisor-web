@@ -448,7 +448,7 @@ body > header.top { order: -1; }
 .empty-card { max-width: 36ch; gap: 10px; font-size: 15px; line-height: 1.6; word-break: keep-all; }
 .empty-title { font-family: var(--font-ui); font-size: clamp(24px, 7vw, 30px); font-weight: 600; letter-spacing: -.02em; }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
 /* F2R market workspace: one chart surface, a compact index tape and tools.
    Keep Funnest canvas sizing, chart controls, data feed and React bundle unchanged. */

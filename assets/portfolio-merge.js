@@ -15,6 +15,7 @@ export function mergedView(views) {
   const basisViews = views.filter(v => !v.historyOnlyZero);
   const bases = new Set((basisViews.length ? basisViews : views).map(v => v.on ? `history:${v.on}`
     : v.fallbackWorthDate ? `history:${v.fallbackWorthDate}` : v.live ? "live" : "unknown"));
+  const unknownBasis = bases.size === 1 && bases.has("unknown");
   const mixedBasis = bases.size > 1 || bases.has("unknown");
   const total = !mixedBasis && views.every(v => v.total != null)
     ? views.reduce((sum, v) => sum + v.total, 0) : null;
@@ -33,7 +34,7 @@ export function mergedView(views) {
   const sum = field => views.reduce((s, v) => s + (v.a[field] || 0), 0);
   const a = { label: "전체 계좌", holdings: rows.map(r => r.h), cash_krw: sum("cash_krw"), cash_usd: sum("cash_usd") };
   return {
-    key: "all", a, rows, cash, cashMissingFx, total, mixedBasis, compositionUnavailable,
+    key: "all", a, rows, cash, cashMissingFx, total, mixedBasis, unknownBasis, compositionUnavailable,
     compositionApproximate: !compositionUnavailable && views.some(v=>v.compositionApproximate),
     live: views.every(v => v.live), cashPct: cash != null && total ? cash / total * 100 : null,
     snap: null, on: views.find(v => v.on)?.on,

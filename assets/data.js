@@ -1,4 +1,4 @@
-import { readBoardPair, viewKind } from "./publication.js";
+import { readBoardFile, readBoardPair, viewKind } from "./publication.js";
 import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다. 시세판·평가 이력은 stock-advisor-data에서 읽는다(publication.js).
 // 토큰은 이 기기 브라우저(localStorage)에만 두고 api.github.com 말고는 어디에도 보내지 않는다.
@@ -205,8 +205,13 @@ export class Repo {
         this.adoptBoard(await this.boardPending);
       }
       const pair = this.boardPair;
-      return pick(file === "market--snapshot.json" ? applyQuoteExpiry(pair.snapshot) : file === "networth--history.json" ? pair.worth : null);
-    } catch { return null; }
+      this.boardError = null;
+      if (file === "market--snapshot.json") return pick(applyQuoteExpiry(pair.snapshot));
+      if (file === "networth--history.json") return pick(pair.worth);
+    } catch (e) { this.boardError = e?.message || "시세 데이터를 읽지 못했어요."; return null; }
+    // 일봉 같은 나머지 게시 파일은 같은 커밋의 목록에서 찾아 읽는다.
+    try { return pick(await readBoardFile(this.token, this.boardPair, file, viewKind())); }
+    catch { return null; }
   }
 }
 

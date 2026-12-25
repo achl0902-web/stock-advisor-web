@@ -63,7 +63,7 @@ test("오늘 재구성: 자산 요약·미도달 관심가·수집 상태", {tim
     const wealth = await p.locator(".today-wealth").innerText();
     assert.match(wealth, /자산 요약/);
     assert.ok(await p.locator(".today-wealth .today-total").innerText() !== "", "총평가액 표시");
-    assert.match(await p.locator(".today-wealth .today-daily").innerText(), /확인 중/, "평가 기준일(2026-12-02)이 오늘(2026-12-07)이 아니므로 당일 손익은 미확인 표시 — 수집 시각만 새롭다고 오래된 거래일 손익을 오늘 손익으로 표시하지 않는다");
+    assert.match(await p.locator(".today-wealth .today-daily").innerText(), /당일 손익 미확인/, "평가 기준일(2026-12-02)이 오늘(2026-12-07)이 아니므로 당일 손익은 미확인 표시 — 수집 시각만 새롭다고 오래된 거래일 손익을 오늘 손익으로 표시하지 않는다");
     assert.match(wealth, /Synthetic A 120원/);
     assert.match(wealth, /Synthetic C 60원/);
     assert.equal(await p.locator(".today-wealth a").count(), 1, "자산 요약 바로가기는 하나만 유지한다");

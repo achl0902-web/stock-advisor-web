@@ -1,8 +1,7 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
-import { state, accountGroup, accountView, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST } from "./store.js";
+import { state, accountGroup, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST, accountName, alignedViews, noBoardText } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
 import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
-import { cryptoHidden } from "./crypto-visibility.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 import { marketEvents, calendarNotice } from "./publication.js";
@@ -16,17 +15,16 @@ const signedWon = v => (v > 0 ? "+" : v < 0 ? "−" : "") + money(Math.abs(v), "
 // 숫자는 전부 기존 데이터 연결에서 오며 시안 예시는 하드코딩하지 않는다.
 function wealthSummary() {
   const keys = accountGroup(state.model.accounts, false);
-  const views = keys.map(accountView);
+  const views = alignedViews(keys);
   const mv = views.length ? mergedView(views) : null;
   const total = mv?.total ?? null;
   const names = state.model.names || {};
   const rows = (mv?.rows || []).filter(r => r.value != null).sort((a, b) => b.value - a.value).slice(0, 3);
   const daily = total == null ? null : dailyPnl(state.model, keys, views);
   const detail = [...rows.map(r => `${esc(names[r.h.symbol] || r.h.symbol)} ${krwShort(r.value)}`), mv?.cash != null ? `현금 ${krwShort(mv.cash)}` : ""].filter(Boolean).join(" · ");
-  void cryptoHidden;
   return `<section class="panel today-wealth" aria-label="자산 요약">
     ${head("자산 요약")}
-    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 확인 중" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">손익 확인 중</span>`}</div>
+    <div class="today-wealth-total"><b class="today-total fig">${total == null ? "평가액 미확인" : krwShort(total)}</b>${daily ? `<span class="today-daily tone-${tone(daily.pnl)}" title="${esc(daily.from)} → ${esc(daily.date)} · 한국 평가일 기준 · 순입출금 제외">${esc(dailyPnlLabel(daily))} ${signedWon(daily.pnl)} ${pct(daily.rate, 2)}</span>` : `<span class="today-daily hint">${mv?.fallbackWorthDate ? `${esc(mv.fallbackWorthDate.slice(5).replace("-", "/"))} 이력 기준 · ` : ""}당일 손익 미확인</span>`}</div>
     ${detail ? `<p class="today-wealth-rows">${detail}</p>` : ""}
     <a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>
   </section>`;
@@ -75,14 +73,14 @@ function actionPanel() {
     <div class="today-action-intro">
       <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : orders.length ? `체결을 기다리는 주문이 ${orders.length}건 있어요` : "오늘은 새로 할 일이 없어요"}</h2>
     </div>
-    <div class="today-action-details">
+    ${reached.length || orders.length || unknown.length ? `<div class="today-action-details">
     ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
     ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
-      <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(o.account || "")} · 관련 판단 보기</small></span>
+      <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(accountName(o.account))} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
     </a></li>`).join("")}</ul>` : ""}
     ${unknown.length ? `<h3>시세 미확인 · ${unknown.length}건</h3>${unknownRows(unknown)}` : ""}
-    </div>
+    </div>` : ""}
   </section>`;
 }
 
@@ -160,7 +158,7 @@ function glideRails() {
 }
 
 export function renderToday() {
-  const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : "시세 수집 이력 없음";
+  const status = quoteStatus(state.model), stamp = status.asof ? `${dayOnly(status.asof)} 수집` : noBoardText(state.model);
   view.innerHTML = `<div class="today-page">
     <p class="today-fresh ${status.level === "error" || status.level === "old" ? "tone-warn" : "sr"}" role="status">${icon(status.level === "error" ? "warn" : "refresh")} ${esc(stamp)}${status.level === "old" ? " · 최신 시세가 아닐 수 있습니다" : ""}${status.stale.length ? ` · ${status.stale.length}종목 시세 지연(${esc(status.stale.map(x => x.sym).join("·"))})` : ""}${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length ? ` · 일부 수집 실패 ${status.errors.filter(x => !status.stale.some(s => s.sym === x)).length}건` : ""}</p>
     <div class="today-overview">${actionPanel()}</div>

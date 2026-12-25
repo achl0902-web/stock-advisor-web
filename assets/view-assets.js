@@ -1,6 +1,6 @@
 import { bindAllocation, bindWeights, weightStrip, animateGiftBasis, giftComparison } from "./asset-basis-motion.js";
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
-import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS } from "./store.js";
+import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS, alignedViews, noBoardText } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
 import { snapshotAmounts, rollAmounts, finishAmountRolls, stopWatchingAmounts } from "./asset-motion.js";
 import { lastSeen, noteSeen, markChanged, noteLate, miniBar, syncMini } from "./asset-glance.js";
@@ -144,7 +144,7 @@ function giftSettings() {
 function priceStatusBar() {
   const status = quoteStatus(state.model);
   // 수집 시각은 머리글에 있다. 여기서는 지났거나 없는 것만 말하고, 할 말이 없으면 낭독기에만 남긴다.
-  const at = !status.asof ? "시세 수집 이력 없음" : status.ageMinutes >= 30 ? `시세 수집 후 ${status.ageMinutes < 60 ? `${status.ageMinutes}분` : `${Math.floor(status.ageMinutes / 60)}시간`} 경과` : `시세 ${dateLabel(status.asof)} 수집`;
+  const at = !status.asof ? noBoardText(state.model) : status.ageMinutes >= 30 ? `시세 수집 후 ${status.ageMinutes < 60 ? `${status.ageMinutes}분` : `${Math.floor(status.ageMinutes / 60)}시간`} 경과` : `시세 ${dateLabel(status.asof)} 수집`;
   const delayed = new Set(status.stale.map(x => x.sym));
   const failed = status.errors.filter(x => !delayed.has(x));
   const stale = status.stale.length ? (window.saFamily
@@ -418,11 +418,13 @@ const viewAt = k => {
   if (i == null) return accountView(k);
   return viewOn(k, i) || {key:k,a:{...state.model.accounts[k],holdings:[]},rows:[],cash:null,total:null,live:false,on:state.model.worth.t[i],historyMissing:true};
 };
+// 여러 계좌를 함께 볼 때는 같은 평가 기준으로 맞춘다.
+const viewsAt = keys => asOfIdx() == null ? alignedViews(keys) : keys.map(viewAt);
 // 종목 시트의 보유 칸이 자산 화면과 같은 날짜·통화를 쓰게 한다. on이 있으면 그날, 없으면 지금.
 export function holdingsShown() {
   const i = asOfIdx();
   const t = state.model.worth?.t;
-  return { on: i == null ? null : t[i], views: compareKeys().map(viewAt), show: short,
+  return { on: i == null ? null : t[i], views: viewsAt(compareKeys()), show: short,
     pricePeriod: giftMode === "actual" && t?.length ? presetWindow(t) : null,
     priceKeys: selectedKeys() };
 }
@@ -592,7 +594,7 @@ function limitBlock(a, v) {
   return `<div class="gauge ${over ? "over" : ""}">
     <div class="gauge-h"><span>위험자산 비중</span><b class="fig">${nf(1).format(risk)}%<small> / 한도 ${a.risk_asset_max_pct}%</small></b></div>
     <div class="gauge-bar" aria-hidden="true"><i style="width:${Math.min(100, risk)}%"></i><em style="left:${a.risk_asset_max_pct}%"></em></div>
-    <p class="${over ? "tone-warn" : "hint"}">${over ? `한도를 ${nf(1).format(risk - a.risk_asset_max_pct)}%p 넘었습니다. 정리 계획대로 줄이는 중입니다.` : `한도까지 ${nf(1).format(a.risk_asset_max_pct - risk)}%p 남았습니다.`}</p>
+    <p class="${over ? "tone-warn" : "hint"}">${over ? `한도를 ${nf(1).format(risk - a.risk_asset_max_pct)}%p 넘었습니다.` : `한도까지 ${nf(1).format(a.risk_asset_max_pct - risk)}%p 남았습니다.`}</p>
   </div>`;
 }
 
@@ -679,7 +681,7 @@ function holdBlock(v) {
   const cashRow = v.cashMissingFx
     ? `<li class="hold"><div class="hold-top"><b><i class="sw" style="--tile:${CASH};background:${CASH}" data-initial="현" aria-hidden="true"></i>현금</b><span class="tone-warn">환율 확인 필요</span></div><div class="hold-sub"><span>${cashText}</span><span>원화 환산·비중 계산 대기</span></div></li>`
     : Number.isFinite(v.cash) && v.cash !== 0 ? `<li class="hold"><div class="hold-top"><b>${swatch(slices.length-1)}현금</b><span class="fig">${amt(v.cash,v.fx)}<small>${!v.compositionUnavailable && v.cashPct != null ? nf(1).format(v.cashPct) + "%" : ""}</small></span></div><div class="hold-sub"><span>${cashText}</span></div>${weightBar(cashAt)}</li>` : "";
-  const basis = v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액·보유 구성을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요." : v.compositionUnavailable ? "평가액과 같은 기준의 보유 구성·비중을 확인할 수 없습니다." : v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다."
+  const basis = v.unknownBasis ? "시세와 평가 이력을 확인하지 못해 금액·보유 구성을 표시하지 않았습니다." : v.mixedBasis ? "계좌별 평가 기준일이 달라 전체 금액·보유 구성을 합산하지 않았습니다. 개별 계좌를 선택해 확인해 주세요." : v.compositionUnavailable ? "평가액과 같은 기준의 보유 구성·비중을 확인할 수 없습니다." : v.historyMissing ? "선택 날짜의 보유 기록이 없어 현재 보유 내역을 대신 표시하지 않습니다."
     : v.on
     ? `${dayText(v.on)} 기준 보유입니다(끝 손잡이 날짜). 실제 종가일은 평가일과 다를 수 있습니다(미국·코인 거래일 및 휴장일 포함). ${v.lifecycleSource ? `보유 출처: ${v.lifecycleSource === "trade_history" ? "증권사 거래내역" : "계좌 설정 기록"}. ` : ""}${v.fx ? v.fxDate ? `실제 환율 관측일 ${esc(v.fxDate)}.` : "실제 환율 관측일 미확인." : ""}`
     : v.live
@@ -705,7 +707,7 @@ function assetHeader(v, keys) {
   const days=[...new Set(v.rows.map(r=>r.q?.barDate).filter(Boolean))].sort();
   const dated=v.rows.length && v.rows.every(r=>r.q?.barDate) && days.length;
   const liveBasis=dated ? "종가 "+(days.length===1 ? days[0] : days[0]+"~"+days.at(-1)) : "최근 확보 시세 · 개별 가격일 확인";
-  const basis=v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
+  const basis=v.unknownBasis ? "평가 기준 미확인" : v.mixedBasis ? "계좌별 평가 기준 불일치 · 합산 보류" : v.fallbackWorthDate ? v.fallbackWorthDate+" 이력 대체" : v.on ? v.on+" 평가" : v.live ? liveBasis : "평가 기준 미확인";
   const expanded = view.querySelector("[data-dock-more]")?.getAttribute("aria-expanded") === "true";
   const selector = !window.saFamily && state.model.worth?.t?.length
     ? `<button type="button" data-open-accounts aria-expanded="${expanded}" aria-controls="period-dock-settings">${esc(title)}${icon("next")}<span class="sr">계좌 선택</span></button>`
@@ -752,7 +754,7 @@ function paintScenarioHeader(header, hypothetical, sum, real) {
 function accountExtras(v, live) {
   const a=v.a;
   return `${goalBlock(a)}${limitBlock(a,live)}
-    ${a.purpose ? `<details class="purpose"><summary>${esc(a.purpose.split(/(?<=다\\.)\\s/)[0])}</summary><p>${esc(a.purpose)}</p></details>` : ""}`;
+    ${a.purpose ? `<details class="purpose"><summary>${esc(a.purpose.split(/(?<=다\.)\s/)[0])}</summary><p>${esc(a.purpose)}</p></details>` : ""}`;
 }
 function accountPanel(v, keys, live, now, controls) {
   return `<section class="panel account asset-workspace" data-key="${esc(v.key)}">
@@ -897,7 +899,7 @@ function renderGroup() {
   let live = keys.map(accountView); // 지금 시세(성과 추이 끝의 '지금' 점)
   let nowAll = Object.fromEntries(live.filter(v => v.live).map(v => [v.key, v.total]));
   // 끝날의 구성: 끝 손잡이가 마지막 날이면 지금, 아니면 그날
-  const views = () => keys.map(viewAt);
+  const views = () => viewsAt(keys);
   const selectedView = (vs = views()) => keys.length === 1 ? vs[0] : mergedView(vs);
   // Build controls once: account switching must not replace focused controls or the slider.
   const range=rangeBox({units:true});
@@ -907,7 +909,7 @@ function renderGroup() {
       <div class="account-filter-row"><div class="compare-picks">${options.map(k=>`<button type="button" class="compare-pick" data-compare-key="${k}" aria-pressed="${compared.has(k)}"><i style="background:${color[k]}"></i>${esc(accountShort(k))}</button>`).join("")}</div>${rangeUnitSeg}</div>
     </div>${range}`;
   trends=[];
-  const liveView=()=>keys.length===1?live[0]:mergedView(live);
+  const liveView=()=>keys.length===1?live[0]:mergedView(alignedViews(keys));
   const shownNow = selectedView();
   const seen = !usd() && comparableNow(shownNow) ? lastSeen(seenScope(keys)) : null;
   if (seen && !before.has("value")) before.set("value", krwShort(seen.v)); // 다시 열면 지난번 본 값에서 바뀐 자리만 굴린다
@@ -1183,9 +1185,19 @@ export function levelBody(it, today) {
     ${!current?.price && it.prices.length ? `<p class="hint">${q?.invalid ? `시세 날짜가 지연되어 종가 ${esc(q.barDate || "미확인")} 기준의 관심가 거리는 숨겼습니다.` : "현재가가 없어 거리를 계산하지 못했습니다."} 새로 불러오기로 다시 확인해 주세요.</p>` : ""}`;
 }
 
+// 연휴를 넘겨서도 점검이 없으면 알림이 온다고 약속하지 않는다.
+const ALERT_STALE_MS = 4 * 24 * 60 * 60 * 1000;
+export function alertNote(checkedAt, now = Date.now()) {
+  const at = checkedAt ? new Date(checkedAt) : null;
+  if (!at || !Number.isFinite(+at)) return `<p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다.</p>`;
+  if (now - at <= ALERT_STALE_MS) return `<p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다. 마지막 점검 ${dateLabel(at)}.</p>`;
+  return `<p class="lede tone-warn" role="status">가격·날짜 알림 점검이 ${dateLabel(at)} 뒤로 멈춰 있습니다. 조건에 닿아도 알림이 오지 않을 수 있습니다.</p>`;
+}
+
 export function renderLevels(focusCode = "") {
   const m = state.model;
-  const items = focusCode ? levelItems().filter(it => it.code === focusCode) : levelItems();
+  // 가격선도 날짜도 없는 항목(보유 수량만 적힌 종목)은 빈 카드로 만들지 않는다.
+  const items = levelItems().filter(it => (!focusCode || it.code === focusCode) && (it.prices.length || it.dates.length));
   const keys = ACCOUNT_ORDER.filter(k => items.some(it => it.account === k));
   if (levelAcct !== "all" && !keys.includes(levelAcct)) levelAcct = "all";
   const today = todayKST();
@@ -1193,12 +1205,12 @@ export function renderLevels(focusCode = "") {
   view.innerHTML = `
     ${subtabs(MARKET_TABS, "levels")}
     ${focusCode ? `<a class="back" href="#/market/levels">${icon("back")}전체 관심가 보기</a>` : ""}
-    <p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다.${m.alertState?.checked_at ? ` 마지막 점검 ${dateLabel(new Date(m.alertState.checked_at))}.` : ""}</p>
+    ${alertNote(m.alertState?.checked_at)}
     ${chips([["all", "전체"], ...keys.map(k => [k, accountShort(k)])], levelAcct, "계좌")}
     ${shown.map(k => `<section class="group"><h2>${esc(accountLabel(k))}</h2><div class="cards">${items.filter(it => it.account === k).map(it => levelCard(it, today)).join("")}</div></section>`).join("")
       || `<p class="none">${focusCode ? `${esc(focusCode)}의 관심가가 없습니다.` : "걸어 둔 관심가가 없습니다."}</p>`}
     ${m.alerts?.proceeds ? `<p class="hint foot">${esc(m.alerts.proceeds)}</p>` : ""}`;
-  bindChips(v => { levelAcct = v; renderLevels(); });
+  bindChips(v => { levelAcct = v; renderLevels(focusCode); });
 }
 
 /* ---------- ETF 구성 감시 ---------- */
@@ -1366,6 +1378,8 @@ export async function renderEtf(restoreFocus = false) {
   if (!md && !bio) { view.innerHTML = `${etfHeader()}<p class="none">감시 리포트가 없습니다.</p>`; bindEtf(); focus(); return; }
   const title = bio ? "TIGER 기술이전바이오액티브 (0168K0)" : md.match(/^# (.*)$/m)?.[1]?.replace(/ 구성 변경 이력$/, "") || code;
   const dataLine = bio ? (data?.asof ? `공식 CU ${data.first} ~ ${data.asof} · ${data.observations}개 공시일` : "공개 구성 변경·수량 관측 (일부 이력)") : md.match(/^- 데이터: (.*)$/m)?.[1] || "";
+  const dataEnd = bio ? null : dataLine.match(/~ (\d{4}-\d{2}-\d{2})/)?.[1];
+  const late = dataEnd && Date.now() - Date.parse(dataEnd) > 7 * 24 * 60 * 60 * 1000; // 연휴를 넘긴 공백
   const log = bio ? bioLog(data) : parseRebalLog(md);
   const missing = bio ? data?.missing_dates || [] : [];
   const shown = etfAll ? log : log.slice(0, 6);
@@ -1376,7 +1390,8 @@ export async function renderEtf(restoreFocus = false) {
   view.innerHTML = `
     ${etfHeader()}
     <header class="worth"><span>${esc(dataLine)}</span><b>${esc(title)}</b></header>
-    <p class="lede">${bio ? "구성 변경을 감시합니다. 날짜를 누르면 변경 사유와 근거를 확인할 수 있습니다." : "하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다."}</p>
+    <p class="lede">${bio ? "구성 변경을 감시합니다. 날짜를 누르면 변경 사유와 근거를 확인할 수 있습니다." : late
+      ? `구성 기록이 ${esc(dataEnd)} 뒤로 갱신되지 않았습니다. 그 뒤의 구성 변경은 알림이 오지 않았을 수 있습니다.` : "하루 회전율이 4%를 넘거나 큰 종목 교체가 3건 이상이면 GitHub 이슈로 알립니다."}</p>
     ${bio ? "" : etfComparison(performance)}
     <div class="etf">
       <section class="panel">

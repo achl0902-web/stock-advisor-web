@@ -176,7 +176,7 @@ export function levelsModel({ accounts, alerts, alertState, board, sharedAssets 
     const syms = cryptoSymbols(accounts);
     const cryptoLabels = new Set(Object.values(accounts || {}).filter(a => a?.kind === "crypto").map(a => a.label));
     if (!sharedAssets) accounts = withoutCryptoAccounts(accounts);
-    if (alerts?.items) alerts = { ...alerts, items: alerts.items.filter(it => it.market !== "CRYPTO" && !syms.has(it.code) && !cryptoLabels.has(it.account)) };
+    if (alerts?.items) alerts = { ...alerts, items: alerts.items.filter(it => it.market !== "CRYPTO" && !syms.has(it.code) && !cryptoLabels.has(it.account) && it.account !== "crypto") };
   }
   // Shared assets allow only the main and Bitcoin accounts; the market and journal keep the global crypto filter.
   if (sharedAssets) accounts = Object.fromEntries(Object.entries(accounts || {}).filter(([key]) => key === "main" || key === "crypto"));
@@ -211,9 +211,12 @@ export function adoptMarketSnapshot(model, snapshot, {sharedAssets=false}={}) {
   const board = pickBoard(applyQuoteExpiry(snapshot));
   const refreshed = { ...levelsModel({ ...model, board, sharedAssets }), byId: new Map() };
   absorb(refreshed, model.runs.map(run => ({ ...run })));
-  Object.assign(model, refreshed);
+  Object.assign(model, refreshed, { boardError: null });
   return true;
 }
+
+// 못 받은 것을 '없음'으로 적지 않는다.
+export const noBoardText = model => model?.boardError ? "시세를 읽지 못함" : "시세 수집 이력 없음";
 
 // 수집 시각은 마지막 거래 시각이 아니다. 휴장일에도 올바르게 설명하도록 나누어 반환한다.
 export function quoteStatus(model, now = new Date()) {
@@ -258,6 +261,7 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
   // 판단 기록의 이름은 시세판·알림 설정 이름이 둘 다 없을 때만
   const m = {
     ...levelsModel({ accounts, alerts, alertState, board }),
+    boardError: repo.boardError || null,
     head, doneIds, shown: first.length, collectOnly: ids.length - finished.length, refCount: finished.length - doneIds.length,
     runs: [], byId: new Map(),
     // 성적표가 아직 다시 채점되기 전이어도 참고용 판단은 성적에서 뺀다
@@ -290,6 +294,7 @@ export async function loadAssetModel(repo, { sharedAssets = false } = {}) {
   // 계좌의 마지막 평가 이력(worth.v)을 대체 총액으로 쓰며, 없다면 미확인으로 표시한다.
   return {
     ...base,
+    boardError: repo.boardError || null,
     head, worth, light: true,
     doneIds: [], shown: 0, collectOnly: 0, refCount: 0,
     runs: [], byId: new Map(), scorecard: [], byRun: {}, notes: {}, openOrders: [],
@@ -326,6 +331,8 @@ export const accountLabel = k => state.model?.accounts?.[k]?.label || ACCOUNT_FA
 export const LONG_TERM = ["pension", "crypto"];
 export const accountGroup = (accounts, long) => accountKeys(accounts).filter(k => LONG_TERM.includes(k) === long);
 
+// 주문·관심가 원본의 계좌 칸은 계좌 키(bio)일 수도, 이름일 수도 있다.
+export const accountName = v => state.model?.accounts?.[v] || ACCOUNT_ORDER.includes(v) ? accountLabel(v) : v || "";
 // 칩·좁은 칸에 쓰는 짧은 이름
 export const accountShort = k => ACCOUNT_SHORT[k] || accountLabel(k);
 export function accountKeys(accounts) {
@@ -449,6 +456,21 @@ export function accountView(key) {
   // A legacy decision snapshot has no verified historical FX or matched positions.
   return {key,a:{...a,holdings:[],cash_krw:0,cash_usd:0},rows:[],cash:null,cashPct:null,
     total:value.total,live:false,snap,fx:null,historyMissing:true,compositionUnavailable:true};
+}
+
+// 한 계좌만 시세가 지연돼 마지막 평가 이력으로 물러나면, 함께 보는 계좌도 같은 날 이력으로 맞춘다.
+// 현재 값과 이력을 섞지 않으면서 합계를 비워 두지 않는다. 같은 날 값이 없는 계좌가 있으면 그대로 둔다.
+export function alignedViews(keys) {
+  const views = keys.map(accountView);
+  const dates = new Set(views.filter(v => v.fallbackWorthDate).map(v => v.fallbackWorthDate));
+  if (dates.size !== 1 || !views.some(v => v.live && !v.historyOnlyZero)) return views;
+  const [date] = dates, i = state.model.worth.t.indexOf(date);
+  const aligned = views.map(v => {
+    if (!v.live || v.historyOnlyZero) return v;
+    const past = viewOn(v.key, i);
+    return Number.isFinite(past?.total) ? { ...past, fallbackWorthDate: date } : null;
+  });
+  return aligned.every(Boolean) ? aligned : views;
 }
 
 // 지난 어느 날(worth.t의 i번째)의 계좌 구성: networth의 pos(바뀐 날마다 보유 수량·현금)와 px(그날 종가)로 다시 잰다.
@@ -687,7 +709,7 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
 // 알림 문구에서 짧은 이름만 뽑는다: "2차 관심 $77.43 도달: 주문해 두었다면…" → "2차 관심"
 export function levelLabel(msg) {
   const head = String(msg || "").split(":")[0];
-  return head.replace(/\s*\(.*$/, "").replace(/\s*\$[\d,.]+|\s[\d,]+원/g, "").replace(/\s*도달$/, "").trim() || head.trim();
+  return head.replace(/\s*\(.*$/, "").replace(/\s*\$[\d,.]+|\s[\d,]+원/g, "").replace(/\s*도달$/, "").replace(/종가가\s*$/, "종가").trim() || head.trim();
 }
 export const levelNote = msg => { const i = String(msg || "").indexOf(":"); return i < 0 ? "" : msg.slice(i + 1).trim(); };
 
@@ -736,7 +758,7 @@ export function upcoming(items, n = 3) {
 
 export function levelItems() {
   const m = state.model;
-  const keyOf = label => Object.keys(m.accounts).find(k => m.accounts[k]?.label === label)
+  const keyOf = label => [...Object.keys(m.accounts), ...ACCOUNT_ORDER].find(k => k === label || m.accounts[k]?.label === label)
     || ACCOUNT_ORDER.find(k => label.includes(ACCOUNT_FALLBACK[k].replace(" 계좌", ""))) || "main";
   const items = mergeLevels(m.alerts, m.alertState?.fired, keyOf, todayKST(), m.planLines);
   for (const it of items) it.name = m.names[it.code] || it.name;

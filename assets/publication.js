@@ -149,12 +149,17 @@ export async function readBoardPair(token, head, kind = viewKind()) {
   return kind === "family" ? familyBoardPair(pair) : pair;
 }
 
+// 시세판과 같은 커밋에 게시된 다른 파일(일봉 등) 하나.
+export const readBoardFile = (token, pair, name, kind = viewKind()) => unpack(reader(token, kind), entry(pair.files, name));
+
 const sharedAccounts = new Set(["main", "crypto"]);
 const accountOnly = v => Object.fromEntries(Object.entries(v || {}).filter(([id]) => sharedAccounts.has(id)));
 export function familyBoardPair(pair) {
   const source = pair.snapshot;
   const visible = item => sharedAccounts.has(item?.account ?? item?.account_id ?? item?.account_key);
-  const snapshot = { ...source, plan_lines: {}, watch: source.watch?.map(x => ({ ...x,
+  // 공유하지 않는 계좌에만 있는 종목은 이름째 뺀다. 계좌 칸만 지우면 '관심가 대기' 종목으로 보인다.
+  const privateOnly = x => x.accounts?.length && !x.accounts.some(visible);
+  const snapshot = { ...source, plan_lines: {}, watch: source.watch?.filter(x => !privateOnly(x)).map(x => ({ ...x,
     accounts: (x.accounts || []).filter(visible), orders: (x.orders || []).filter(visible),
     fills: (x.fills || []).filter(visible), levels: (x.levels || []).filter(visible), lines: (x.lines || []).filter(visible),
   })) };

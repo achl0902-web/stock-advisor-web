@@ -7,6 +7,7 @@ import { priceGap, isNewGapObservation } from "./price-gap.js";
  */
 import * as React from "react";
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { createTradingChart } from "@funnest/charts-ui";
 import { LineChart } from "@funnest/charts-react";
@@ -412,7 +413,6 @@ function Watchlist({ reg: t, active: e, pick: n, quoteFor }) {
   let i = [...t.values()].filter((a) => a.kind === "watch");
   return jsx("div", {
     className: "watch",
-    role: "list",
     children: WATCH_GROUPS.map((a) => {
       let o = i.filter(a.test);
       if (!o.length) return null;
@@ -433,10 +433,11 @@ function Watchlist({ reg: t, active: e, pick: n, quoteFor }) {
               return jsxs(
                 "button",
                 {
-                  role: "listitem",
+                  "aria-current": e === r.sym ? "true" : undefined,
                   type: "button",
                   className: `w-row ${e === r.sym ? "is-active" : ""}`,
-                  onClick: () => n(r.sym),
+                  "data-sym": r.sym,
+                  onClick: (event) => n(r.sym, null, event.currentTarget),
                   children: [
                     jsxs("span", {
                       className: "w-name",
@@ -609,13 +610,8 @@ function PriceLadder({ e: t, feed: e, crypto: n, detail }) {
               jsxs("p", {
                 className: "sub",
                 children: [
-                  t.watch?.code ?? t.sym,
-                  " · ",
-                  t.kind === "macro"
-                    ? t.macro.group
-                    : t.kind === "heat"
-                      ? t.heat.sector
-                      : "내 종목",
+                  [t.watch?.code ?? t.sym, t.kind === "macro" ? t.macro.group : t.kind === "heat" ? t.heat.sector : "내 종목"]
+                    .filter(Boolean).join(" · "),
                 ],
               }),
             ],
@@ -907,14 +903,25 @@ function StockBoardApp() {
     [open, setOpen] = React.useState(false),
     [heatOrigin, setHeatOrigin] = React.useState(null),
     heatReturn = React.useRef(null),
+    chartToggle = React.useRef(null),
+    chartRow = React.useRef(null), // 차트를 연 관심종목 줄과 그 줄의 화면 높이. 접으면 그 자리로 돌아간다.
+    turnChart = next => {
+      const from = next ? null : chartRow.current;
+      chartRow.current = null;
+      flushSync(() => setOpen(next));
+      const row = from && document.querySelector(`.w-row[data-sym="${CSS.escape(from.sym)}"]`);
+      (row || chartToggle.current)?.focus({ preventScroll: true });
+      if (row) scrollBy({ top: row.getBoundingClientRect().top - from.top, behavior: "instant" });
+    },
     h = React.useMemo(() => (t ? buildRegistry(t) : new Map()), [t]),
     // 데스크톱은 목록과 차트가 동시에 열린다. 첫 symbolChange가 요청 종목을 기본값으로 덮지 않도록 처음부터 맞춘다.
     requested = code => code && [...h.values()].find(x => x.watch?.code === code || x.sym === code),
     u = requested(window.saShell?.symbol)?.sym ?? (h.has(l) ? l : h.has("QLD") ? "QLD" : [...h.keys()][0]),
     p = u ? h.get(u) : void 0,
-    y = (x, heatTarget = null) => {
+    y = (x, heatTarget = null, row = null) => {
       if (!h.has(x)) return;
       setHeatOrigin(heatTarget);
+      chartRow.current = row ? { sym: x, top: row.getBoundingClientRect().top } : null;
       s(x);
       setOpen(true);
       try {
@@ -1032,15 +1039,17 @@ function StockBoardApp() {
                 : jsx("button", {
                     type: "button",
                     className: "chart-open",
+                    ref: chartToggle,
                     "aria-expanded": "false",
-                    onClick: () => setOpen(true),
+                    onClick: () => turnChart(true),
                     children: `${p.name} 차트 보기`,
                   }),
               r && open && jsx("button", {
                 type: "button",
                 className: "chart-close",
+                ref: chartToggle,
                 "aria-expanded": "true",
-                onClick: () => setOpen(false),
+                onClick: () => turnChart(false),
                 children: "차트 접기",
               }),
             ],
@@ -1099,7 +1108,8 @@ function StockBoardApp() {
           }),
         ],
       }),
-      jsxs("section", {
+      // 휴대폰에서 히트맵을 고르면 탭 바로 아래에 히트맵이 오고, 지수와 매크로는 그 뒤로 간다. key가 있어 회전해도 상태가 남는다.
+      ...((r ? ["heat", "context"] : ["context", "heat"]).map(part => part === "context" ? jsxs("section", {
         className: "market-context",
         "aria-label": "시장 맥락 및 추가 분석",
         children: [
@@ -1107,8 +1117,7 @@ function StockBoardApp() {
           jsx(MacroTicker, { snap: t, reg: h, active: u, pick: y }),
 
         ],
-      }),
-      (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard, ownerDocs: ownerResult?.docs }),
+      }, part) : (!r || c === "heat") && jsx(HeatmapPanel, { snap: t, pick: y, active: u, registry: h, indexBoard, ownerDocs: ownerResult?.docs }, part))),
       jsx("footer", {
         className: "foot",
         children:

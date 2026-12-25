@@ -48,7 +48,17 @@ test("설정·수집 상세·계좌 비교는 높이로 이어지고 동작 줄�
     for (const [button, box] of [["[data-dock-more]", "[data-dock-settings]"], ["#sync-open", "#sync-detail"], ["[data-asset-compare] summary", "[data-asset-compare]"]]) {
       const steps = await p.evaluate(async ([button, box]) => {
         const el = document.querySelector(box), h = () => el.getClientRects().length ? el.getBoundingClientRect().height : 0;
-        const run = async () => { const a = h(); document.querySelector(button).click(); const all = []; for (let i = 0; i < 30; i++) { await new Promise(requestAnimationFrame); all.push(h()); } const b = all.at(-1); return { a, b, between: new Set(all.filter(x => Math.min(a, b) + 1 < x && x < Math.max(a, b) - 1).map(Math.round)).size }; };
+        // 느린 기기는 240ms 사이에 한두 장만 그릴 수 있다. 그려진 장수가 아니라 움직임 자체를 네 시점에 세워 높이를 잰다.
+        const run = async () => {
+          const a = h(); document.querySelector(button).click();
+          const moves = el.getAnimations().filter(m => m.effect.getKeyframes().some(k => "height" in k)), all = [];
+          for (const m of moves) m.pause();
+          for (const t of moves.length ? [.1, .3, .5, .7] : []) { for (const m of moves) m.currentTime = m.effect.getTiming().duration * t; all.push(h()); }
+          for (const m of moves) m.finish();
+          await Promise.all(moves.map(m => m.finished)); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+          const b = h();
+          return { a, b, between: new Set(all.filter(x => Math.min(a, b) + 1 < x && x < Math.max(a, b) - 1).map(Math.round)).size };
+        };
         const open = await run(), shut = await run();
         return { open, shut, inert: el.inert === true };
       }, [button, box]);
