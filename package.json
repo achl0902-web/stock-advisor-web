@@ -8,7 +8,7 @@
     "check:syntax": "node scripts/check-js.mjs",
     "check:tokens": "node scripts/check-design-tokens.mjs",
     "check": "npm run build:chart && npm run check:syntax && npm run check:tokens && node --test test/*.test.mjs",
-    "check:browser": "node --test test-browser/*.test.mjs"
+    "check:browser": "node scripts/check-browser.mjs"
   },
   "dependencies": {
     "@funnest/charts-react": "0.6.31",

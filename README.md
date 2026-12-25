@@ -86,8 +86,8 @@
 - `assets/today-drawdown.js`: 오늘 화면의 하락 비교 칸(차트는 칸의 실제 폭으로 그려 PC·모바일 글자 크기를 같게)
 - `assets/home.js`: 예전 홈 패널(QLD 전략·가까운 관심가·주요 일정). 지금은 `preview-demo.html`과 테스트에서만 쓴다
 - `assets/board-sync.js`: 위 홈 패널과 함께 쓰던 것. 시세판 수집 완료 시 홈 패널만 갱신(추가 GitHub 폴링 없이 표시 변화 관찰)
-- `.github/workflows/check.yml`, `package.json`: PR 및 main 변경 시 Node 기반 구문·회귀 테스트와 Chromium·WebKit 모바일 렌더링 검사 자동 실행
-- `test-browser/mobile-layout.test.mjs`: 가상 데이터 미리보기로 320·375·390·430px 날짜 입력 겹침·가로 넘침·하단 도크 가림·44px 조작부 및 계좌·기간 연동을 브라우저에서 검사. `npm run check:browser` 실행 전 `npx playwright install chromium` 필요. 실패 화면은 CI 아티팩트로 보관
+- `.github/workflows/check.yml`, `package.json`: PR 및 main 변경 시 Node 기반 구문·회귀 테스트와 Chromium·WebKit 모바일 렌더링 검사 자동 실행. 브라우저 검사는 `scripts/check-browser.mjs`가 파일을 묶음으로 나눠(`BROWSER_SHARD=1/4`) 엔진별로 동시에 돈다
+- `test-browser/mobile-layout.test.mjs`(운영 렌더링 근거는 `production-layout.test.mjs`): 가상 데이터 미리보기로 320·375·390·430px 날짜 입력 겹침·가로 넘침·하단 도크 가림·44px 조작부 및 계좌·기간 연동을 브라우저에서 검사. `npm run check:browser` 실행 전 `npx playwright install chromium` 필요. 실패 화면은 CI 아티팩트로 보관
 - `assets/view-home.js`, `view-log.js`, `view-assets.js`: 탭별 화면
 - `assets/md.js`: 리포트용 작은 마크다운 렌더러(모든 원문 이스케이프, http(s) 링크만)
 - `assets/app.css`: 판단 일지 스타일(전략·예측 공용 규칙은 `assets/shared.css`)
