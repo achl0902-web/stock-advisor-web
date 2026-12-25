@@ -90,6 +90,7 @@ export class Repo {
     this.head = null;
     this.limit = limiter(12);
     this.inflight = new Map();
+    this.pack = null;
     this.personal = !globalThis.window?.saFamily && !cfg.share;
   }
 
@@ -170,9 +171,17 @@ export class Repo {
     return this.jsonBySha(f.sha, tag, pick);
   }
 
+  // 판단 파일을 추려 한 파일로 묶은 것(stock-advisor advisor/runs_pack.py). 열쇠가 캐시와 같은 `sha~tag`라서
+  // 내용이 바뀐 파일은 열쇠가 맞지 않아 원본을 읽는다. 없거나 못 읽어도 원본을 읽을 뿐이다.
+  async usePack(path) {
+    const doc = await this.json(path).catch(() => null);
+    this.pack = doc?.schema === 1 && doc.items ? new Map(Object.entries(doc.items)) : null;
+  }
+
   async jsonBySha(sha, tag, pick) {
     if (this.blocked) return null;
     const key = tag ? `${sha}~${tag}` : sha;
+    if (this.pack?.has(key)) return structuredClone(this.pack.get(key));
     try {
       const hit = cacheGet(key);
       if (hit !== null) return JSON.parse(hit);
