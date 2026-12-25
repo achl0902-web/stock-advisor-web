@@ -1,4 +1,4 @@
-import { bindAllocation, bindWeights, weightStrip, animateGiftBasis, giftComparison } from "./asset-basis-motion.js";
+import { bindAllocation, bindWeights, weightStrip, animateGiftBasis, giftComparison, donutShares, turnDonut } from "./asset-basis-motion.js";
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
 import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS, alignedViews, noBoardText } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
@@ -928,7 +928,7 @@ function renderGroup() {
   comparison.addEventListener("toggle",paintComparison);
   // 포함 계좌를 바꿀 때는 성과 칸만 갱신한다. 기간 조작 상태와 스크롤을 유지한다.
   const redrawSelection = button => {
-    const previous = snapshotAmounts(view);
+    const previous = snapshotAmounts(view), slices = donutShares(view.querySelector("[data-hold]"));
     moving = "values";
     keys = selectedKeys();
     live = keys.map(accountView);
@@ -947,6 +947,7 @@ function renderGroup() {
     // 도크 안에 있는 계좌 선택이 진행 중이면, 바뀐 요약·보유 높이에 맞춰
     // 페이지 스크롤을 보정하지 않는다.
     if (button.closest(".period-dock")) redraw(); else keepPlace(redraw);
+    turnDonut(view.querySelector("[data-hold]"), slices);
     rollAmounts(view, previous);
   };
   view.querySelectorAll("[data-compare-key]").forEach(button => button.addEventListener("click", () => {

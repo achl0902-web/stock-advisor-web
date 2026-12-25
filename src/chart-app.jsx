@@ -24,6 +24,7 @@ import { staleQuoteNotice } from "../assets/freshness.js";
 import { shouldAutoCollect } from "./board-refresh-policy.js";
 import { boardWithoutCrypto } from "../assets/crypto-visibility.js";
 import { activePlanLines } from "../assets/plan-lines.js";
+import { flyText, slideFrom, swipeable, textSpot } from "../assets/flow-motion.js";
 
 const JOURNAL = window.saShell ? "" : "log.html"; // 같은 문서 안에서는 주소의 해시만 바꾼다
 var UP_COLOR = "var(--up)",
@@ -827,13 +828,23 @@ function useCompactLayout() {
   );
 }
 // Selected quote belongs to the chart workspace; collection time is not price time.
-function SelectedQuote({item, detail}) {
+// 휴대폰에서는 이 카드를 옆으로 밀어 관심종목의 이웃으로 넘어간다. 차트 안쪽은 과거 이동에 쓰므로 카드만 반응한다.
+function SelectedQuote({item, detail, place, turn}) {
+  const card = React.useRef(null), live = React.useRef(turn);
+  live.current = turn;
+  const can = !!place;
+  React.useEffect(() => can ? swipeable(card.current, dir => {
+    if (!live.current(dir)) return false;
+    slideFrom(card.current, dir);
+  }) : undefined, [can]);
   const unit=quoteUnit(item);
   const price=value=>(unit==="$"?"$":"")+formatQuotePrice(item,value)+(unit==="원"?"원":item.macro?.unit||"");
   const metadata=(at,source)=>[at ? formatUpdateTime(at)+" KST · " : "시각 미표기 · ",source];
   return jsxs("header",{
-    className:"selected-quote",
+    className:"selected-quote"+(can?" is-swipeable":""),
+    ref:card,
     children:[
+      can&&jsx("i",{className:"quote-place","aria-hidden":"true",style:{"--n":place.count,"--i":place.index}}),
       jsxs("div",{className:"selected-identity",children:[
         jsx("h2",{children:item.name}),
         jsx("p",{className:"sub",children:[item.watch?.code||item.sym," · ",detail.date||"가격일 미확인"]}),
@@ -861,6 +872,9 @@ function SelectedQuote({item, detail}) {
     ],
   });
 }
+const rowText = row => [row.querySelector(".w-name b"), row.querySelector(".w-quote b")];
+const quoteText = () => [document.querySelector(".selected-identity h2"), document.querySelector(".selected-price b")];
+const quoteSpots = () => quoteText().map(textSpot);
 // 머리글은 네 탭이 함께 쓴다. 판단 일지 안에서는 그린 수집분만 알리고, 시장을 직접 열었을 때는 같은 머리글을 여기서 움직인다.
 let ownTop = null;
 function useTopStatus({ snap, busy, error, ownerResult, pull }) {
@@ -908,10 +922,12 @@ function StockBoardApp() {
     turnChart = next => {
       const from = next ? null : chartRow.current;
       chartRow.current = null;
+      const spots = from ? quoteSpots() : [];
       flushSync(() => setOpen(next));
       const row = from && document.querySelector(`.w-row[data-sym="${CSS.escape(from.sym)}"]`);
       (row || chartToggle.current)?.focus({ preventScroll: true });
       if (row) scrollBy({ top: row.getBoundingClientRect().top - from.top, behavior: "instant" });
+      if (row) rowText(row).forEach((el, i) => flyText(spots[i], el, 280));
     },
     h = React.useMemo(() => (t ? buildRegistry(t) : new Map()), [t]),
     // 데스크톱은 목록과 차트가 동시에 열린다. 첫 symbolChange가 요청 종목을 기본값으로 덮지 않도록 처음부터 맞춘다.
@@ -920,6 +936,19 @@ function StockBoardApp() {
     p = u ? h.get(u) : void 0,
     y = (x, heatTarget = null, row = null) => {
       if (!h.has(x)) return;
+      const spots = row && r ? rowText(row).map(textSpot) : [];
+      if (spots.some(Boolean)) {
+        // 누른 줄의 이름과 가격이 제목 자리로 옮겨 가고 그 아래로 차트가 펴진다
+        chartRow.current = { sym: x, top: row.getBoundingClientRect().top };
+        flushSync(() => { setHeatOrigin(null); s(x); setOpen(true); });
+        try {
+          localStorage.setItem("board:last", x);
+        } catch {}
+        document.querySelector(".quick-symbols, .stage")?.scrollIntoView({ behavior: "instant", block: "start" });
+        quoteText().forEach((el, i) => flyText(spots[i], el));
+        document.querySelector(".chart-host")?.animate({ clipPath: ["inset(0 0 100% 0)", "inset(0)"] }, { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" });
+        return;
+      }
       setHeatOrigin(heatTarget);
       chartRow.current = row ? { sym: x, top: row.getBoundingClientRect().top } : null;
       s(x);
@@ -995,6 +1024,19 @@ function StockBoardApp() {
     return quotes.get(item.sym);
   };
   const selectedQuote = quoteFor(p);
+  const watched = r ? [...h.values()].filter(x => x.kind === "watch") : [], near = watched.findIndex(x => x.sym === u);
+  const turn = dir => {
+    const next = watched[near + dir];
+    if (!next) return false;
+    chartRow.current = null;
+    flushSync(() => { setHeatOrigin(null); s(next.sym); });
+    try {
+      localStorage.setItem("board:last", next.sym);
+    } catch {}
+    const pickEl = document.querySelector(".quick-pick.is-active"), track = pickEl?.parentElement;
+    if (track) track.scrollLeft += pickEl.getBoundingClientRect().left - track.getBoundingClientRect().left - (track.clientWidth - pickEl.offsetWidth) / 2;
+    return true;
+  };
   return jsxs("div", {
     className: "shell",
     children: [
@@ -1027,7 +1069,7 @@ function StockBoardApp() {
                   target?.scrollIntoView({ block: "center" });
                 },
               }),
-              jsx(SelectedQuote, { item: p, detail: selectedQuote }),
+              jsx(SelectedQuote, { item: p, detail: selectedQuote, place: near >= 0 && watched.length > 1 ? { index: near, count: watched.length } : null, turn }),
               !r || open
                 ? jsx(ChartStage, {
                     feed: n,

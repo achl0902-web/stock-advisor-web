@@ -103,3 +103,47 @@ export function giftComparison(points,realPoints,sum,realSum){
   }
   return aligned.some((v,i)=>i>0&&v!==null&&aligned[i-1]!==null)?aligned:null;
 }
+
+// 계좌 구성을 바꾸면 같은 종목의 조각이 이전 비중에서 새 비중으로 옮겨 간다. 목록과 숫자는 이미 새 값이고 그림만 뒤따른다.
+const ring = 2 * Math.PI * 50;
+const turning = new WeakMap();
+export function donutShares(host) {
+  const live = turning.get(host);
+  return [...host.querySelectorAll(".donut [data-arc-key]")].map((arc, i) =>
+    ({ key: arc.dataset.arcKey, color: arc.getAttribute("stroke"), share: live ? live.now[i]?.share ?? +arc.dataset.arcShare : +arc.dataset.arcShare }));
+}
+export function turnDonut(host, before) {
+  const group = host.querySelector(".donut svg g"), arcs = group ? [...group.querySelectorAll("[data-arc-key]")] : [];
+  turning.delete(host);
+  if (!arcs.length || !before.length || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false || document.visibilityState !== "visible") return;
+  const old = new Map(before.map(x => [x.key, x])), keys = new Set(arcs.map(a => a.dataset.arcKey));
+  const parts = arcs.map(arc => ({ arc, from: old.get(arc.dataset.arcKey)?.share ?? 0, to: +arc.dataset.arcShare,
+    rest: [arc.getAttribute("stroke-dasharray"), arc.getAttribute("stroke-dashoffset")] }));
+  // 빠진 종목은 끝에서 줄어들며 사라진다
+  for (const x of before) if (!keys.has(x.key) && x.share > 0) {
+    const arc = arcs[0].cloneNode();
+    for (const name of ["data-arc-index", "data-arc-key", "data-arc-end", "data-arc-share", "class"]) arc.removeAttribute(name);
+    arc.setAttribute("stroke", x.color); group.append(arc);
+    parts.push({ arc, from: x.share, to: 0 });
+  }
+  if (parts.every(p => Math.abs(p.from - p.to) < .002)) return;
+  const state = { now: [] }, t0 = performance.now();
+  turning.set(host, state);
+  const paint = p => {
+    let at = 0;
+    state.now = parts.map(({ arc, from, to }) => {
+      const share = from + (to - from) * p, len = Math.max(0, share * ring - 1.2);
+      arc.setAttribute("stroke-dasharray", `${len} ${ring - len}`); arc.setAttribute("stroke-dashoffset", -at * ring);
+      at += share;
+      return { share };
+    });
+  };
+  const tick = now => {
+    if (turning.get(host) !== state || !group.isConnected) return;
+    const t = Math.min(1, Math.max(0, now - t0) / 380);
+    if (t < 1) { paint(1 - (1 - t) ** 4); requestAnimationFrame(tick); return; }
+    turning.delete(host);
+    for (const { arc, rest } of parts) rest ? (arc.setAttribute("stroke-dasharray", rest[0]), arc.setAttribute("stroke-dashoffset", rest[1])) : arc.remove();
+  };
+  paint(0); requestAnimationFrame(tick);
+}

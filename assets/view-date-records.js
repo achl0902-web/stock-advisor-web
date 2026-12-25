@@ -1,6 +1,7 @@
-import { state, accountKeys, accountLabel, todayKST, DEC, levelItems } from "./store.js";
+import { state, accountKeys, accountGroup, accountLabel, todayKST, DEC, levelItems, worthSeries } from "./store.js";
 import { cryptoHidden, cryptoSymbols } from "./crypto-visibility.js";
-import { esc, icon, mark } from "./ui.js";
+import { esc, icon, mark, money, pct, tone } from "./ui.js";
+import { slideFrom, swipeable } from "./flow-motion.js";
 import { isDay, kstDay, shiftDay, shiftMonth, monthDays, indexedDay, runsForDay, ledgerDay, eventsForDay, scheduleStatus, regimeForecast } from "./date-records.js";
 
 import { eventClockDetails, eventKstClock } from "./event-clock.js";
@@ -15,6 +16,21 @@ function cached(map, key, load) {
   if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(e => { map.delete(key); throw e; }));
   return map.get(key);
 }
+// 그날 손익: 오늘의 자산 요약과 같은 계좌 묶음을 평가 이력으로 하루씩 잰다(입출금 제외, 한국 평가일 기준).
+// 이력이 비었거나 전날 값이 없으면 셈하지 않는다.
+const gains = new WeakMap();
+function dayGain(d) {
+  const worth = state.model?.worth;
+  if (!worth?.t?.includes(d)) return null;
+  if (!gains.has(worth)) gains.set(worth, new Map());
+  const memo = gains.get(worth);
+  if (!memo.has(d)) {
+    const sum = worthSeries(worth, accountGroup(state.model.accounts, false), { from: d, to: d }).sum;
+    memo.set(d, sum?.from === shiftDay(d, -1) && sum.to === d && Number.isFinite(sum.rate) ? { pnl: sum.pnl, rate: sum.rate } : null);
+  }
+  return memo.get(d);
+}
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1);
 const pickBook = doc => Array.isArray(doc?.trades) ? {
   through: doc.through,
   trades: doc.trades.filter(x => x && isDay(x.d)).map(({d,sym,side,qty,market}) => ({d,sym,side,qty,market})),
@@ -135,6 +151,12 @@ function forecastRows(date) {
   return f?.date === date ? list("예측 · 일정·주문 아님", [`<li class="day-row"><span class="day-kind">모델 예측</span><div><b>${esc(f.title)}</b><small>가상 전략 · 예상 거래일 · 날짜는 바뀔 수 있습니다.</small></div>${link("https://achl0902-web.github.io/back-testing/qld/", "전략")}</li>`]) : "";
 }
 
+function gainRow(d) {
+  const gain = dayGain(d);
+  return gain ? `<p class="day-gain">그날 손익 <b class="fig tone-${tone(gain.pnl)}">${gain.pnl > 0 ? "+" : gain.pnl < 0 ? "−" : ""}${money(Math.abs(gain.pnl), "KRW")} ${pct(gain.rate, 2)}</b><small>입출금 제외 · 한국 평가일 기준</small></p>`
+    : d <= todayKST() ? h("그날 손익을 셈할 평가 이력이 없습니다.") : "";
+}
+
 // 펼쳐 보기 전에는 장부·과거 판단을 요청하지 않는다. 탭 이동 후 원본 DOM이 돌아오므로 조작 상태도 남는다.
 export function mountCalendar(disclosure, docPromise) {
   if (!disclosure || window.saFamily) return;
@@ -145,7 +167,7 @@ export function mountCalendar(disclosure, docPromise) {
   where.innerHTML = `<div class="day-month"><button type="button" data-date-month="-1" aria-label="이전 달">${icon("back")}</button>
       <b data-month-label aria-live="polite"></b><button type="button" data-date-month="1" aria-label="다음 달">${icon("next")}</button></div>
     <div class="day-grid" role="group" aria-label="달력 날짜" data-month-grid></div>
-    <div class="day-caption"><span>점은 불러온 일정·기록이 있는 날</span><button type="button" data-date-today>오늘</button></div>
+    <div class="day-caption"><span>색과 숫자는 그날 손익률(%) · 점은 일정·기록</span><button type="button" data-date-today>오늘</button></div>
     <div class="day-film-head"><button type="button" data-date-step="-1" aria-label="전날 기록">${icon("back")}</button>
       <h3 data-day-label aria-live="polite"></h3><button type="button" data-date-step="1" aria-label="다음 날 기록">${icon("next")}</button></div>
     <div class="day-film" data-day-film><p class="hint">날짜 선택은 한국 시간, 시각이 없는 자료는 원래 날짜 기준입니다.</p>
@@ -167,8 +189,8 @@ export function mountCalendar(disclosure, docPromise) {
     label.textContent = dayName(date).replace(/ \d+일$/, "");
     const title = "일월화수목금토".split("").map(x=>`<span aria-hidden="true">${x}</span>`).join("");
     grid.innerHTML = title + '<span aria-hidden="true"></span>'.repeat(inset) + days.map(d => {
-      const present = marks(d);
-      return `<button type="button" data-date-day="${d}" aria-label="${dayName(d)}${present ? " · 기록 있음" : ""}" aria-pressed="${d === date}"${d === today ? ' aria-current="date"' : ""} tabindex="${d === date ? 0 : -1}">${+d.slice(-2)}${present ? '<i aria-hidden="true"></i>' : ""}</button>`;
+      const present = marks(d), gain = dayGain(d), move = gain && Math.abs(gain.rate) >= .05 ? gain.rate : null;
+      return `<button type="button" data-date-day="${d}" aria-label="${dayName(d)}${move == null ? "" : ` · 그날 손익률 ${pct(move, 1)}`}${present ? " · 기록 있음" : ""}"${move == null ? "" : ` data-gain="${tone(move)}" style="--gain:${(8 + Math.min(3, Math.abs(move)) / 3 * 26).toFixed(1)}%"`} aria-pressed="${d === date}"${d === today ? ' aria-current="date"' : ""} tabindex="${d === date ? 0 : -1}"><span>${+d.slice(-2)}</span>${move == null ? "" : `<small aria-hidden="true">${signed(move)}</small>`}${present ? '<i aria-hidden="true"></i>' : ""}</button>`;
     }).join("");
     if (focus) {
       const active = grid.querySelector('[aria-pressed="true"]');
@@ -223,16 +245,18 @@ export function mountCalendar(disclosure, docPromise) {
       if (disclosure.isConnected) pick(date);
       return;
     }
-    out.innerHTML = marketRows(doc,d) + forecastRows(d) + alertRows(d) + rows;
+    out.innerHTML = gainRow(d) + marketRows(doc,d) + forecastRows(d) + alertRows(d) + rows;
     out.dataset.dateRendered = d;
     reveal(direction);
   }
+  const turnMonth = dir => { pick(shiftMonth(date, dir)); slideFrom(grid, dir); };
+  swipeable(grid, turnMonth);
   disclosure.addEventListener("toggle", () => { if (disclosure.open && out.dataset.dateRendered !== date) pick(date); });
   where.addEventListener("click", e => {
     const b = e.target.closest("button");
     if (b?.dataset.dateDay) pick(b.dataset.dateDay, true);
     else if (b?.dataset.dateStep) pick(shiftDay(date,+b.dataset.dateStep));
-    else if (b?.dataset.dateMonth) pick(shiftMonth(date,+b.dataset.dateMonth));
+    else if (b?.dataset.dateMonth) turnMonth(+b.dataset.dateMonth);
     else if (b?.hasAttribute("data-date-today")) pick(today);
   });
   grid.addEventListener("keydown", e => {

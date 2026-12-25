@@ -13,7 +13,7 @@ export function donut(slices, { size = 160, center = "", sub = "" } = {}) {
   let at = 0;
   const arcs = total ? slices.map((x, i) => {
     const len = Math.max(0, x.value) / total * c;
-    const seg = `<circle data-arc-index="${i}" data-arc-end="${(at + len) / c}" data-arc-share="${len / c}" r="${r}" cx="60" cy="60" fill="none" stroke="${x.color}" stroke-width="${w}"
+    const seg = `<circle data-arc-index="${i}" data-arc-key="${esc(x.key ?? x.label)}" data-arc-end="${(at + len) / c}" data-arc-share="${len / c}" r="${r}" cx="60" cy="60" fill="none" stroke="${x.color}" stroke-width="${w}"
       stroke-dasharray="${Math.max(0, len - gap).toFixed(2)} ${(c - Math.max(0, len - gap)).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"
       ><title>${esc(x.label)}</title></circle>`;
     at += len;

@@ -67,6 +67,16 @@ function actionPanel() {
       <span class="today-result today-quote"><b class="fig">${money(x.quote.price, x.quote.currency || x.item.currency)}</b>
         <small class="tone-warn">조건 도달 · 확인${icon("next")}</small></span>
     </a></li>`).join("")}</ul>`;
+  // 지금 시세에서 주문가까지. 주문가에 닿아도 체결됐다고 말하지 않고, 늦은 시세로는 거리를 재지 않는다.
+  const orderGap = o => {
+    const q = m.quotes[o.code];
+    if (!(o.limit > 0)) return "";
+    if (!(q?.price > 0) || q.invalid) return `<small class="order-gap">${q?.barDate ? `시세 지연 · ${esc(q.barDate)} 가격이라 거리를 재지 않음` : "시세 미확인 · 거리를 재지 않음"}</small>`;
+    const sell = o.side === "sell", met = sell ? q.price >= o.limit : q.price <= o.limit;
+    const gap = (o.limit / q.price - 1) * 100, near = met ? 1 : 1 - Math.min(20, Math.abs(gap)) / 20;
+    return `<span class="near-rail" aria-hidden="true" data-near="${esc(`order:${o.account}:${o.code}:${o.side}:${o.limit}`)}" style="--near:${near.toFixed(4)}"><i></i></span>
+      <small class="order-gap"><span>최근 시세 <b class="fig">${money(q.price, q.currency || (o.market === "US" ? "USD" : "KRW"))}</b></span><span>${met ? `주문가 ${sell ? "이상" : "이하"} · 체결 미확인` : `주문가까지 ${pct(gap, 1)}`}</span></small>`;
+  };
   const orders = m.openOrders.filter(o => !o.expires || o.expires >= today)
     .sort((a, b) => (a.expires || "9999-12-31").localeCompare(b.expires || "9999-12-31"));
   return `<section class="panel today-actions">
@@ -77,7 +87,7 @@ function actionPanel() {
     ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
     ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(accountName(o.account))} · 관련 판단 보기</small></span>
-      <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>
+      <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>${orderGap(o)}
     </a></li>`).join("")}</ul>` : ""}
     ${unknown.length ? `<h3>시세 미확인 · ${unknown.length}건</h3>${unknownRows(unknown)}` : ""}
     </div>` : ""}

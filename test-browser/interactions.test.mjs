@@ -278,7 +278,7 @@ test("접근 레일의 점은 관심가까지 남은 비율과 같고, 펼침은
   await p.waitForFunction(() => !document.querySelector(".return-bridge").getAnimations().length);
   assert.equal(await box.evaluate(el => el.open && !el.hasAttribute("data-folding")), true, "빠르게 눌러도 마지막 선택으로 끝난다");
   await p.locator("#tabbar a[data-tab=today]").click();
-  const rail = p.locator(".near-rail").first();
+  const rail = p.locator(".today-ref .near-rail").first();
   await rail.waitFor();
   const { near, text } = await rail.evaluate(el => ({ near: +el.style.getPropertyValue("--near"), text: el.closest("a").querySelector(".today-result").textContent }));
   assert.ok(Math.abs((1 - near) * 20 - parseFloat(text)) < .06, text);
