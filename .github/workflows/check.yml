@@ -28,28 +28,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: 실제 레이아웃 브라우저 검사 준비 (Chromium·WebKit)
-        id: browser_setup
-        run: npx playwright install --with-deps chromium webkit
-      - name: 모바일 반응형·계좌·기간 브라우저 회귀
-        run: npm run check:browser
-      - name: iPhone Safari 유사 WebKit 모바일 회귀
-        if: always() && steps.browser_setup.outcome == 'success'
-        run: PLAYWRIGHT_BROWSER=webkit npm run check:browser
-      - name: 실패한 모바일 화면 캡처 보관
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mobile-browser-failures
-          path: browser-artifacts/
-          if-no-files-found: ignore
-      - name: F안 합성 기준선 캡처 보관
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: f-baseline-synthetic
-          path: browser-artifacts/f-baseline/
-          if-no-files-found: ignore
       - name: 재생성한 차트 번들이 저장소의 배포본과 같은지 확인
         run: git diff --exit-code -- assets/sise.js
       - name: Check Pages publishing source
@@ -74,6 +52,51 @@ jobs:
         if: steps.pages_mode.outputs.enabled == 'true'
         with:
           path: _site
+  # 브라우저 검사는 엔진과 파일 묶음으로 나눠 동시에 돈다. 묶음 수를 바꾸면 shard 값의 분모도 함께 바꾼다.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: chromium, shard: 1/2 }
+          - { engine: chromium, shard: 2/2 }
+          - { engine: webkit, shard: 1/4 }
+          - { engine: webkit, shard: 2/4 }
+          - { engine: webkit, shard: 3/4 }
+          - { engine: webkit, shard: 4/4 }
+    env:
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
+      BROWSER_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: 브라우저 설치
+        run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: 모바일 반응형·계좌·기간 브라우저 회귀
+        run: npm run check:browser
+      - name: 캡처 이름
+        if: always()
+        run: echo "ARTIFACT=${PLAYWRIGHT_BROWSER}-${BROWSER_SHARD%/*}" >> "$GITHUB_ENV"
+      - name: 실패한 모바일 화면 캡처 보관
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-browser-failures-${{ env.ARTIFACT }}
+          path: browser-artifacts/
+          if-no-files-found: ignore
+      - name: F안 합성 기준선 캡처 보관
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-baseline-synthetic-${{ env.ARTIFACT }}
+          path: browser-artifacts/f-baseline/
+          if-no-files-found: ignore
   # Full audit uses identical fixtures and harness on frozen original/candidate.
   # Baseline failures are evidence, not success of the candidate release.
   f_journey_matrix:
@@ -127,7 +150,7 @@ jobs:
           path: browser-artifacts/f-baseline/
           if-no-files-found: error
   deploy:
-    needs: test
+    needs: [test, browser]
     if: needs.test.outputs.deploy == 'true'
     permissions:
       pages: write

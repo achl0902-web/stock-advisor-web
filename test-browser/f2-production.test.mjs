@@ -1,18 +1,16 @@
 // F2 adversarial production checks. Synthetic responses only, existing engine.
-import { palettes } from "../test/fixtures/palettes.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {open} from "./helpers/f2-layout.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {attachJourneyMetrics,initialTarget} from "./helpers/journey-metrics.mjs";
 import {installChartProbe,verifySymbol,verifyPast,verifyZoom,verifyLatest} from "./helpers/chart-oracle.mjs";
-const screens={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".period-dock .slider"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
-test("F2 production: 20 separate adversarial paths and cross-palette layout",{timeout:600000},async()=>{
+test("F2 production: 20 separate adversarial paths",{timeout:600000},async()=>{
  const server=await serveDemo(),origin=new URL(server.url).origin,b=await launchBrowser(),engine=process.env.PLAYWRIGHT_BROWSER||"chromium",dir=resolve(root,"browser-artifacts/f-baseline/f2-production",engine);
  await mkdir(dir,{recursive:true});const rows=[];
- async function open(ctx,p,screen){let [path,ready]=screens[screen];await p.goto(origin+path);await p.locator(ready).first().waitFor({timeout:12000});if(screen==="market"){const b=p.locator(".chart-open");if(await b.count())await b.click();}/* F안: 휴대폰 차트는 열어야 보인다 */}
  // 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
  async function openSettings(p){if(await p.locator(".period-dock-settings").isHidden()){await p.locator("[data-dock-more]").click();await p.locator(".period-dock-settings").waitFor({state:"visible"});}}
  const cases=[
@@ -38,14 +36,8 @@ test("F2 production: 20 separate adversarial paths and cross-palette layout",{ti
  ["N50","assets",async p=>{await openSettings(p);await p.locator('[data-unit=USD]').click();await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();assert.equal(await p.locator('[data-unit=USD]').getAttribute("aria-pressed"),"true")}]
  ];
  try{
- for(const [id,screen,fn] of cases){const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"}),rec={id,screen,status:"UNVERIFIED"};try{await mockProduction(ctx,origin,{expanded:true,gift:true,fullRoutes:true,f3Records:id==="N44",f3History:["N36","N37","N38","N40"].includes(id),fixedTime:"2026-12-07T03:00:00Z"});if(["N36","N37","N38","N40"].includes(id))await installChartProbe(ctx,origin);const flush=await attachJourneyMetrics(ctx,rec,origin);const p=await ctx.newPage();await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));await open(ctx,p,screen);if(id==="N35")rec.initialTarget=await initialTarget(p.locator(".today-wealth a"));const limit=await fn(p);await flush(p);rec.status=typeof limit==="string"?limit.split(":")[0]:"PASS";if(typeof limit==="string")rec.limit=limit;else if(limit)Object.assign(rec,limit)}catch(e){rec.status="FAIL";rec.error=String(e).slice(0,500)}finally{rows.push(rec);await ctx.close()}}
- if(!process.env.F3_JOURNEYS_ONLY)for(const theme of palettes)for(const width of [320,375,390,430,768,1024,1440])for(const screen of Object.keys(screens))for(const mode of theme==="graphite"&&[320,390,1440].includes(width)?["normal","text200","short"]:["normal"]){
- const ctx=await b.newContext({viewport:{width,height:mode==="short"?390:width<768?844:1000},reducedMotion:"reduce"}),rec={screen,theme,width,mode,status:"UNVERIFIED"};try{await mockProduction(ctx,origin,{expanded:true,gift:true,fullRoutes:true,stale:true});await ctx.addInitScript(t=>localStorage.setItem("sa:theme",t),theme);const p=await ctx.newPage();await open(ctx,p,screen);
- if(mode==="text200")await p.evaluate(()=>{const nodes=[...document.querySelectorAll("body *")].filter(e=>e instanceof HTMLElement&&e.children.length===0&&e.textContent.trim()).map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]);for(const [e,f] of nodes)if(f)e.style.fontSize=f*2+"px"});
- Object.assign(rec,await p.evaluate(()=>({overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),scrollPx:Math.max(0,document.documentElement.scrollHeight-innerHeight),palette:document.documentElement.dataset.palette,railOverlap:(()=>{if(innerWidth<1024)return 0;const rail=document.querySelector("#tabbar").getBoundingClientRect();return Math.max(0,...[...document.querySelectorAll(".top, #view, .stage, .market-links")].filter(e=>e.getClientRects().length).map(e=>rail.right-e.getBoundingClientRect().left));})()})));rec.status=rec.overflow>0||rec.railOverlap>0.5||rec.palette!==theme?"FAIL":"PASS";if(rec.status==="FAIL"||[390,1440].includes(width)&&mode==="normal")await p.screenshot({path:resolve(dir,[screen,theme,width,mode].join("-")+".png"),fullPage:true,timeout:8000});
- }catch(e){rec.status="FAIL";rec.error=String(e).slice(0,500)}finally{rows.push(rec);await ctx.close()}
- }
+ for(const [id,screen,fn] of cases){const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"}),rec={id,screen,status:"UNVERIFIED"};try{await mockProduction(ctx,origin,{expanded:true,gift:true,fullRoutes:true,f3Records:id==="N44",f3History:["N36","N37","N38","N40"].includes(id),fixedTime:"2026-12-07T03:00:00Z"});if(["N36","N37","N38","N40"].includes(id))await installChartProbe(ctx,origin);const flush=await attachJourneyMetrics(ctx,rec,origin);const p=await ctx.newPage();await p.clock.setFixedTime(new Date("2026-12-07T03:00:00Z"));await open(ctx,p,screen,origin);if(id==="N35")rec.initialTarget=await initialTarget(p.locator(".today-wealth a"));const limit=await fn(p);await flush(p);rec.status=typeof limit==="string"?limit.split(":")[0]:"PASS";if(typeof limit==="string")rec.limit=limit;else if(limit)Object.assign(rec,limit)}catch(e){rec.status="FAIL";rec.error=String(e).slice(0,500)}finally{rows.push(rec);await ctx.close()}}
  }finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close()}
  console.log("F2 production adversarial",JSON.stringify({rows:rows.length,failures:rows.filter(x=>x.status!=="PASS")}));
- assert.equal(rows.length,process.env.F3_JOURNEYS_ONLY?20:20 + palettes.length * 7 * 4 + 3 * 2 * 4);assert.equal(rows.filter(x=>x.status!=="PASS").length,0);
+ assert.equal(rows.length,20);assert.equal(rows.filter(x=>x.status!=="PASS").length,0);
 });
