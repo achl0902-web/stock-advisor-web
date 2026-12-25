@@ -122,8 +122,13 @@ export class Repo {
   }
 
   async index() {
+    // 최신 커밋과 파일 목록을 함께 묻는다. 이름(HEAD)으로 물은 목록에는 그 커밋 sha가 적혀 와, 사이에 새 커밋이
+    // 생겨 둘이 어긋났거나 못 받았으면 그 커밋의 목록을 다시 받는다.
+    const at = name => this.req(`/repos/${this.owner}/${this.repo}/git/trees/${name}?recursive=1`);
+    const early = at("HEAD").catch(() => null);
     const head = await this.headOnly();
-    const tree = await this.req(`/repos/${this.owner}/${this.repo}/git/trees/${head.sha}?recursive=1`);
+    let tree = await early;
+    if (tree?.sha !== head.sha) tree = await at(head.sha);
     if (tree.truncated) throw new ApiError(0, "판단 기록 파일 목록이 너무 커 일부가 생략됐습니다. 기록을 분할해야 합니다.");
     this.files.clear();
     this.boardTree = null;

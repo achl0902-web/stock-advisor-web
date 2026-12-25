@@ -216,7 +216,7 @@ const cases=[
     const finish=request=>{if(pending.delete(request))activity++;};
     p.on("requestfinished",finish);
     p.on("requestfailed",finish);
-    const trees=()=>m.seen.filter(x=>x.method==="GET"&&x.path==="git/trees/main-head").length;
+    const trees=()=>m.seen.filter(x=>x.method==="GET"&&x.path==="git/trees/HEAD").length;
     const quiet=async(n=-1)=>{
       let stable=0;
       for(let i=0;i<200;i++){

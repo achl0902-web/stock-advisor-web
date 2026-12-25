@@ -84,7 +84,7 @@ test("가족 모드에는 달력·차트 기록·거래내역 요청이 없다",
   assert.equal(await p.locator("[data-chart-records],[data-date-calendar]").count(),0);
   await p.evaluate(()=>{location.hash="#/today"});
   await p.waitForURL(/#\/assets$/);
-  assert.equal(mock.seen.some(x=>/git\/trees\/main-head|trade_history|reports\/events/.test(x.path)),false);
+  assert.equal(mock.seen.some(x=>/git\/trees\/(?:main-head|HEAD)|trade_history|reports\/events/.test(x.path)),false);
 },{share:true}));
 
 test("거래내역 응답이 늦어도 접고 다시 열거나 다른 탭에서 돌아오면 선택한 날짜가 계속 표시된다",{timeout:60000},()=>stage(390,async({p,origin,context})=>{
@@ -135,7 +135,7 @@ test("달력의 코드·스타일·거래내역은 오늘에서 펼치기 전까
   await p.locator(".asset-header .total").waitFor();
   assert.equal(await p.locator("[data-chart-records],[data-date-calendar]").count(),0);
   assert.deepEqual(calendarFiles,[]);
-  assert.equal(mock.seen.some(x=>/^git\/trees\/main-head|trade_history|reports\/events/.test(x.path)),false);
+  assert.equal(mock.seen.some(x=>/^git\/trees\/(?:main-head|HEAD)|trade_history|reports\/events/.test(x.path)),false);
   await clickTab(p,"today");
   const panel=p.locator("[data-date-calendar]");
   await panel.waitFor();

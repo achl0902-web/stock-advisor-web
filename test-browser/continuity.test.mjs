@@ -127,7 +127,7 @@ test("가족 보기: 공유 토큰이 있으면 자산이 열리고, 시트·배
   await p.locator(".asset-header .total").waitFor(); await p.locator(".hold").first().waitFor(); await p.waitForTimeout(2000);
   assert.match(await p.locator(".asset-header .total").innerText(), /120원/);
   assert.equal(await p.locator("[data-peek], .hold-open").count(), 0);
-  assert.equal(mock.seen.some(x => /git\/trees\/main-head|runs\/|open_orders/.test(x.path)), false, "판단·주문을 읽으면 안 된다");
+  assert.equal(mock.seen.some(x => /git\/trees\/(?:main-head|HEAD)|runs\/|open_orders/.test(x.path)), false, "판단·주문을 읽으면 안 된다");
   assert.match(await p.locator("#tabbar a[data-tab=sise]").getAttribute("href"), /index\.html\?view=family#market/);
   assert.equal(await p.locator("#root *").count(), 0);
   await p.evaluate(() => { location.hash = "#/market"; }); await p.waitForURL(/#\/assets$/);
@@ -153,7 +153,7 @@ test("과거 날짜에서 연 시트는 그날 보유를 날짜와 함께 보여
 test("주문을 아직 읽지 않은 시트는 확인 중이라고 밝히고, 읽으면 채우고, 실패하면 실패를 알린다", { timeout: 60000 }, async () => {
   for (const broken of [false, true]) await stage({}, async ({ page: p, origin, ctx }) => {
     let release; const gate = new Promise(ok => { release = ok; });
-    await ctx.route("**/git/trees/main-head*", async r => { await gate; return broken ? r.abort() : r.fallback(); });
+    await ctx.route(/\/git\/trees\/(?:main-head|HEAD)\b/, async r => { await gate; return broken ? r.abort() : r.fallback(); });
     await p.goto(origin + "/log.html#/assets");
     await p.locator(".hold-open", { hasText: "Synthetic A" }).evaluate(el => el.click());
     const orders = p.locator('[data-part="체결 대기 주문"]');
@@ -168,7 +168,7 @@ test("주문을 아직 읽지 않은 시트는 확인 중이라고 밝히고, �
 test("판단 미리 읽기는 화면이 꺼져 있으면 시작하지 않고, 켜지면 한 번만 읽는다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin, mock }) => {
   await p.addInitScript(() => { window.shown = "hidden"; Object.defineProperty(document, "visibilityState", { get: () => window.shown }); });
   await p.goto(origin + "/log.html#/assets"); await p.locator(".hold").first().waitFor(); await p.waitForTimeout(2500);
-  const trees = () => mock.seen.filter(x => x.path === "git/trees/main-head" && x.method === "GET").length;
+  const trees = () => mock.seen.filter(x => x.path === "git/trees/HEAD" && x.method === "GET").length;
   assert.equal(trees(), 0);
   await p.evaluate(() => { window.shown = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
   await p.waitForTimeout(2500);
@@ -178,7 +178,7 @@ test("판단 미리 읽기는 화면이 꺼져 있으면 시작하지 않고, �
 }));
 
 test("기록을 기다리는 중 토큰이 거부되면 연결 화면으로 안내한다", { timeout: 60000 }, () => stage({}, async ({ page: p, origin, ctx }) => {
-  await ctx.route("**/git/trees/main-head*", async r => { if (r.request().method() === "OPTIONS") return r.fallback(); await new Promise(ok => setTimeout(ok, 600)); return r.fulfill({ status: 401, json: {}, headers: { "access-control-allow-origin": "*" } }); });
+  await ctx.route(/\/git\/trees\/(?:main-head|HEAD)\b/, async r => { if (r.request().method() === "OPTIONS") return r.fallback(); await new Promise(ok => setTimeout(ok, 600)); return r.fulfill({ status: 401, json: {}, headers: { "access-control-allow-origin": "*" } }); });
   await p.goto(origin + "/log.html#/assets"); await p.locator(".hold").first().waitFor();
   await tab(p, "log"); await p.locator("#setup-form").waitFor();
   assert.equal(await p.locator(".total").count(), 0);
