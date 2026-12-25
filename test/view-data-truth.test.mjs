@@ -31,7 +31,7 @@ test("시세판 커밋의 일봉 파일을 읽고, 읽기 실패는 '없음'과 
   globalThis.fetch = async url => {
     const path = new URL(url).pathname, id = path.split("/").pop();
     if (status !== 200) return new Response("{}", { status });
-    return new Response(JSON.stringify(path.includes("/branches/") ? { commit: { sha: HEAD } } : path.includes("/trees/") ? { tree } : blobs[id]), { status: 200 });
+    return new Response(JSON.stringify(path.includes("/branches/") ? { commit: { sha: HEAD } } : path.includes("/trees/") ? { sha: HEAD, tree } : blobs[id]), { status: 200 });
   };
   const cfg = { owner: "achl0902-web", repo: "stock-advisor", token: "synthetic" };
   const repo = new Repo(cfg);

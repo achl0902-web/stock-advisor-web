@@ -74,7 +74,9 @@ export class GithubBoard {
     return true;
   }
   async refresh() {
-    const pair = await readBoardPair(this.cfg.token, undefined, viewKind());
+    // 판단 일지 안에서는 같은 읽기를 함께 써서, 이미 받은(또는 받는 중인) 수집분을 다시 받지 않는다.
+    const read = globalThis.window?.saShell?.readBoardPair ?? readBoardPair;
+    const pair = await read(this.cfg.token, undefined, viewKind());
     return pair.head !== this.head && this.seed(pair);
   }
   json(kind, name, files = this.files) {
