@@ -31,7 +31,7 @@ const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("
 
 // 데이터 저장소의 정해진 읽기 경로와 Runner 실행 조회·요청만 보낸다.
 const ALLOWED = [
-  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
+  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|git/trees/${BOARD_BRANCH}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
   new RegExp(`^${WORKFLOW}(?:/dispatches|/runs\\?per_page=10)?$`),
   new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
 ];
@@ -91,14 +91,30 @@ const getTree = async (req, sha) => {
   if (doc?.truncated || !Array.isArray(doc?.tree)) throw fail("게시 파일 목록을 확인하지 못했어요.");
   return doc.tree;
 };
+// 브랜치 이름으로 물으면 목록과 그 커밋 sha가 함께 온다(브랜치 확인 → 목록의 두 왕복이 하나가 된다).
+const getBranchTree = async (req, branch) => {
+  const doc = await req(`/repos/${DATA}/git/trees/${branch}`);
+  if (!GIT_SHA.test(doc?.sha ?? "") || doc.truncated || !Array.isArray(doc.tree)) throw fail("게시 파일 목록을 확인하지 못했어요.");
+  return { head: doc.sha, files: doc.tree };
+};
 const entry = (files, name) => files.find(x => x?.type === "blob" && x.path === name && GIT_SHA.test(x.sha));
 const unpack = async (req, f) => {
   if (!f) throw fail("필수 게시 파일이 없어요.");
   try { return JSON.parse(await req(`/repos/${DATA}/git/blobs/${f.sha}`, RAW)); }
   catch { throw fail("필수 게시 파일을 읽지 못했어요."); }
 };
-async function loadBoard(req, head) {
-  const files = await getTree(req, head);
+// 게시 커밋이 같으면 내용도 같다. 같은 연결이 같은 커밋을 다시 물으면 마지막 한 쌍을 메모리에서 쓴다(읽는 중이면 함께 기다린다).
+let last = null;
+function loadBoard(token, kind, head, files) {
+  const req = reader(token, kind), link = `${kind} ${token}`;
+  if (last?.head !== head || last.link !== link) {
+    const entry = last = { head, link, pair: readPair(req, head, files) };
+    entry.pair.catch(() => { if (last === entry) last = null; });
+  }
+  return last.pair;
+}
+async function readPair(req, head, files) {
+  files ??= await getTree(req, head);
   const [snapshot, worth] = await Promise.all(["market--snapshot.json", "networth--history.json"].map(n => unpack(req, entry(files, n))));
   if (!validateBoard(snapshot, worth)) throw fail("시세판과 평가손익의 기준 시각 또는 품질이 일치하지 않아요.");
   return { head, files, snapshot, worth };
@@ -144,8 +160,8 @@ export function calendarNotice(doc) {
 
 // 시세판과 평가 이력 한 쌍. head를 주면 그 커밋에서만 읽는다. 가족 보기는 공유 계좌만 남긴다.
 export async function readBoardPair(token, head, kind = viewKind()) {
-  const req = reader(token, kind);
-  const pair = await loadBoard(req, head ?? await getHead(req, BOARD_BRANCH));
+  const latest = head ? { head } : await getBranchTree(reader(token, kind), BOARD_BRANCH);
+  const pair = await loadBoard(token, kind, latest.head, latest.files);
   return kind === "family" ? familyBoardPair(pair) : pair;
 }
 
@@ -215,7 +231,7 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
     const heatHead = getHead(req, HEAT_BRANCH);
     const heatFiles = heatHead.then(head => getTree(req, head));
     const ready = await Promise.allSettled([
-      boardHead.then(async head => ({ head, publication: await loadBoard(req, head) })),
+      boardHead.then(async head => ({ head, publication: await loadBoard(token, kind, head) })),
       ...Object.keys(HEAT_FILES).map(m => Promise.all([heatHead, heatFiles]).then(async ([head, files]) => ({ head, files, publication: await loadHeat(req, files, m) }))),
     ]);
     const base = Object.fromEntries(keys.map((k, i) => [k, ready[i].value]));
@@ -255,7 +271,7 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
       const head = await getHead(req, group === "board" ? BOARD_BRANCH : HEAT_BRANCH);
       if (head === seen[group]) return;
       if (group === "board") {
-        const b = await loadBoard(req, head);
+        const b = await loadBoard(token, kind, head);
         // 이력만 바뀐 커밋은 새 시세가 아니다.
         if (at(b.snapshot.asof) > newest("board", "asof") && at(b.snapshot.history_asof) > newest("board", "history_asof")) {
           next.delete("board");
