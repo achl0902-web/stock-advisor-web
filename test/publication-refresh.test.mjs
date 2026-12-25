@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createPublicationRefresh } from "../assets/publication.js";
+import { readBoardPair, createPublicationRefresh } from "../assets/publication.js";
 
 const TOKEN = "synthetic-not-a-credential";
 const sha = text => createHash("sha1").update(text).digest("hex");
@@ -48,7 +48,10 @@ function github({ runs = [], failBlobOnce = null, receipt = 200 } = {}) {
     calls.push(`${method} ${path}`);
     let m;
     if ((m = /^\/repos\/achl0902-web\/stock-advisor-data\/branches\/(.+)$/.exec(path))) return json(200, { commit: { sha: heads[m[1]] } });
-    if (path.startsWith(DATA + "/git/trees/")) return json(200, { tree: trees.get(path.split("/").pop()) });
+    if (path.startsWith(DATA + "/git/trees/")) {
+      const name = path.split("/").pop(), id = heads[name] ?? name; // 브랜치 이름으로 물으면 그 커밋 sha로 답한다
+      return json(200, { sha: id, tree: trees.get(id) });
+    }
     if (path.startsWith(DATA + "/git/blobs/")) {
       const id = path.split("/").pop();
       if (id === failing) { failing = null; return json(502, {}); }
@@ -119,4 +122,32 @@ test("실행 ID 없는 접수는 게시 대기이고 이미 진행 중인 요청
   } finally { publish(); await first; }
   assert.equal(job.busy,false);
   assert.deepEqual(observations.at(-1),{phase:"waiting",board:"done",published:true});
+});
+
+test("같은 게시는 연결마다 한 번만 받고, 동시에 물으면 함께 기다린다", async () => {
+  const gh = github(), use = token => { globalThis.localStorage = { getItem: () => JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token }) }; };
+  const count = async run => { const from = gh.calls.length; const out = await run(); return [out, gh.calls.slice(from).map(c => c.split("/git/")[1]?.split("/")[0] ?? c)]; };
+  use("link-a");
+  const [[one, two], first] = await count(() => Promise.all([readBoardPair("link-a"), readBoardPair("link-a")]));
+  assert.equal(one, two);
+  assert.deepEqual(first, ["trees", "trees", "blobs", "blobs"]);
+  const [again, repeat] = await count(() => readBoardPair("link-a"));
+  assert.equal(again, one);
+  assert.deepEqual(repeat, ["trees"]);
+  gh.publish();
+  const [next, renewed] = await count(() => readBoardPair("link-a"));
+  assert.ok(Date.parse(next.snapshot.asof) > Date.parse(one.snapshot.asof));
+  assert.deepEqual(renewed, ["trees", "blobs", "blobs"]);
+  use("link-b");
+  const [, other] = await count(() => readBoardPair("link-b"));
+  assert.deepEqual(other, ["trees", "blobs", "blobs"], "연결이 바뀌면 이전 연결로 읽은 것을 쓰지 않는다");
+});
+
+test("읽다가 끊긴 게시는 남기지 않고 다음에 다시 받는다", async () => {
+  const gh = github(), online = globalThis.fetch;
+  globalThis.localStorage = { getItem: () => JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token: "link-c" }) };
+  globalThis.fetch = (url, options) => url.includes("/git/blobs/") ? Promise.reject(Error("끊김")) : online(url, options);
+  await assert.rejects(readBoardPair("link-c"));
+  globalThis.fetch = online;
+  assert.ok((await readBoardPair("link-c")).snapshot);
 });
