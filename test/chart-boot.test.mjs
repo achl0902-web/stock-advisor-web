@@ -28,9 +28,10 @@ test("재생성된 시세판 번들은 초기 화면에서 런타임 오류 없�
   try {
     const bundle = readFileSync(new URL("../assets/sise.js", import.meta.url), "utf8");
     window.eval(bundle);
-    await new Promise(resolve => setTimeout(resolve, 100));
-    assert.match(window.document.querySelector("#root").textContent, /시장/);
-    assert.match(window.document.querySelector("#root").textContent, /토큰/);
+    const text = () => window.document.querySelector("#root").textContent;
+    for (const until = Date.now() + 5000; !/토큰/.test(text()) && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.match(text(), /시장/);
+    assert.match(text(), /토큰/);
     assert.equal(window.document.querySelector("#root h1")?.textContent, "시장");
     assert.deepEqual(errors, []);
   } finally {

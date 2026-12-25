@@ -170,6 +170,7 @@ body { position: relative; z-index: 0; }
 #root .foot { font-size: 12px; }
 #root .tape-track { gap: 10px; }
 #root .tick { border: 0; border-radius: var(--round); padding: 14px 14px 10px; background: var(--panel); box-shadow: var(--edge); min-width: 148px; }
+#root .tick.is-active { box-shadow: inset 0 0 0 2px var(--accent); }
 #root .tick-last { font-size: 18px; font-weight: 600; letter-spacing: -.03em; }
 #root .heat-nested { border-radius: var(--round-in); overflow: hidden; }
 #root .w-quote .chip { background: none; padding: 0; font-size: 13px; }

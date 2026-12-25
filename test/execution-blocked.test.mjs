@@ -15,6 +15,7 @@ globalThis.cancelAnimationFrame = () => {};
 globalThis.localStorage = dom.window.localStorage;
 
 const { executionBlockedBadge, executionBlockedMark, runRow, ticket, ticketWatch } = await import("../assets/ui.js");
+const ui = await import("../assets/ui.js");
 const { state } = await import("../assets/store.js");
 const { logTop } = await import("../assets/view-home.js");
 
@@ -105,4 +106,12 @@ test("logTop: 차단 회차의 홈 히어로는 주문을 숨기고 참고 가�
   assert.match(htmlOk, /1차 매수/);
   assert.match(htmlOk, /2차 관심가/);
   assert.doesNotMatch(htmlOk, /환율 차단/);
+});
+
+test("짧은 금액의 단위와 비율의 부호는 반올림한 값으로 고른다", () => {
+  assert.deepEqual([99_994_000, 99_996_000, 123_450_000, 12_340_000].map(ui.krwShort), ["9,999만원", "1억원", "1.23억원", "1,234만원"]);
+  assert.deepEqual([999_940, 999_960, -999_960, 12_340].map(ui.usdShort), ["$999.9K", "$1M", "−$1M", "$12.3K"]);
+  assert.deepEqual([-0.04, 0.04, -0.05, 1.2].map(v => ui.pct(v)), ["0.0%", "0.0%", "−0.1%", "+1.2%"]);
+  assert.deepEqual([-0.04, -1.2, 1.2].map(v => ui.pp(v)), ["0.0%p", "−1.2%p", "+1.2%p"]);
+  assert.equal(ui.pct(1.2, 1, false), "1.2%");
 });

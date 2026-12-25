@@ -384,7 +384,7 @@ test("기록을 열면 초점이 제목으로 가고, 동작 줄이기는 시장
   await p.locator("#tabbar a[data-tab=sise]").click();
   await p.locator(".selected-price").waitFor();
   const quiet = await p.locator("#tabbar a[data-tab=sise]").evaluate(el => ["::before", "::after"].map(s => getComputedStyle(el, s).animationName).concat(getComputedStyle(el.parentElement, "::before").transitionDuration));
-  assert.deepEqual(quiet.slice(0, 2), ["none", "none"]);
+  assert.deepEqual(quiet, ["none", "none", "0s"]);
   await p.locator("#tabbar a[data-tab=log]").click();
   const link = p.locator(".log-sentence-sub a");
   const reach = await link.evaluate(el => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.bottom + 12) === el; });

@@ -51,3 +51,26 @@ test("ETF route switches reports; official, KIS and secondary provenance stay di
     }
   }finally{await browser?.close();await server.close();}
 });
+
+test("ETF·판단 화면은 받지 못한 자료를 '없음'으로 보이지 않는다", {timeout:60000}, async()=>{
+  const server=await serveDemo();let browser;
+  try{
+    browser=await launchBrowser();
+    const origin=new URL(server.url).origin, ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+    const files={"etfwatch/reports/426020.md":time,"etfwatch/reports/426020_performance.json":{},"etfwatch/reports/0168K0.json":fallback,"runs/20261202-1200-SYN-A/report.md":"**결론** 가상"};
+    await mockProduction(ctx,origin,{fullRoutes:true,extraRaw:files});
+    const page=await ctx.newPage(), sha={};
+    page.on("response",async r=>{ if(/git\/trees\//.test(r.url())&&r.ok()) for(const f of (await r.json().catch(()=>({}))).tree??[]) sha[f.path]=f.sha; });
+    await page.goto(origin+"/log.html#/today");
+    await page.waitForFunction(()=>document.querySelector("#view .rr, #view section"));
+    const down=path=>ctx.route(url=>url.pathname.endsWith("/git/blobs/"+sha[path]),route=>route.abort());
+    for(const path of Object.keys(files)) { assert.ok(sha[path],path); await down(path); }
+    await page.goto(origin+"/log.html#/market/etf");
+    await page.getByText("감시 리포트를 받지 못했습니다",{exact:false}).waitFor();
+    await page.locator('[data-chip="0168K0"]').click();
+    await page.getByText("구성 변경 자료를 받지 못했습니다",{exact:false}).waitFor();
+    assert.equal(await page.getByText("확인된 구성 변경 내역 없음").count(),0);
+    await page.goto(origin+"/log.html#/run/20261202-1200-SYN-A");
+    await page.getByText("리포트를 받지 못했습니다",{exact:false}).waitFor();
+  }finally{await browser?.close();await server.close();}
+});

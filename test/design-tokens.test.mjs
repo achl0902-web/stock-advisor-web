@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runChecks } from "../scripts/check-design-tokens.mjs";
+import { CSS_FILES, runChecks } from "../scripts/check-design-tokens.mjs";
 
 const repoRoot = new URL("..", import.meta.url).pathname;
 
@@ -19,11 +19,11 @@ function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", shared = "" } 
   const dir = mkdtempSync(join(tmpdir(), "ds-tokens-"));
   mkdirSync(join(dir, "assets"), { recursive: true });
   mkdirSync(join(dir, "scripts"), { recursive: true });
+  for (const file of CSS_FILES) writeFileSync(join(dir, file), "");
   writeFileSync(join(dir, "assets/tokens.css"), tokens);
   writeFileSync(join(dir, "assets/app.css"), app);
   writeFileSync(join(dir, "assets/strategy.css"), strategy);
   writeFileSync(join(dir, "assets/shared.css"), shared);
-  writeFileSync(join(dir, "assets/header.css"), "");
   const allowlist = { runtimeCustomProperties: ["--a", "--b"] };
   writeFileSync(join(dir, "scripts/design-tokens-allowlist.json"), JSON.stringify(allowlist));
   return { dir, allowlist };
@@ -32,6 +32,10 @@ function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", shared = "" } 
 function checksOf(result, check) {
   return result.violations.filter((v) => v.check === check);
 }
+
+test("assets의 CSS를 하나도 빠뜨리지 않고 검사한다", () => {
+  assert.deepEqual(CSS_FILES.toSorted(), readdirSync(join(repoRoot, "assets")).filter(f => f.endsWith(".css")).map(f => `assets/${f}`).toSorted());
+});
 
 test("검사기가 실제 저장소를 통과한다", () => {
   execFileSync(process.execPath, ["scripts/check-design-tokens.mjs"], { cwd: repoRoot, stdio: "pipe" });

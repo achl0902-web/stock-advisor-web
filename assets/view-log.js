@@ -223,9 +223,10 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
   const runShell = view.querySelector(".run");
   const rep = runShell.querySelector("#report");
   const checksNode = runShell.querySelector("#checks");
+  // 파일이 없으면 null, 받지 못하면 undefined다.
   const [md, checks] = await Promise.all([
-    state.repo.text(`runs/${id}/report.md`).catch(() => null),
-    state.repo.json(`runs/${id}/checks.json`).catch(() => null),
+    state.repo.text(`runs/${id}/report.md`).catch(() => undefined),
+    state.repo.json(`runs/${id}/checks.json`).catch(() => undefined),
   ]);
   if (!runShell.isConnected || location.hash !== `#/run/${encodeURIComponent(id)}`) return; // 다른 판단으로 바뀌면 오래된 응답을 폐기
   if (Array.isArray(checks) && checks.length) {
@@ -235,7 +236,8 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
       <ul>${checks.map(c => `<li class="${c.ok ? "ok" : "bad"}">${icon(c.ok ? "ok" : "warn")}<span><b>${esc(c.item)}</b>${c.detail ? ` ${esc(c.detail)}` : ""}</span></li>`).join("")}</ul>
     </details>`;
   }
-  if (!md) { rep.innerHTML = `<p class="none">리포트 파일이 없습니다.</p>`; return; }
+  if (checks === undefined) checksNode.innerHTML = `<section class="panel checks">${head("최종 점검")}<p class="none">최종 점검 결과를 받지 못했습니다. 새로고침해 주세요.</p></section>`;
+  if (!md) { rep.innerHTML = `<p class="none">${md === undefined ? "리포트를 받지 못했습니다. 새로고침해 주세요." : "리포트 파일이 없습니다."}</p>`; return; }
   const lines = md.split("\n");
   const start = lines.findIndex(l => /^\*\*(결론|핵심 근거)\*\*/.test(l));
   rep.innerHTML = `<h2>판단 근거</h2>${markdown(start > 0 ? lines.slice(start).join("\n") : md)}`;
