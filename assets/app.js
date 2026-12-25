@@ -1,4 +1,4 @@
-import { createPublicationRefresh } from "./publication.js";
+import { createPublicationRefresh, readBoardPair } from "./publication.js";
 // 판단 일지: 연결·불러오기·화면 이동. 화면은 view-*.js, 데이터 모델은 store.js, 공통 조각은 ui.js.
 import { Repo, ApiError, settings, shareSettings, fetchStrategyStatus } from "./data.js";
 import "./update.js";
@@ -234,7 +234,7 @@ function applyLatestPair(model, repo) {
     adoptMarketSnapshot(model, latestPair.snapshot, {sharedAssets:FAMILY});
   }
 }
-if (window.saShell) Object.assign(window.saShell, { ownerRefresh, report(view) { marketView = view; if (lastPath === "market") paintTop(); } });
+if (window.saShell) Object.assign(window.saShell, { ownerRefresh, readBoardPair, report(view) { marketView = view; if (lastPath === "market") paintTop(); } });
 ownerRefresh.subscribe(paintRefresh);
 let refreshFrom = Infinity, lastRefresh = null; // 기록 읽기가 끝나 머리글을 다시 쓴 뒤에도 진행 중인 갱신을 이어 보인다
 function paintRefresh(status, docs, phase) {
