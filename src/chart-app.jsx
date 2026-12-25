@@ -27,9 +27,7 @@ import { activePlanLines } from "../assets/plan-lines.js";
 import { flyText, slideFrom, swipeable, textSpot } from "../assets/flow-motion.js";
 
 const JOURNAL = window.saShell ? "" : "log.html"; // 같은 문서 안에서는 주소의 해시만 바꾼다
-var UP_COLOR = "var(--up)",
-  DOWN_COLOR = "var(--down)",
-  formatNumber = (t, e) =>
+var formatNumber = (t, e) =>
     t.toLocaleString("ko-KR", {
       minimumFractionDigits: e,
       maximumFractionDigits: e,
@@ -46,20 +44,6 @@ var UP_COLOR = "var(--up)",
       : t.country === "US" && t.kind !== "macro"
         ? "$"
         : "";
-function formatUpdateTime(t) {
-  let e = new Date(t),
-    n = new Intl.DateTimeFormat("ko-KR", {
-      timeZone: "Asia/Seoul",
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: !1,
-    }).formatToParts(e),
-    i = (a) => n.find((o) => o.type === a)?.value ?? "";
-  return `${i("month")}/${i("day")} ${i("hour")}:${i("minute")}`;
-}
-var isDarkMode = () => !0;
 function chartTheme() {
   let t = getComputedStyle(document.documentElement),
     e = (n) => t.getPropertyValue(n).trim();
@@ -79,18 +63,9 @@ function chartTheme() {
 }
 function usePaletteSync(t) {
   React.useEffect(() => {
-    let e = window.matchMedia("(prefers-color-scheme: dark)"),
-      n = new MutationObserver(t);
-    return (
-      n.observe(document.documentElement, {
-        attributes: !0,
-        attributeFilter: ["data-palette"],
-      }),
-      e.addEventListener?.("change", t),
-      () => {
-        (n.disconnect(), e.removeEventListener?.("change", t));
-      }
-    );
+    const observer = new MutationObserver(t);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-palette"] });
+    return () => observer.disconnect();
   }, [t]);
 }
 function useBoardData() {
@@ -111,11 +86,6 @@ function useBoardData() {
       if (!g) {
         i("empty");
         return;
-      }
-      // Inline experimental data must not enter asset publication via the shared snapshot.
-      if (Object.hasOwn(g, "index_heatmap")) {
-        const { index_heatmap, ...ordinary } = g;
-        g = ordinary;
       }
       // Read current source when projections exist; deletion is reflected on
       // refresh even if board-data is still on the preceding snapshot.
@@ -221,7 +191,7 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
         symbol: e,
         resolution: "1D",
         locale: "ko",
-        colorScheme: isDarkMode() ? "dark" : "light",
+        colorScheme: "dark",
         theme: chartTheme(),
         trading: t.trading(),
         favoriteIntervals: ["60", "1D", "1W", "1M"],
@@ -260,7 +230,7 @@ function ChartStage({ feed: t, symbol: e, onSymbol: n, compact: i, lineRevision 
         () => () => {
           let c = o.current;
           if (!c) return;
-          (c.setColorScheme(isDarkMode() ? "dark" : "light"), c.setTheme(chartTheme()));
+          (c.setColorScheme("dark"), c.setTheme(chartTheme()));
         },
         [],
       ),
@@ -840,7 +810,6 @@ function SelectedQuote({item, detail, place, turn}) {
   }) : undefined, [can]);
   const unit=quoteUnit(item);
   const price=value=>(unit==="$"?"$":"")+formatQuotePrice(item,value)+(unit==="원"?"원":item.macro?.unit||"");
-  const metadata=(at,source)=>[at ? formatUpdateTime(at)+" KST · " : "시각 미표기 · ",source];
   return jsxs("header",{
     className:"selected-quote"+(can?" is-swipeable":""),
     ref:card,
@@ -855,8 +824,8 @@ function SelectedQuote({item, detail, place, turn}) {
         jsx("small",{className:"sub selected-session",children:detail.label}),
         jsx("b",{children:detail.last===null?"가격 미확인":price(detail.last)}),
         jsx("span",{className:changeClass(detail.change),children:detail.change===null?"전일비 없음":$n(detail.change)}),
-        (detail.layer||detail.at||detail.source!=="출처 미표기")&&jsx("small",{
-          className:"sub selected-quote-basis",children:metadata(detail.at,detail.source),
+        (detail.layer||detail.source!=="출처 미표기")&&jsx("small",{
+          className:"sub selected-quote-basis",children:["시각 미표기 · ",detail.source],
         }),
       ]}),
       detail.layer&&jsxs("details",{className:"selected-extended",children:[
@@ -865,7 +834,7 @@ function SelectedQuote({item, detail, place, turn}) {
           jsx("strong",{children:price(detail.layer.last)}),
         ]}),
         jsxs("div",{className:"selected-extended-detail",children:[
-          jsx("small",{className:"sub",children:metadata(detail.layer.at,detail.layer.source)}),
+          jsx("small",{className:"sub",children:[stampText(detail.layer.at)," KST · ",detail.layer.source]}),
           jsx("small",{className:"sub",children:detail.layer.change===null?"기준 시세와 비교하지 않음":
             detail.layer.closeDate+" 정규장 종가 대비 "+$n(detail.layer.change)}),
         ]}),
@@ -901,6 +870,9 @@ function useTopStatus({ snap, busy, error, ownerResult, pull }) {
       notes: collectedRows(snap),
     });
   });
+}
+function rememberSymbol(sym) {
+  try { localStorage.setItem("board:last", sym); } catch {}
 }
 // Chart is the primary workspace; market context follows the selected-symbol tools.
 function StockBoardApp() {
@@ -942,9 +914,7 @@ function StockBoardApp() {
         // 누른 줄의 이름과 가격이 제목 자리로 옮겨 가고 그 아래로 차트가 펴진다
         chartRow.current = { sym: x, top: row.getBoundingClientRect().top };
         flushSync(() => { setHeatOrigin(null); s(x); setOpen(true); });
-        try {
-          localStorage.setItem("board:last", x);
-        } catch {}
+        rememberSymbol(x);
         document.querySelector(".quick-symbols, .stage")?.scrollIntoView({ behavior: "instant", block: "start" });
         quoteText().forEach((el, i) => flyText(spots[i], el));
         document.querySelector(".chart-host")?.animate({ clipPath: ["inset(0 0 100% 0)", "inset(0)"] }, { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" });
@@ -954,9 +924,7 @@ function StockBoardApp() {
       chartRow.current = row ? { sym: x, top: row.getBoundingClientRect().top } : null;
       s(x);
       setOpen(true);
-      try {
-        localStorage.setItem("board:last", x);
-      } catch {}
+      rememberSymbol(x);
       if (heatTarget) {
         requestAnimationFrame(() => {
           heatReturn.current?.focus({ preventScroll: true });
@@ -1031,9 +999,7 @@ function StockBoardApp() {
     if (!next) return false;
     chartRow.current = null;
     flushSync(() => { setHeatOrigin(null); s(next.sym); });
-    try {
-      localStorage.setItem("board:last", next.sym);
-    } catch {}
+    rememberSymbol(next.sym);
     const pickEl = document.querySelector(".quick-pick.is-active"), track = pickEl?.parentElement;
     if (track) track.scrollLeft += pickEl.getBoundingClientRect().left - track.getBoundingClientRect().left - (track.clientWidth - pickEl.offsetWidth) / 2;
     return true;
@@ -1046,7 +1012,7 @@ function StockBoardApp() {
       !!t.stale_quotes?.length && jsx("p", {
         className: "alert", role: "status",
         children: window.saFamily ? "일부 종목의 최신 종가를 받지 못했습니다. 기존 가격은 최신 시세가 아닙니다."
-          : staleQuoteNotice(t.stale_quotes, formatUpdateTime(t.asof)),
+          : staleQuoteNotice(t.stale_quotes, stampText(t.asof)),
       }),
       jsxs("div", {
         className: "main",
@@ -1102,32 +1068,15 @@ function StockBoardApp() {
               className: "seg seg-wide",
               role: "tablist",
               "aria-label": "보기",
-              children: [
+              children: [["watch", "관심종목"], ["levels", "가격선"], ["heat", "히트맵"]].map(([id, label]) =>
                 jsx("button", {
                   role: "tab",
-                  "aria-selected": c === "watch",
-                  className: c === "watch" ? "on" : "",
-                  onClick: () => d("watch"),
+                  "aria-selected": c === id,
+                  className: c === id ? "on" : "",
+                  onClick: () => d(id),
                   type: "button",
-                  children: "관심종목",
-                }),
-                jsx("button", {
-                  role: "tab",
-                  "aria-selected": c === "levels",
-                  className: c === "levels" ? "on" : "",
-                  onClick: () => d("levels"),
-                  type: "button",
-                  children: "가격선",
-                }),
-                jsx("button", {
-                  role: "tab",
-                  "aria-selected": c === "heat",
-                  className: c === "heat" ? "on" : "",
-                  onClick: () => d("heat"),
-                  type: "button",
-                  children: "히트맵",
-                }),
-              ],
+                  children: label,
+                }, id)),
             }),
           jsxs("aside", {
             className: "side",

@@ -51,8 +51,6 @@ export function dateLabel(d, withTime = true) {
   const md = d.toLocaleDateString("ko-KR", { ...KST, month: "numeric", day: "numeric", weekday: "short" });
   return withTime ? `${md} ${timeLabel(d)}` : md;
 }
-// 목록용 짧은 날짜: "11/11 19:33"
-export const shortDate = d => `${d.toLocaleDateString("ko-KR", { ...KST, month: "numeric", day: "numeric" }).replace(/\. ?/g, "/").replace(/\/$/, "")} ${timeLabel(d)}`;
 export const timeLabel = d => d.toLocaleTimeString("ko-KR", { ...KST, hour: "2-digit", minute: "2-digit", hour12: false });
 export function ago(d) {
   const s = (Date.now() - d.getTime()) / 1000;
@@ -147,7 +145,7 @@ export function ticket(plan) {
 }
 
 /* ---------- 판단 한 줄: 왼쪽 판단, 오른쪽 채점 결과(없으면 판단 때 가격) ---------- */
-export function runRow(r, { time = false, dated = false } = {}) { // dated: 종목이 이미 정해진 자리에서는 이름 대신 날짜와 판단을 앞세운다
+export function runRow(r, { dated = false } = {}) { // dated: 종목이 이미 정해진 자리에서는 이름 대신 날짜와 판단을 앞세운다
   const d = DEC[r.dec?.decision];
   const sc = state.model.byRun[r.id];
   const x = scoreObservation(sc);
@@ -157,7 +155,7 @@ export function runRow(r, { time = false, dated = false } = {}) { // dated: 종�
     : `<span class="fig">${money(r.price, r.currency)}</span><small>${sc?.h?.now && !x ? "이전 비교 기준" : "판단 때 가격"}</small>`;
   return `<a class="rr" href="#/run/${encodeURIComponent(r.id)}">
     ${mark(r.dec?.decision)}
-    <span class="rr-main"><b${dated ? "" : " data-record-name"}>${dated ? `${esc(dateLabel(r.at, false))} ${esc(d?.label || "")}` : esc(r.name)}</b><small>${!dated && r.symbol && r.symbol !== r.name ? `<span class="record-symbol" data-record-symbol>${esc(r.symbol)}</span>` : ""}<span>${esc(accountLabel(r.accountKey))}</span><span>${time || dated ? timeLabel(r.at) : shortDate(r.at)}</span>${dated ? "" : `<span class="sr">${esc(d?.label || "")}</span>`}${executionBlockedMark(r.executionBlocked)}</small></span>
+    <span class="rr-main"><b${dated ? "" : " data-record-name"}>${dated ? `${esc(dateLabel(r.at, false))} ${esc(d?.label || "")}` : esc(r.name)}</b><small>${!dated && r.symbol && r.symbol !== r.name ? `<span class="record-symbol" data-record-symbol>${esc(r.symbol)}</span>` : ""}<span>${esc(accountLabel(r.accountKey))}</span><span>${timeLabel(r.at)}</span>${dated ? "" : `<span class="sr">${esc(d?.label || "")}</span>`}${executionBlockedMark(r.executionBlocked)}</small></span>
     <span class="rr-side">${side}</span>
   </a>`;
 }
@@ -166,8 +164,6 @@ export function runRow(r, { time = false, dated = false } = {}) { // dated: 종�
 export const head = (title, right = "") => `<div class="panel-h"><h2>${esc(title)}</h2>${right}</div>`;
 export const moreLink = (href, text) => `<a class="more" href="${href}">${esc(text)}${icon("next")}</a>`;
 
-// 탭 안의 갈래 (기록: 판단·성적 / 자산: 계좌·관심가·ETF). items: [href, 이름, id]
-// 기록 탭의 갈래(판단 일지와 자산 화면 코드가 같이 쓴다)
 export const LOG_TABS = [["#/log", "판단", "runs"], ["#/log/score", "성적", "score"]];
 export const MARKET_TABS = [[globalThis.window?.saFamily ? "./index.html#market" : "#/market", "시세판", "board"], ["#/market/levels", "관심가", "levels"], ["#/market/etf", "ETF", "etf"]];
 export function subtabs(items, current) {

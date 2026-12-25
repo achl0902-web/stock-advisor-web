@@ -35,11 +35,12 @@ const extraRaw = {
   ]},
   "config/trade_history/pension.json": {through:date,trades:[{d:date,sym:"SYN-B",qty:17,amt:25000,side:"buy",cur:"KRW"}]},
 };
+const bookOptions = {expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true};
 async function stage(width, run, opts = {}) {
   const server=await serveDemo(), origin=new URL(server.url).origin,browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width,height:width===320?700:844},isMobile:width<800,hasTouch:width<800,timezoneId:"America/Los_Angeles",reducedMotion:"reduce"});
-    const mock=await mockProduction(context,origin,{expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true,fixedTime:time,extraRaw,...opts});
+    const mock=await mockProduction(context,origin,{...bookOptions,fixedTime:time,extraRaw,...opts});
     const p=await context.newPage(), errors=[];
     p.setDefaultTimeout(9000);p.on("pageerror",x=>errors.push(x.message));await p.clock.setFixedTime(new Date(time));
     await run({p,mock,origin,context});assert.deepEqual(errors,[]);
@@ -88,8 +89,7 @@ test("가족 모드에는 달력·차트 기록·거래내역 요청이 없다",
 },{share:true}));
 
 test("거래내역 응답이 늦어도 접고 다시 열거나 다른 탭에서 돌아오면 선택한 날짜가 계속 표시된다",{timeout:60000},()=>stage(390,async({p,origin,context})=>{
-  const opts={expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true};
-  const key=Object.keys({...fixtureFiles(opts).raw,...extraRaw}).indexOf("config/trade_history/main.json");
+  const key=Object.keys({...fixtureFiles(bookOptions).raw,...extraRaw}).indexOf("config/trade_history/main.json");
   let unblock;
   const pending = new Promise(ok=>{unblock=ok;});
   await context.route(`**/git/blobs/main-${key}`, async r=>{await pending; return r.fallback();});
@@ -128,7 +128,7 @@ test("달력의 코드·스타일·거래내역은 오늘에서 펼치기 전까
   await context.addInitScript(()=>{window.requestIdleCallback=()=>1;});
   const calendarFiles = [];
   p.on("request", r => { if (/\/assets\/(?:view-)?date-records\.(?:js|css)$/.test(new URL(r.url()).pathname)) calendarFiles.push(r.url()); });
-  const books = fixtureFiles({expanded:true,gift:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true}).raw;
+  const books = fixtureFiles(bookOptions).raw;
   const privateBlob = "git/blobs/main-"+Object.keys({...books,...extraRaw}).indexOf("config/trade_history/main.json");
   const hasBooks=()=>mock.seen.some(x=>x.path===privateBlob);
   await p.goto(origin+"/log.html#/assets");

@@ -26,14 +26,10 @@ function fakeDays(end, count) {
   return dates;
 }
 
-export function addHeatmap(board, state = "ok") {
+export function addHeatmap(board) {
   const snap = board["market--snapshot.json"];
-  snap.heat_meta = {};
   for (const market of ["us", "kr"]) {
-    const kr = market === "kr", rows = [], excluded = [], stocks = [];
-    const days = fakeDays(kr ? "2026-12-02" : "2026-12-01", 180);
-    const index = days.length - (state === "stale" ? 2 : 1);
-    const date = days[index], prev_date = days[index - 1], expected_date = days.at(-1);
+    const kr = market === "kr", stocks = [], days = fakeDays(kr ? "2026-12-02" : "2026-12-01", 180);
     for (const [sector, size, changes] of scenarios[market]) {
       changes.forEach((change, i) => {
         const n = stocks.length + 1;
@@ -46,32 +42,15 @@ export function addHeatmap(board, state = "ok") {
           const start = kr ? 9000 : 80;
           return +(start * (1 + n / 50 + t / 480 + .07 * Math.sin(t / 7 + n) + .032 * Math.sin(t / 1.7))).toFixed(4);
         });
-        c[index] = c[index - 1] * (1 + change / 100);
+        c[c.length - 1] = c.at(-2) * (1 + change / 100);
         const o = c.map((v, t) => c[t - 1] ?? v);
         const bars = board["heatbars--" + doc + ".json"] ??= { items: {} };
         bars.items[sym] = { t: days, o, h: c.map((x, t) => Math.max(x, o[t]) * 1.01),
           l: c.map((x, t) => Math.min(x, o[t]) * .99), c, v: days.map((_, j) => 14000 + j * n) };
-        const stock = { sym, name, sector, cap, last: c.at(-1), doc, date: days.at(-1),
-          chg: +((c.at(-1) / c.at(-2) - 1) * 100).toFixed(2) };
-        stocks.push(stock);
-        if (state === "unavailable" || (state === "partial" && (n % 9 === 0 || n === 1))) {
-          excluded.push({ sym, name, sector, reason: n % 2 ? "missing" : "no_volume" });
-        } else {
-          rows.push({ ...stock, date, prev_date, chg_raw: change, chg: +change.toFixed(2), last: c[index] });
-        }
+        stocks.push({ sym, name, sector, cap, last: c.at(-1), doc, date: days.at(-1),
+          chg: +((c.at(-1) / c.at(-2) - 1) * 100).toFixed(2) });
       });
     }
     snap["heat_" + market] = stocks;
-    snap.heat_meta[market] = {
-      scope: "sample", method: "equal", source: "yahoo_adjusted", status: state,
-      total: stocks.length, valid: rows.length, expected_valid: state === "stale" ? 0 : rows.length,
-      date, prev_date, expected_date, rows, excluded,
-      valid_until: kr ? "2026-12-03T16:30:00+09:00" : "2026-12-02T17:00:00-05:00",
-    };
   }
-  if (state === "legacy") {
-    delete snap.heat_meta;
-    for (const row of [...snap.heat_kr, ...snap.heat_us]) delete row.date;
-  }
-  return snap;
 }

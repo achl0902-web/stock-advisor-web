@@ -6,9 +6,7 @@ export function giftEvents(worth, keys) {
   if (!worth?.events) return [];
   return keys.flatMap(account => (worth.events[account] || []).flatMap(event => {
     if (!event?.d || !/증여/.test(event.label || "")) return [];
-    // 새 이력은 구조화된 gifts를 쓸 수 있고, 기존 설명도 그대로 읽는다.
-    const typed = Array.isArray(event.gifts) ? event.gifts : null;
-    const rows = typed || [...String(event.label).matchAll(/증여\s+([A-Z][A-Z0-9.-]*)\s+([\d,]+)\s*주/gi)]
+    const rows = [...String(event.label).matchAll(/증여\s+([A-Z][A-Z0-9.-]*)\s+([\d,]+)\s*주/gi)]
       .map(m => ({ sym: m[1], qty: Number(m[2].replaceAll(",", "")) }));
     return rows.filter(x => typeof x.sym === "string" && Number.isFinite(+x.qty) && +x.qty > 0)
       .map(x => ({ account, d: event.d, sym: x.sym.toUpperCase(), qty: +x.qty }));

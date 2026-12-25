@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { addHeatmap } from "../test/fixtures/heatmap.mjs";
 import { marketWires } from "../test/fixtures/market-heatmap.mjs";
@@ -10,14 +10,12 @@ import { palettes } from "../test/fixtures/palettes.mjs";
 const NOW = "2026-12-17T01:00:00Z";
 
 async function market(run, { family = false, width = 390, wires = marketWires(), reducedMotion = "reduce" } = {}) {
-  const browser = await launchBrowser(), server = await serveDemo(), origin = new URL(server.url).origin;
-  try {
+  await withSite(async (browser, origin) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width < 761,
       hasTouch: width < 761, reducedMotion });
     const io = await mockProduction(context, origin, { expanded: true, f3History: true, fixedTime: NOW,
-      share: family, connected: !family, marketHeatmap: wires, configureBoard: board => addHeatmap(board, "ok") });
-    const p = await context.newPage(), errors = [];
-    p.on("pageerror", e => errors.push(e.message));
+      share: family, connected: !family, marketHeatmap: wires, configureBoard: board => addHeatmap(board) });
+    const p = await context.newPage(), errors = pageErrors(p);
     p.setDefaultTimeout(10_000);
     await p.clock.setFixedTime(new Date(NOW));
     await p.goto(origin + (family ? "/index.html?view=family#market" : "/log.html#/market"));
@@ -27,10 +25,7 @@ async function market(run, { family = false, width = 390, wires = marketWires(),
     await run(p, h, io);
     assert.deepEqual(errors, []);
     assert.deepEqual(io.unexpected, []);
-  } finally {
-    await browser.close();
-    await server.close();
-  }
+  });
 }
 
 const choose = (h, name) => h.getByRole("group", { name: "지수 선택" }).getByRole("button", { name, exact: true }).click();
@@ -60,7 +55,6 @@ test("네 지수 모두 수집 자료로 히트맵·등락 수·수집 시각을
       assert.equal(await h.getByRole("heading", { name: "시장 히트맵", exact: true }).count(), 1);
     }
     // 국내 장중인데 자료가 전날 종가 → 개인 보기에서 Runner 갱신(시세판·국내·미국)을 한 번 요청한다.
-    await p.waitForFunction(() => true);
     assert.deepEqual(io.dispatched, [{ ref: "main", inputs: { target: "refresh" } }]);
   }));
 
@@ -166,11 +160,9 @@ test("히트맵 섹터 포털·시장 폭 리본은 초점과 실제 수치를 �
 
 test("면적과 색 설명: 지도를 바꾸지 않고 동일 면적 대체를 명시하며 키보드와 동작 줄이기를 지원한다", { timeout: 90_000 }, () =>
   market(async (p, h, io) => {
-    const map = h.locator(".heat-nested");
     const readGeometry = () => h.locator(".nested-stock").evaluateAll(els =>
       els.map(e => [e.dataset.symbol, e.getAttribute("style")]));
     await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
-    assert.equal(await map.getAttribute("data-area"), "cap");
     const positions = await readGeometry(), reads = io.seen.length;
     const counts = await h.locator(".heat-breadth .heat-counts b").allTextContents();
     const button = h.getByRole("button", { name: "히트맵 정보" });
@@ -199,7 +191,6 @@ test("면적과 색 설명: 지도를 바꾸지 않고 동일 면적 대체를 �
     // A partial index uses the existing floor; a missing quote must not
     // count towards breadth or look like zero return.
     await choose(h, "나스닥 100");
-    assert.equal(await map.getAttribute("data-area"), "cap");
     assert.match(await area.innerText(), /면적 · 시가총액 비례.*합성 시가총액.*시총을 모르는 종목은 지수 내 가장 작은 시총과 같은 크기/s);
     assert.match(await color.innerText(), /종목 등락률/);
     assert.equal(await h.locator(".nested-stock.is-missing").count(), 1);

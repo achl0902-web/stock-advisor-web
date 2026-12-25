@@ -1,7 +1,7 @@
 // store.js의 순수 계산 확인. 실행: node --test test/store.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeLevels, nearest, upcoming, valueAccount, levelLabel, levelNote } from "../assets/store.js";
+import { inUsd, levelLabel, levelNote, livePositionsMatch, loadRun, mergeLevels, nearest, normalizeExecutionBlocked, state, upcoming, valueAccount, viewOn, worthSeries } from "../assets/store.js";
 
 const alerts = { items: [
   { code: "0168K0", name: "바이오", hold: 4540, keep: 1840, alerts: [
@@ -71,7 +71,6 @@ test("levelLabel·levelNote: 알림 문구에서 이름과 설명을 나눈다",
   assert.equal(levelNote("설명 없음"), "");
 });
 
-import { worthSeries, livePositionsMatch } from "../assets/store.js";
 test("worthSeries: 입출금을 뺀 투자손익·수익률, 기간 중 생긴 계좌는 입금으로", () => {
   const worth = { t: ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"],
     v: { a: [100, 120, 230, 220], c: [null, null, 50, 60] },
@@ -113,7 +112,6 @@ test("worthSeries: 입출금을 뺀 투자손익·수익률, 기간 중 생긴 �
 });
 
 test("inUsd: 그날 환율로 평가액·입출금을 달러로", async () => {
-  const { inUsd, worthSeries } = await import("../assets/store.js");
   const w = { t: ["2026-01-01", "2026-01-02", "2026-01-03"], v: { a: [1000, 2200, 2400] }, f: { a: [0, 1000, 0] }, fx: [1000, null, 1200] };
   const u = inUsd(w);
   assert.deepEqual(u.v.a, [1, 2.2, 2]); // 비는 날은 앞 날 환율
@@ -123,7 +121,6 @@ test("inUsd: 그날 환율로 평가액·입출금을 달러로", async () => {
 });
 
 test("viewOn: 지난 날의 보유·평단·수익률", async () => {
-  const { viewOn, state } = await import("../assets/store.js");
   state.model = { accounts: { a: { label: "A", holdings: [{ symbol: "QLD", qty: 9, currency: "USD", leverage: 2 }] } },
     worth: { t: ["d0", "d1", "d2"], fx: [1000, null, 1200], v: { a: [null, null, null] }, cur: { QLD: "USD" },
       pos: { a: [[0, { QLD: 2 }, 500, 1, { QLD: 40 }], [2, { QLD: 3 }, 0, 0, { QLD: 50 }]] }, px: { QLD: [0, [50, null, 60]] } } };
@@ -167,7 +164,6 @@ test("입출금이 반영되지 않은 지금 평가액을 투자수익으로 �
 });
 
 /* ---------- 실행 차단 표시 (execution_blocked 계약) ---------- */
-import { normalizeExecutionBlocked, loadRun } from "../assets/store.js";
 
 test("normalizeExecutionBlocked: execution_blocked 객체는 reason·status·detail만 남긴다", () => {
   assert.deepEqual(

@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { fixtureFiles } from "../test/fixtures/f-design.mjs";
 
 for (const reducedMotion of ["no-preference","reduce"]) {
   test(`종목 시트 환율 두 겹: 기준일·금융 값·초점 (${reducedMotion})`, {timeout:45000}, async () => {
-    const server=await serveDemo(), browser=await launchBrowser(), origin=new URL(server.url).origin;
-    try {
+    await withSite(async (browser, origin) => {
       const ctx=await browser.newContext({viewport:{width:reducedMotion === "reduce" ? 320 : 390,height:844},isMobile:true,hasTouch:true,reducedMotion});
       const opts={expanded:true,long:true};
       const { raw } = fixtureFiles(opts);
@@ -25,8 +24,7 @@ for (const reducedMotion of ["no-preference","reduce"]) {
         Object.assign(snap.watch[0],{market:"US",last:102,prev:100});
         Object.assign(snap.macro.find(r=>r.sym==="KRW=X"),{last:990,prev:1000});
       }});
-      const p=await ctx.newPage(), errors=[];
-      p.on("pageerror", e=>errors.push(String(e)));
+      const p = await ctx.newPage(), errors = pageErrors(p);
       await p.goto(origin+"/log.html#/assets");
       const asset=p.locator('.holds [data-peek="SYN-A"]').first();
       await asset.click();
@@ -114,13 +112,12 @@ for (const reducedMotion of ["no-preference","reduce"]) {
       assert.equal(await p.locator(".sheet [data-peek-fx]").count(),0);
       assert.deepEqual(errors,[]);
       await ctx.close();
-    } finally { await browser.close(); await server.close(); }
+    });
   });
 }
 
 test("달러 종목의 공통 관측일이 부족하면 0이나 임의 막대를 채우지 않는다", {timeout:45000}, async () => {
-  const server=await serveDemo(), browser=await launchBrowser(), origin=new URL(server.url).origin;
-  try{
+  await withSite(async (browser, origin) => {
     const ctx=await browser.newContext({viewport:{width:320,height:844},isMobile:true,hasTouch:true});
     const { raw } = fixtureFiles({});
     raw["config/accounts.json"].main.holdings[0].currency="USD";
@@ -138,5 +135,5 @@ test("달러 종목의 공통 관측일이 부족하면 0이나 임의 막대를
     assert.match(await fx.innerText(),/공통 관측일이 2개 이상 필요/);
     assert.equal(await fx.locator("svg, [data-fx-mode], [data-fx-value]").count(),0);
     await ctx.close();
-  }finally{await browser.close();await server.close();}
+  });
 });

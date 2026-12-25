@@ -104,9 +104,6 @@ var vw = {
   QLD: "QLD",
   STRC: "STRC",
   QQQ: "QQQ",
-  ASHR: "ASHR",
-  HWM: "하우멧 에어로스페이스",
-  LEU: "센트러스 에너지",
 };
 function watchName(t) {
   return vw[t.code] ?? t.name;
@@ -131,7 +128,6 @@ export function pricePrecision(t) {
   return 2;
 }
 // KRX 유가증권시장 일반 주식의 가격 구간별 호가 단위.
-// 기존 번들에 포함된 차트 엔진 함수를 보존한다.
 function krTickSize(price) {
   if (price < 2000) return 1;
   if (price < 5000) return 5;
@@ -222,8 +218,7 @@ export class BoardDatafeed {
         e.cb({ price: n.last, change: n.last - n.prev, changePercent: n.chg });
     }
   }
-  load(symbol, recent = false) {
-    const collection = recent && symbol.col === "bars" ? "barsrecent" : symbol.col;
+  load(symbol, collection = symbol.col) {
     const cacheKey = `${collection}/${symbol.doc}`;
     if (!this.docs.has(cacheKey)) {
       this.docs.set(cacheKey, this.read(collection, symbol.doc, cacheKey));
@@ -255,17 +250,13 @@ export class BoardDatafeed {
     const timezone = exchangeTimezone(symbol);
     if (resolution === "60" && symbol.col === "bars") {
       // 별도 시간봉을 우선 조회하면 10년치 일봉 파일을 다운로드하지 않아도 된다.
-      const cacheKey = `hourly/${symbol.doc}`;
-      if (!this.docs.has(cacheKey)) {
-        this.docs.set(cacheKey, this.read("hourly", symbol.doc, cacheKey));
-      }
-      const hourlyDoc = await this.docs.get(cacheKey);
+      const hourlyDoc = await this.load(symbol, "hourly");
       if (hourlyDoc?.sym === symbol.sym && hourlyDoc.h?.t?.length) {
         return toCandles(hourlyDoc.h, timezone, true);
       }
     }
     // 이전 배포본은 bars.h만 갖고 있으므로 읽기 호환성을 유지한다.
-    const doc = await this.load(symbol, !full && resolution !== "60");
+    const doc = await this.load(symbol, !full && resolution !== "60" && symbol.col === "bars" ? "barsrecent" : symbol.col);
     const resolved = doc || await this.load(symbol); // 아직 barsrecent 파일이 없는 배포와 호환
     if (!resolved) return [];
     if (resolution === "60") return resolved.h ? toCandles(resolved.h, timezone, true) : [];

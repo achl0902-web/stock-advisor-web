@@ -2,10 +2,10 @@
 // 일봉(board-data bars--_NDX.json)은 화면을 먼저 그린 뒤 따로 읽어 채운다.
 import { state } from "./store.js";
 import { esc, head } from "./ui.js";
+import { md } from "./today-pnl.js";
 import { drawdownModel, SPAN, LOW_WINDOW } from "./drawdown.js";
 
 const pc = v => v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(1)}%`;
-const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 // 과거 사건 선은 의미 색(상승·하락) 대신 무늬로 구분한다
 const DASH = ["", "6 3", "2 3", "8 3 2 3", "1 4"];
 

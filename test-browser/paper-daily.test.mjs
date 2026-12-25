@@ -1,22 +1,20 @@
 // 종이 화면을 매일 볼 때 거슬리던 것들: 도크 틈, 네 탭의 왼쪽 끝, 남은 둥근 모서리, 되풀이한 수집 시각, 툭 접히는 칸.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(run, { reduced = "no-preference", width = 393 } = {}) {
-  const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin;
-  try {
+  await withSite(async (browser, origin) => {
     const ctx = await browser.newContext({ viewport: { width, height: 852 }, isMobile: true, hasTouch: true, reducedMotion: reduced });
     await mockProduction(ctx, origin, { expanded: true, long: true, fullRoutes: true, f3Orders: true });
     await ctx.addInitScript(() => localStorage.setItem("sa:theme", "editorial"));
-    const p = await ctx.newPage(), errors = [];
-    p.on("pageerror", e => errors.push(String(e)));
+    const p = await ctx.newPage(), errors = pageErrors(p);
     await p.goto(origin + "/log.html#/assets");
     await p.locator("[data-actual-total]").waitFor();
     await run(p);
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 
 for (const width of [320, 393]) test(`기간 도크와 아래 탭 사이로 본문이 잘려 비치지 않는다 (${width}px)`, { timeout: 45000 }, () => stage(async p => {

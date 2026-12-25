@@ -174,7 +174,6 @@ export function mountCalendar(disclosure, docPromise) {
     <div data-day-body></div></div>`;
   const label = where.querySelector("[data-month-label]"), grid = where.querySelector("[data-month-grid]"),
     heading = where.querySelector("[data-day-label]"), out = where.querySelector("[data-day-body]");
-  const accounts = () => allAccounts();
   function marks(day) {
     if (eventDays.has(day)) return true;
     if (loaded?.model.doneIds.some(id => (kstDay(loaded.model.byId.get(id)?.at) || indexedDay(id)) === day)) return true;
@@ -234,11 +233,11 @@ export function mountCalendar(disclosure, docPromise) {
     delete out.dataset.dateRendered;
     drawGrid(focus); heading.textContent = dayName(date);
     out.innerHTML = `<p class="hint" role="status">이 날짜의 기록을 읽는 중…</p>`;
-    resolved ??= Promise.all([docPromise, inputs(accounts()).catch(() => null)]).then(([p, q]) => { doc = p; loaded = q; });
+    resolved ??= Promise.all([docPromise, inputs(allAccounts()).catch(() => null)]).then(([p, q]) => { doc = p; loaded = q; });
     await resolved;
     if (current !== token || !disclosure.open) return;
     drawGrid(grid.contains(document.activeElement));
-    const rows = loaded ? await investRows(loaded, d, accounts()) : h("투자 기록을 읽지 못했습니다. 위쪽 다시 읽기를 이용하세요.");
+    const rows = loaded ? await investRows(loaded, d, allAccounts()) : h("투자 기록을 읽지 못했습니다. 위쪽 다시 읽기를 이용하세요.");
     if (current !== token || !disclosure.open) return;
     if (loaded && !isCurrent(loaded.repo)) {
       loaded = resolved = null;

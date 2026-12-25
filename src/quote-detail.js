@@ -1,3 +1,4 @@
+import { isDay } from "../assets/calendar-day.js";
 // Presentation only: true rail coordinates do not move to resolve label collisions.
 export function spreadPriceLabels(levels, span, gap = 26) {
   const rows = levels.map((row,index) => ({...row,index})).sort((a,b)=>a.y-b.y || a.index-b.index);
@@ -24,11 +25,9 @@ export function spreadPriceLabels(levels, span, gap = 26) {
   });
   return rows;
 }
-const ISO_DAY=/^\d{4}-\d{2}-\d{2}$/;
 const TIMED=/^\d{4}-\d{2}-\d{2}T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/;
-const priceDay=value=>typeof value==="string" && ISO_DAY.test(value) && Number.isFinite(Date.parse(value)) &&
-  new Date(value).toISOString().slice(0,10)===value ? value : null;
-const quoteTime=value=>typeof value==="string" && TIMED.test(value) && priceDay(value.slice(0,10)) &&
+const priceDay=value=>isDay(value) ? value : null;
+const quoteTime=value=>typeof value==="string" && TIMED.test(value) && isDay(value.slice(0,10)) &&
   Number.isFinite(Date.parse(value)) ? value : null;
 const sourceText=value=>typeof value==="string" && value.trim() ? value.trim() : "출처 미표기";
 const days = new Map();
@@ -47,12 +46,7 @@ export function trustedQuote(item,snapshot,now=Date.now()){
   const raw=item.watch??item.macro??item.heat;
   const date=priceDay(raw?.date);
   const today=observedDay(now,item.country);
-  const at=quoteTime(raw?.quote_asof);
-  const stamp=at===null?null:Date.parse(at);
   const futureDate=!!date && date>today;
-  const futureTime=stamp!==null && stamp>now;
-  const badTime=raw?.quote_asof!=null && (!at || futureTime);
-  const validSession=raw?.session==null || ["regular","regular_close"].includes(raw.session);
   const ids=[item.sym,item.watch?.code].filter(Boolean);
   const stale=!!(snapshot?.stale_quotes?.some(q=>ids.includes(q?.sym)) ||
     snapshot?.errors?.some(q=>ids.includes(q)) ||
@@ -62,9 +56,9 @@ export function trustedQuote(item,snapshot,now=Date.now()){
       return (required && (!priceDay(required) || !date || date<required)) ||
         ((required || expiry!=null) && (!Number.isFinite(due) || now>=due));
     }));
-  const last=!futureDate && !futureTime && Number.isFinite(item.last) &&
+  const last=!futureDate && Number.isFinite(item.last) &&
     (item.kind==="macro" || item.last>0) ? item.last : null;
-  const trusted=last!==null && !!date && !stale && !badTime && validSession;
+  const trusted=last!==null && !!date && !stale;
 
   const extended=item.extended, session=extended?.session;
   const extAt=quoteTime(extended?.asof), extStamp=Date.parse(extAt);
@@ -77,22 +71,16 @@ export function trustedQuote(item,snapshot,now=Date.now()){
   // The producer is responsible for trading holidays, early closes and session
   // selection. Check inconsistent dates/times here without inventing a calendar.
   const chronological=!!closeDate && !!extDay && (session==="pre"?closeDate<extDay:
-    session==="overnight"?closeDate<=extDay:closeDate===extDay) &&
-    (stamp===null || stamp<=extStamp);
+    session==="overnight"?closeDate<=extDay:closeDate===extDay);
   const comparable=trusted && eligible && chronological && closeDate===date && raw?.in_progress!==true &&
     Number.isFinite(extended.vs_close_pct) && Math.abs((extended.last/last-1)*100-extended.vs_close_pct)<=.005001;
-  // Older US watch payloads omit the regular-close label. Infer it only if
-  // the producer's independently published close-date/percent match the price.
-  const regularBasis=trusted && raw?.in_progress!==true &&
-    (raw?.session==="regular_close" || (comparable && raw?.session==null));
   return {
     date, last, trusted, stale,
-    label:futureDate?"가격일 확인 필요":badTime?"가격 시각 확인 필요":
-      stale?"이전 관측 가격":!date?"가격일 미확인":regularBasis?"정규장 종가":"기준 시세",
+    label:futureDate?"가격일 확인 필요":
+      stale?"이전 관측 가격":!date?"가격일 미확인":comparable?"정규장 종가":"기준 시세",
     change:trusted && !item.changeUnavailable && Number.isFinite(item.chg) ? item.chg : null,
     source:sourceText(raw?.source),
-    at:!badTime && !futureDate ? at : null,
     layer:eligible?{session,at:extAt,last:extended.last,source:sourceText(extended.source),closeDate,
-      change:regularBasis && comparable ? extended.vs_close_pct : null}:null,
+      change:comparable ? extended.vs_close_pct : null}:null,
   };
 }

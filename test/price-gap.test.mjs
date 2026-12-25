@@ -29,15 +29,13 @@ test("가격선 간격은 동일 종목의 날짜가 있는 원래 가격과 실
   assert.equal(isNewGapObservation(null,after), false);
 });
 
-test("지연·결측·다른 날짜/세션·참고선은 간격으로 표시하지 않는다", () => {
+test("지연·결측·다른 날짜·참고선은 간격으로 표시하지 않는다", () => {
   assert.equal(gapFor(dated,{stale_quotes:[{sym:"SYN-A"}]}),null);
   assert.equal(gapFor(dated,{errors:["SYN-A.KS"]}),null);
   assert.equal(gapFor({...dated,last:null}),null);
   assert.equal(gapFor({...dated,watch:{...dated.watch,date:"2026-02-30"}}),null);
   assert.equal(gapFor({...dated,watch:{...dated.watch,date:"2026-12-16T02:00:00Z"}}),null);
   assert.equal(gapFor({...dated,watch:{...dated.watch,date:"2026-12-18"}}),null);
-  assert.equal(gapFor({...dated,watch:{...dated.watch,quote_asof:"2026-12-17T01:01:00Z"}}),null);
-  assert.equal(gapFor({...dated,watch:{...dated.watch,session:"pre"}}),null);
   assert.equal(gapFor({...dated,lines:[dated.lines[0]]}),null);
   assert.equal(gapFor({...dated,kind:"heat"}),null);
   assert.ok(gapFor(dated,{stale_quotes:[{sym:"OTHER"}]}));

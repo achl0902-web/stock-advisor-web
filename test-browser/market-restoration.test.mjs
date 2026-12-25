@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {serveDemo,launchBrowser} from "./helpers/browser.mjs";
+import { withSite } from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 
 test("시장 탭 복귀: 레이아웃 확정 뒤 자리 보존 · 사용자의 새 스크롤 우선",{timeout:30000},async()=>{
-  const s=await serveDemo(),b=await launchBrowser(),origin=new URL(s.url).origin;
-  try {
+  await withSite(async (b, origin) => {
     const ctx=await b.newContext({viewport:{width:390,height:700},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
     await mockProduction(ctx,origin,{expanded:true,fullRoutes:true,f3Records:true,f3Orders:true,long:true});
     const p=await ctx.newPage(); p.setDefaultTimeout(6000);
@@ -35,5 +34,5 @@ test("시장 탭 복귀: 레이아웃 확정 뒤 자리 보존 · 사용자의 �
       }
       assert.equal(await p.locator("#root .selected-identity h2").innerText(),"Synthetic B");
     }
-  }finally{await b.close();await s.close();}
+  });
 });

@@ -1,22 +1,13 @@
 import { DATA, HEAT_BRANCH, HEAT_FILES, readBoardPair, viewKind } from "../assets/publication.js";
 import { applyQuoteExpiry } from "../assets/freshness.js";
+import { SHARE_REPO, settings, shareSettings } from "../assets/data.js";
 // 시장 화면의 데이터 읽기. 시세판·차트·히트맵은 stock-advisor-data, 가격선 원본은 stock-advisor에서 읽는다.
 // 새 수집 요청은 publication.js(createPublicationRefresh) 한 곳에서만 한다.
-const SHARE = { owner: "achl0902-web", repo: "stock-advisor" };
-const isShare = c => !!c?.share && c.owner === SHARE.owner && c.repo === SHARE.repo;
+const isShare = c => !!c?.share && c.owner === SHARE_REPO.owner && c.repo === SHARE_REPO.repo;
 export function readGithubConfig() {
-  if (globalThis.window?.saFamily) {
-    try {
-      const v = JSON.parse(localStorage.getItem("sa:share") || "null");
-      return v?.token ? { ...SHARE, token: v.token, share: true } : null;
-    } catch { return null; }
-  }
-  try {
-    const t = JSON.parse(localStorage.getItem("sa:settings") || "null");
-    return t?.token && t?.owner && t?.repo ? t : null;
-  } catch {
-    return null;
-  }
+  if (globalThis.window?.saFamily) return shareSettings.load();
+  const own = settings.load();
+  return own?.token && own?.owner && own?.repo ? own : null;
 }
 export class GithubBoardError extends Error {
   constructor(status, message) {

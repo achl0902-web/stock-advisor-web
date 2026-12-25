@@ -1,22 +1,20 @@
 import { palettes } from "../test/fixtures/palettes.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { serveDemo, launchBrowser } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(w,h,work,fixture={}) {
-  const server=await serveDemo(), origin=new URL(server.url).origin,browser=await launchBrowser();
-  try {
+  await withSite(async (browser, origin) => {
     const context=await browser.newContext({viewport:{width:w,height:h},isMobile:w<800,hasTouch:w<800,reducedMotion:"reduce"});
     await mockProduction(context,origin,{...fixture,expanded:true,long:true,fullRoutes:true,f3History:true,f3Orders:true,f3Records:true, fixedTime:"2026-12-02T08:00:00Z", extraRaw:{
       "reports/events.json":{items:[{date:"2026-12-02",title:"합성 장기 가격 변동 참고",status:"confirmed"},{date:"2026-12-02",title:"같은 날짜 잠정 지표",status:"tentative"}]},
     }});
-    const p=await context.newPage(),errors=[];
-    p.on("pageerror",e=>errors.push(e.message));
+    const p = await context.newPage(), errors = pageErrors(p);
     await p.clock.setFixedTime(new Date("2026-12-02T08:00:00Z"));
     await work(p,origin);
     assert.deepEqual(errors,[]);
-  }finally{await browser.close();await server.close();}
+  });
 }
 const hit = el => {
   const r=el.getBoundingClientRect();

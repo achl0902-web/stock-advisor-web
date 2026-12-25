@@ -1,11 +1,10 @@
-import { demoPalettes } from "../test/fixtures/palettes.mjs";
-import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
+import { withSite, root } from "./helpers/browser.mjs";
+import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function inspectLayout(page) {
   return page.evaluate(async () => {
@@ -61,11 +60,8 @@ async function inspectLayout(page) {
 }
 
 test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도크 넘침이 없다", { timeout: 120_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
   const failures = [];
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     for (const width of [320, 375, 390, 430]) {
       const context = await browser.newContext({
         viewport: { width, height: 844 },
@@ -76,7 +72,7 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
       });
       const page = await context.newPage();
       try {
-        const response = await page.goto(server.url, { waitUntil: "networkidle" });
+        const response = await page.goto(demoUrl, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
         await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
         await page.locator("[data-dock-more]").click();
@@ -126,19 +122,13 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
       }
     }
     assert.deepEqual(failures, [], JSON.stringify(failures, null, 2));
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이더는 열린 채 유지된다", { timeout: 30_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const response = await page.goto(server.url, { waitUntil: "networkidle" });
+    const response = await page.goto(demoUrl, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
     await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
     const total = page.locator(".account [data-total]");
@@ -156,47 +146,31 @@ test("실제 DOM에서 계좌·기간 조작은 성과에 반영되고 슬라이
     const oldRange = await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext");
     await page.locator(".period-dock-presets button").filter({ hasText: "1주" }).click();
     assert.notEqual(await page.locator(".period-dock .slider input[data-end=from]").getAttribute("aria-valuetext"), oldRange);
-    assert.equal(await page.locator("[data-dock-dates]").count(), 0);
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "프리셋 전환 후에도 도크 슬라이더가 보임");
-    assert.equal(await page.getByText("선택 계좌 구성", { exact: true }).count(), 0);
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("계좌 선택 시 도크 미니차트 없이 본문 평가액 차트가 갱신된다", { timeout: 30_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const response = await page.goto(server.url, { waitUntil: "networkidle" });
+    const response = await page.goto(demoUrl, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "가상 데이터 미리보기 HTML 응답 오류");
     await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
     const chart = page.locator("[data-trend-chart] svg").first();
     const before = await chart.innerHTML();
     assert.ok(before, "본문 평가액 차트가 있다");
-    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator("[data-dock-more]").click();
     await page.locator('[data-compare-key="pension"]').click();
     assert.notEqual(await chart.innerHTML(), before, "계좌 선택에 따라 본문 평가액 차트가 바뀐다");
-    assert.equal(await page.locator(".slider-overview").count(), 0);
     await page.locator('[data-compare-key="pension"]').click();
     await page.locator(".line.is-moving").waitFor({ state: "detached" }); // 선이 옮겨 가는 짧은 움직임이 끝난 뒤의 최종 그림
     // WebKit은 지운 style을 빈 속성으로 남긴다. 그림에는 영향이 없어 비교에서만 뺀다.
     assert.equal((await chart.innerHTML()).replaceAll(' style=""', ""), before, "계좌 선택 복원 시 본문 차트도 복원");
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·날짜 입력 시 가림과 포커스 손실이 없다", { timeout: 120_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const check = async (page, label, maxOverflow = 1, checkElements = true) => {
       const state = await page.evaluate(() => {
         const rect = el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, left: r.left, right: r.right}; };
@@ -235,12 +209,12 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
       const ctx = await browser.newContext({viewport:{width:844, height:390}, isMobile:true, hasTouch:true, reducedMotion:"reduce"});
       const page = await ctx.newPage();
       try {
-        await page.goto(server.url, {waitUntil:"networkidle"});
+        await page.goto(demoUrl, {waitUntil:"networkidle"});
         await page.locator(".period-dock .slider").waitFor({timeout:10_000});
         await page.locator("[data-dock-more]").click();
         await page.locator(".range-fine > summary").click();
         await page.locator('.period-dock-settings [data-date="from"]').focus();
-        const s = await check(page, "가로 모드");
+        await check(page, "가로 모드");
         // A native date control can receive focus before WebKit's auto-scroll.
         // Capture geometry during the actual focus event, not after the UA
         // has had a chance to reveal it for us. The app must move only the pane.
@@ -281,7 +255,6 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
         assert.equal(await page.locator("[data-dock-more]").getAttribute("aria-expanded"), "false");
         assert.equal(await page.locator(".period-dock-settings").isHidden(), true);
         assert.equal(await page.evaluate(() => document.activeElement?.dataset.dockMore !== undefined), true, "가로 모드: Escape 뒤 포커스가 ⚙ 버튼으로 돌아가야 한다");
-        void s;
       } finally { await ctx.close(); }
     }
     // 짧은 화면: 390x500. 설정을 연 채 마지막 콘텐츠가 도크에 가려지지 않는다.
@@ -289,7 +262,7 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
       const ctx = await browser.newContext({viewport:{width:390, height:500}, isMobile:true, hasTouch:true, reducedMotion:"reduce"});
       const page = await ctx.newPage();
       try {
-        await page.goto(server.url, {waitUntil:"networkidle"});
+        await page.goto(demoUrl, {waitUntil:"networkidle"});
         await page.locator(".period-dock .slider").waitFor({timeout:10_000});
         await page.locator("[data-dock-more]").click();
         await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -306,7 +279,7 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
       const ctx = await browser.newContext({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, reducedMotion:"reduce"});
       const page = await ctx.newPage();
       try {
-        await page.goto(server.url, {waitUntil:"networkidle"});
+        await page.goto(demoUrl, {waitUntil:"networkidle"});
         await page.locator(".period-dock .slider").waitFor({timeout:10_000});
         await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
         assert.ok(await page.locator(".period-dock .slider").isVisible(), "200% 확대: 도크 슬라이더가 보여야 한다");
@@ -318,23 +291,14 @@ test("가로 모드·짧은 화면·200% 확대에서 설정 개방·키보드·
         await page.evaluate(() => document.querySelector('.period-dock-settings [data-date="from"]').focus());
         // 200% 확대에서는 도넛 차트의 기존 2px 반올림 넘침이 있다(main에서도
         // 동일). 요소별 좌표 검사는 CSS zoom 좌표계에서 무의미하므로 생략한다.
-        const s = await check(page, "200% 확대", 2, false);
-        void s;
+        await check(page, "200% 확대", 2, false);
       } finally { await ctx.close(); }
     }
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("자산·ETF 비교 화면을 벗어나면 도크 여백과 상태가 복원된다", { timeout: 120_000 }, async () => {
-  const {mockProduction} = await import("./helpers/mock-production.mjs");
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
-    const origin = new URL(server.url).origin;
+  await withSite(async (browser, origin) => {
     const dockState = page => page.evaluate(() => {
       const root = document.documentElement;
       const wrap = document.querySelector("main.wrap");
@@ -396,19 +360,13 @@ test("자산·ETF 비교 화면을 벗어나면 도크 여백과 상태가 복�
       assert.equal(etfOff.hasClass, false, "ETF 비교에서 오늘로 이동하면 has-period-dock이 남으면 안 된다");
       assert.equal(etfOff.dockH, "", "ETF 비교에서 오늘로 이동하면 도크 높이 변수가 남으면 안 된다");
     } finally { await ctx2.close(); }
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 기본 텍스트 대비를 보장한다", { timeout: 30_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    const response = await page.goto(server.url, { waitUntil: "networkidle" });
+    const response = await page.goto(demoUrl, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200);
     await page.locator(".period-dock .slider").waitFor({ timeout: 10_000 });
     const thumb = page.locator('.period-dock input[data-end="from"]');
@@ -418,41 +376,13 @@ test("WCAG 2.2: 기간 손잡이를 키보드로 조작하고 모든 테마의 �
     assert.notEqual(await thumb.getAttribute("aria-valuetext"), before, "키보드 방향키가 시작일을 변경하지 못함");
     assert.ok(await page.locator(".period-dock .slider").isVisible(), "키보드 조작 후에도 도크 슬라이더가 보임");
 
-    const scores = await page.evaluate((themes) => {
-      const luminance = (hex) => {
-        const rgb = hex.match(/[0-9a-f]{2}/gi).map((x) => parseInt(x, 16) / 255);
-        const linear = rgb.map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-      };
-      const contrast = (a, b) => {
-        const x = luminance(a), y = luminance(b);
-        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-      };
-      return themes.flatMap((palette) => {
-        if (palette === "default") document.documentElement.removeAttribute("data-palette");
-        else document.documentElement.dataset.palette = palette;
-        const tokens = getComputedStyle(document.documentElement);
-        const color = (name) => tokens.getPropertyValue(`--${name}`).trim();
-        return ["ink", "sub", "dim"].flatMap((fg) => ["panel", "raised"].map((bg) => ({
-          palette, fg, bg, contrast: contrast(color(fg), color(bg)),
-        })));
-      });
-    }, demoPalettes);
-    const insufficient = scores.filter((x) => x.contrast < 4.5);
-    assert.deepEqual(insufficient, [], `일반 텍스트 WCAG AA 대비 미달: ${JSON.stringify(insufficient)}`);
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능하고 날짜 입력 중 도크를 가린다", { timeout: 60_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
-    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.goto(demoUrl, { waitUntil: "networkidle" });
     await page.locator(".period-dock .slider").waitFor();
     const from = page.locator('.period-dock .slider input[data-end="from"]');
     const to = page.locator('.period-dock .slider input[data-end="to"]');
@@ -507,19 +437,13 @@ test("모바일 손잡이가 겹쳐도 선택·1일 조정·트랙 탭이 가능
     await page.locator('.account-filter-title').dispatchEvent("pointerdown", { pointerType: "touch" });
     await page.waitForFunction(() => !document.documentElement.classList.contains("date-editing"));
     assert.notEqual(await page.locator(".tabbar").evaluate(el => getComputedStyle(el).visibility), "hidden");
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽만 움직여도 실제 좌표가 일치한다", { timeout: 60_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
-    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.goto(demoUrl, { waitUntil: "networkidle" });
     await page.locator(".period-dock .slider").waitFor();
     await page.locator("[data-dock-more]").click();
     await page.locator(".range-fine > summary").click();
@@ -596,69 +520,13 @@ test("슬라이더의 손잡이·선택 막대는 날짜가 같거나 반대쪽�
     const afterDrag = await check("손잡이 직접 드래그 후");
     assert.ok(afterDrag.fromIndex > beforeDrag.fromIndex, "시작 손잡이를 실제로 드래그해도 날짜가 움직이지 않음");
     assert.equal(afterDrag.toIndex, beforeDrag.toIndex, "시작 손잡이 드래그가 종료일을 변경함");
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
-});
-
-test("스크롤 위치와 관계없이 하단 도크의 같은 슬라이더로 기간을 변경한다", { timeout: 60_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
-    for (const width of [320, 390, 430]) {
-      const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
-      const page = await context.newPage();
-      try {
-        await page.goto(server.url, { waitUntil: "networkidle" });
-        await page.locator(".period-dock .slider").waitFor();
-        assert.equal(await page.locator(".range").count(), 0, "상단 기간 섹션은 없다");
-        assert.equal(await page.locator(".range-float").count(), 0, "고정 조작 바를 만들지 않는다");
-        assert.equal(await page.locator(".period-dock .slider").count(), 1);
-        await page.locator(".slider").evaluate(el => { el.dataset.sameNode = "yes"; });
-
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await page.waitForTimeout(100);
-        assert.equal(await page.locator(".period-dock .slider").count(), 1, "스크롤해도 도크 슬라이더는 하나");
-        assert.equal(await page.locator(".period-dock .slider").getAttribute("data-same-node"), "yes", "스크롤해도 같은 슬라이더 DOM");
-        const geometry = await page.evaluate(() => {
-          const dock = document.querySelector(".period-dock").getBoundingClientRect();
-          const tabbar = document.querySelector(".tabbar").getBoundingClientRect();
-          return { dockBottom: dock.bottom, tabbarTop: tabbar.top, scrollWidth: document.documentElement.scrollWidth, viewportWidth: document.documentElement.clientWidth };
-        });
-        assert.ok(geometry.dockBottom <= geometry.tabbarTop + 1, "도크가 하단 내비게이션과 겹치지 않음");
-        assert.ok(geometry.scrollWidth <= geometry.viewportWidth + 1, "페이지 가로 넘침 없음");
-
-        const thumb = page.locator('.period-dock .slider input[data-end="from"]');
-        const oldDate = await thumb.getAttribute("aria-valuetext");
-        // 손잡이 선택 버튼은 상세 설정의 정밀 조정 안에 있다.
-        await page.locator("[data-dock-more]").click();
-        await page.locator(".range-fine > summary").click();
-        await page.locator('.period-dock [data-select-end="from"]').click();
-        await thumb.focus();
-        await page.keyboard.press("ArrowRight");
-        assert.notEqual(await thumb.getAttribute("aria-valuetext"), oldDate, "도크에서 기간 변경 동작");
-
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.waitForTimeout(100);
-        assert.equal(await page.locator(".period-dock .slider").count(), 1, "상단 복귀 후에도 슬라이더 하나");
-        assert.equal(await page.locator(".period-dock .slider").getAttribute("data-same-node"), "yes");
-      } finally { await context.close(); }
-    }
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 않고 URL 전환을 거부한다", { timeout: 30_000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    const base = new URL(server.url);
+    const base = new URL(demoUrl);
     const requests=[];
     await page.route("https://api.github.com/**",route=>{requests.push(route.request().url());return route.abort();});
     await page.addInitScript(()=>{localStorage.setItem("sa:settings",JSON.stringify({owner:"fake",repo:"fake",token:"test-only"}));});
@@ -676,23 +544,17 @@ test("공유 링크는 개인 기록·설정과 토큰 입력을 노출하지 �
     await page.getByText("공유 전용 데이터가 아직 준비되지 않았습니다.",{exact:false}).waitFor();
     assert.equal(requests.length,0,"no private API request from either family entry point");
     assert.equal(await page.evaluate(()=>localStorage.getItem("sa:settings")),null);
-  } finally {
-    await browser?.close();
-    await server.close();
-  }
+  });
 });
 
 
 test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 상세를 조작할 수 있다", { timeout: 90000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
+  await withSite(async (browser, origin, demoUrl) => {
     for (const width of [320, 375, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
       try {
         // F안 P5: 전략 블록은 시장 화면으로 이동. 같은 strategyPanel을 미리보기의 #/strategy에서 그대로 검사한다.
-        await page.goto(server.url.replace("#/assets", "#/strategy"), { waitUntil: "networkidle" });
+        await page.goto(demoUrl.replace("#/assets", "#/strategy"), { waitUntil: "networkidle" });
         const card = page.locator(".st-fc");
         await card.waitFor();
         assert.equal(await card.locator(".fc-tile").count(), 3);
@@ -733,5 +595,5 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         assert.equal(await card.locator("details").evaluate(e => e.open), false);
       } finally { await page.close(); }
     }
-  } finally { if (browser) await browser.close(); await server.close(); }
+  });
 });

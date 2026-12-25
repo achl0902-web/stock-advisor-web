@@ -17,7 +17,6 @@
   --up-wash: color-mix(in srgb, var(--up) 16%, transparent);
   --down-wash: color-mix(in srgb, var(--down) 18%, transparent);
   --warn-wash: color-mix(in srgb, var(--warn) 14%, transparent);
-  --virtual-wash: color-mix(in srgb, var(--virtual) 14%, transparent);
   --font-ui: "IBM Plex Sans KR", "Noto Sans KR", "Noto Sans CJK KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-fig: "Space Grotesk", "IBM Plex Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
   --font-seal: "Nanum Myeongjo", "Noto Serif KR", "Noto Serif CJK KR", "AppleMyungjo", "Batang", serif;
@@ -240,15 +239,7 @@
 /* ---------- 화면 이동 탭: 휴대폰은 화면 하단 도크, 넓은 화면은 왼쪽 레일 ---------- */
 .tabbar {
   position: fixed; z-index: 30;
-  left: 50%; translate: -50% 0;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  width: min(calc(var(--tabs, 3) * 100px + 10px), calc(100vw - 24px));
-  height: var(--tab-h);
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: inset 0 0 0 1px var(--line), 0 12px 32px -8px rgba(0, 0, 0, .7);
   font-family: var(--font-ui);
 }
 .tabbar a {
@@ -257,7 +248,7 @@
   color: var(--sub); font-size: 13px; font-weight: 600; line-height: 1.2;
   -webkit-tap-highlight-color: transparent;
 }
-.tabbar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar a:active { background: var(--raised); }
 .tabbar a[aria-current="page"] { color: var(--accent); background: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
 .tabbar a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -271,20 +262,15 @@
     width: var(--rail); height: auto;
     grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: 64px; align-content: center; gap: 6px; padding: 10px;
     border-radius: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--line);
   }
   .tabbar a { grid-auto-flow: row; grid-auto-columns: auto; gap: 2px; font-size: 12px; border-radius: 17px; }
-  .tabbar svg { width: 22px; height: 22px; }
 }
 @media (forced-colors: active) { .tabbar a[aria-current="page"] { outline: 2px solid CanvasText; outline-offset: -2px; } }
 
-/* F2R: persistent navigation is a control layer, not an elevated content card. */
-.tabbar { box-shadow: none; border-radius: 0; border-top: 1px solid var(--line); }
 .tabbar a { border-radius: 4px; min-width: 0; }
 @media (min-width: 1024px) {
  .tabbar { align-content: start; padding-top: 30px; border-top: 0; border-right: 1px solid var(--line); }
 }
-@media (prefers-reduced-motion: reduce) { .tabbar * { transition: none; animation: none; } }
 
 /* ---------- F안 P2: 조작 레이어 ----------
    유리 재질은 하단 도크(와 이후 기간 칩 줄)에만 쓴다. 콘텐츠 위에 유리를 겹치지 않는다(DESIGN_SEED §7).
@@ -294,8 +280,6 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--panel); --glass-blur: none; } }
 @media (max-width: 1023px) {
   :root { --tab-h: 62px; }
-  /* Gen1 모바일 도크에서 살아남은 레이아웃만 이전한 것: 유리 알약이 위치·배경·그림자를 정하고,
-     아래 선언들이 격자→플렉스 전환과 -50% 이동 해제를 맡는다. 도크의 나머지 선언은 유리 알약에 이미 졌다. */
   .tabbar { translate: none; grid-auto-columns: minmax(0, 1fr); }
   .tabbar a { display: flex; justify-content: center; align-content: center; text-align: center; overflow-wrap: anywhere; }
   .tabbar svg { flex: none; }
@@ -307,7 +291,6 @@ html[data-palette="editorial"] { --glass: var(--bg); --glass-edge: var(--ink); -
     box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 8px 30px var(--elevation-ink);
   }
   .tabbar a { border-radius: 27px; flex-direction: column; flex-wrap: nowrap; gap: 3px; font-size: 11px; font-weight: 500; min-height: 0; }
-  .tabbar svg { width: 22px; height: 22px; }
   .tabbar a { position: relative; }
   .tabbar a[aria-current="page"] { color: var(--accent); background: transparent; box-shadow: none; }
   /* 한 아이콘 아래 한 줄. 세로 획처럼 보이는 둥근 그림자 대신 선택이 끝난 지점에 짧은 선을 둔다. */

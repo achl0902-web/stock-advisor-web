@@ -8,8 +8,7 @@ export async function mockProduction(context, origin, options = {}) {
   const bySha = new Map();
   const tree = (files, prefix) => Object.keys(files).map((path, i) => {
     // Data-repository blobs use real 40-hex SHAs (publication.js checks them); source blobs keep readable names.
-    const sha = /^index-heatmap-(?:kr|us)\.json$/.test(path) ? createHash("sha1").update(JSON.stringify(files[path])).digest("hex")
-      : prefix === "main" ? prefix + "-" + i : createHash("sha1").update(prefix + "-" + i).digest("hex");
+    const sha = prefix === "main" ? prefix + "-" + i : createHash("sha1").update(prefix + "-" + i).digest("hex");
     bySha.set(sha, files[path]);
     return { path, sha, type: "blob" };
   });
@@ -40,8 +39,6 @@ export async function mockProduction(context, origin, options = {}) {
   const HEAT_HEAD = hex("heat-head");
   const heatTree = tree(Object.fromEntries(Object.entries(options.marketHeatmap || {}).map(([m, w]) => ["heatmap-" + m.toLowerCase() + ".json", w])), "heat");
   const seen = [], unexpected = [], dispatched = [];
-  const feedBlobs = [...bySha.keys()].filter(sha => /^[0-9a-f]{40}$/.test(sha));
-  let boardRevision = 0;
   // Runner publishes the market calendar (events.json + manifest.json) to market-calendar, built here
   // from the same synthetic events fixture. Without that fixture the branch does not exist.
   const CALENDAR_HEAD = hex("calendar-head");
@@ -49,7 +46,7 @@ export async function mockProduction(context, origin, options = {}) {
   const published = options.fixedTime || new Date().toISOString();
   const calendarEvents = calendarSource && { ...calendarSource, asof: calendarSource.asof ?? published,
     errors: Array.isArray(calendarSource.errors) ? calendarSource.errors : [], sources: calendarSource.sources ?? {} };
-  const calendarTree = calendarEvents && options.calendar !== false ? tree({ "events.json": calendarEvents,
+  const calendarTree = calendarEvents ? tree({ "events.json": calendarEvents,
     "manifest.json": { schema: 1, published_at: published, events_asof: calendarEvents.asof,
       approved_source_sha: hex("approved-source"), data_sha: hex("data-snapshot") } }, "calendar") : [];
   let fail = null;
@@ -82,10 +79,6 @@ export async function mockProduction(context, origin, options = {}) {
       if (x.abort) return route.abort();
       if (x.status) return reply(x.status,{message:"synthetic fault"});
     }
-    if (path === "/repos/synthetic/synthetic") {
-      return reply(200, { full_name: "synthetic/synthetic", private: options.repoPrivate !== false,
-        visibility: options.repoPrivate === false ? "public" : "private" });
-    }
     if (path === "commits") return reply(200,[{sha:MAIN_HEAD,commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
     if (path === "git/trees/"+MAIN_HEAD || path === "git/trees/HEAD") return reply(200,{sha:MAIN_HEAD,tree:mainTree}); // GitHub는 HEAD로 물어도 커밋 sha를 돌려준다
@@ -106,7 +99,7 @@ export async function mockProduction(context, origin, options = {}) {
       const value=bySha.get(path.slice(10));
       return typeof value==="string" ? route.fulfill({status:200,body:value,headers:{...headers,"content-type":"text/plain"}}) : reply(200,value);
     }
-    if (path === "actions/workflows/publish.yml/runs") return reply(200,{workflow_runs:options.activeRuns ?? []});
+    if (path === "actions/workflows/publish.yml/runs") return reply(200,{workflow_runs:[]});
     if (path === "actions/workflows/publish.yml/dispatches" && route.request().method()==="POST") {
       // Simulate the runner publishing a new board (snapshot and history together).
       dispatched.push(JSON.parse(route.request().postData() || "{}"));
@@ -122,15 +115,6 @@ export async function mockProduction(context, origin, options = {}) {
     unexpected.push(path);
     return reply(404,{message:"synthetic missing"});
   });
-  return {seen,unexpected,feedBlobs,dispatched,failNext: value => {fail=value;},
-    reviseBoard(mutate) {
-      mutate(board);
-      paired();
-      boardHead = hex("board-revision-" + ++boardRevision);
-      boardTree = tree(board, boardHead);
-      boardTrees.set(boardHead, boardTree);
-      for (const row of boardTree) if (/^index-heatmap-/.test(row.path) && !feedBlobs.includes(row.sha))
-        feedBlobs.push(row.sha);
-    },
+  return {seen,unexpected,dispatched,failNext: value => {fail=value;},
   };
 }

@@ -107,7 +107,7 @@
 - **현재 평가액**: 가격일이 지난 종가·환율로 현재 평가액·수익률을 확정하지 않고, 마지막 검증된 자산 이력과 기준일을 보여 줍니다. 누락된 순입출금은 0으로 해석하지 않으며, 같은 날짜의 원천 반올림 오차 안에서만 과거 보유 구성을 재구성합니다. 과거 평가액은 해당 날짜의 환율로만 환산하고 다른 기준의 합계·구성은 보류합니다. 이력 끝에 '지금'을 붙이는 것은 현재 보유 수량·원화·달러 현금이 마지막 이력과 같을 때만입니다(입금이 수익으로 잡히지 않게).
 - **시세 수집 요청**: 화면을 열 때 스냅숏이 정규장 중 10분, 코인 1시간보다 오래됐을 때만 자동으로 요청합니다. 시장의 **새로 불러오기**와 헤더의 불러오기는 판단 기록을 다시 읽고 Runner `publish.yml`(target `refresh`: 시세판·국내·미국 히트맵)을 한 번 실행 요청합니다. 이 페이지나 다른 기기·GitHub 화면에서 시작한 `refresh` 실행이 진행 중이면 새로 요청하지 않고 합류합니다. 요청 뒤 처음 5분은 5초, 그 뒤는 15초 간격으로 Runner 작업 제한(35분)을 넘길 때까지 게시를 확인하고, 실행 결과도 함께 조회합니다. 히트맵 파일을 일시적으로 못 읽으면 다음 확인에서 다시 읽습니다. 관측한 `board-data` 커밋에서 `market--snapshot.json`의 `asof`가 실제로 전진해야 완료로 봅니다. 실행이 끝났는데 새 게시가 없으면(장 마감 뒤 이미 게시됐거나 수집 보류) 재실행하지 않고 알립니다.
 - **실행 실패 표시**: 요청한 실행은 GitHub REST API(2026-03-10)가 돌려주는 실행 번호로 식별합니다. 실패해도 기존 자료와 지연·품질 표시는 유지합니다.
-- **갱신 범위**: 시장에서 받은 새 시세·환율과 지연 표시는 같은 문서의 자산·오늘에도 반영합니다. 자산 이력은 별도 작업입니다. `history_asof`는 이력 완료 시각으로 표시하되, `history_source_asof`가 제공되면 원본 시세와 같아야 현재 수집분입니다. 구버전은 완료 시각만 비교합니다. 자산·오늘의 다시 읽기는 게시된 저장소를 읽을 뿐 수집 작업을 실행하지 않습니다. 이력은 새 트리에서 확인한 blob SHA와 개인 연결이 모두 같을 때만 같은 문서의 이전 파일 하나를 메모리에서 재사용합니다. 별도의 영구 저장은 하지 않습니다. 시세판과 이력 한 쌍도 같은 연결이 같은 게시 커밋을 다시 물으면 메모리의 것을 쓰며, 시장과 다른 탭이 이 읽기를 함께 씁니다.
+- **갱신 범위**: 시장에서 받은 새 시세·환율과 지연 표시는 같은 문서의 자산·오늘에도 반영합니다. 자산 이력은 별도 작업입니다. `history_asof`는 이력 완료 시각으로 표시하되, `history_source_asof`가 원본 시세와 같은 게시만 읽습니다. 자산·오늘의 다시 읽기는 게시된 저장소를 읽을 뿐 수집 작업을 실행하지 않습니다. 이력은 새 트리에서 확인한 blob SHA와 개인 연결이 모두 같을 때만 같은 문서의 이전 파일 하나를 메모리에서 재사용합니다. 별도의 영구 저장은 하지 않습니다. 시세판과 이력 한 쌍도 같은 연결이 같은 게시 커밋을 다시 물으면 메모리의 것을 쓰며, 시장과 다른 탭이 이 읽기를 함께 씁니다.
 - **차트 로딩**: 처음에는 `barsrecent--*.json`(최근 600봉)만 읽고, 과거로 이동할 때 전체 `bars--*.json`을 받아 이어 붙입니다. 최근 파일이 없으면 전체 파일을 씁니다.
 - **접근성** — [사용자에게 보장할 결과](docs/design/DESIGN_PRINCIPLES.md)를 모든 지원 화면 모양에서 확인합니다. 현재 모바일 회귀 폭은 320·375·390·430px을 포함합니다.
 
@@ -149,14 +149,13 @@
 ## F안 회귀 검증
 
 - `npm run check`: 기존 단위·DOM 검증 및 금융 oracle. `npm run check:browser`: 실제 운영 HTML과 GitHub 요청 인터셉트 기반 합성 경로 검증.
-- `test-browser/f-journeys.test.mjs`: J01–J20, R21–R30의 30개 독립 목적을 별도 assertion으로 실행. 결과 JSON은 PASS/PARTIAL/BLOCKED_PRODUCT/FAIL을 구분한다. 자동 클릭·키 입력·스크롤 거리와 화면 캡처를 보관한다. 자동화 통과는 실제 사용자의 목적 달성·미감 평가·WCAG 인증이 아니다.
+- `test-browser/f-journeys.test.mjs`: J01–J20, R21–R30 중 28개 독립 목적을 별도 assertion으로 실행. 결과 JSON은 PASS/PARTIAL/BLOCKED_PRODUCT/FAIL을 구분한다. 자동 클릭·키 입력·스크롤 거리와 화면 캡처를 보관한다. 자동화 통과는 실제 사용자의 목적 달성·미감 평가·WCAG 인증이 아니다.
 - `F_JOURNEY_WIDTH`로 화면 폭을 고정하고 `PLAYWRIGHT_BROWSER=webkit`으로 엔진을 바꾼다. `F_TARGET_ROOT`로 원본 소스 체크아웃 경로를 지정하면 동일한 합성 데이터와 검수 코드를 원본에도 실행한다.
-- 수동 실행 또는 `f-design/`·`f2-design/`으로 시작하는 PR의 추가 행렬은 기준 SHA `6778e75`와 후보를 7폭×2엔진으로 비교한다. 기준선 실패는 증거로 남기며 후보 실패를 무시하지 않는다. 제품에 승인 공유 데이터가 없으므로 J18은 차단으로 기록한다.
+- 수동 실행 또는 `f-design/`·`f2-design/`으로 시작하는 PR의 추가 행렬은 기준 SHA `6778e75`와 후보를 7폭×2엔진으로 비교한다. 기준선 실패는 증거로 남기며 후보 실패를 무시하지 않는다.
 - 실제 iOS Safari/VoiceOver, 실제 생산자 시세 수집, 새 탭·권한 격리의 한계, 생애주기 원천 데이터 의미와 누락된 기능 시나리오는 수동/별도 검증이 필요하다. P0/P1 미해결 또는 중대한 UNVERIFIED 상태에서는 출시하지 않는다.
 
 ### F3 evidence
 - `test-browser/f3-mutation.test.mjs`: 9 paired clean controls and intended mutant failures, synthetic network only. `test-browser/f3-metrics.test.mjs`: known-cost navigation control. Test instrumentation is never deployed.
-- `test-browser/f3-compare.test.mjs`: frozen pre-F2R, F2R and candidate rendered from the same fixture, time, browser and fonts; evidence is per screen/environment, not a human design score. Text200 is computed-style enlargement, not native browser zoom. Record unsupported and failed evidence separately.
 
 ### QLD 단계 계획 관심선
 

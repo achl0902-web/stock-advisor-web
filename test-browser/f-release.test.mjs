@@ -1,23 +1,19 @@
 // Phase 5 preservation and hostile edge cases, real HTML + synthetic API only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {launchBrowser,serveDemo} from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 
 async function withPage(options, run){
-  const server=await serveDemo();let browser;
-  try{
-    browser=await launchBrowser();
-    const o=new URL(server.url).origin;
+  await withSite(async (browser, o) => {
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
     try{
       const mock=await mockProduction(context,o,options);
-      const p=await context.newPage(),errors=[];
-      p.on("pageerror",e=>errors.push(String(e.message)));
+      const p = await context.newPage(), errors = pageErrors(p);
       await run(p,o,mock);
       assert.deepEqual(errors,[]);
     }finally{await context.close();}
-  }finally{await browser?.close();await server.close();}
+  });
 }
 test("F5 M15: actual records, decision detail, scorecard, ETF and legacy route aliases", {timeout:90000},async()=>{
   await withPage({expanded:true,fullRoutes:true},async(p,o,m)=>{

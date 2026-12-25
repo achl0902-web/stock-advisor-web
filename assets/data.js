@@ -132,7 +132,6 @@ export class Repo {
     if (tree?.sha !== head.sha) tree = await at(head.sha);
     if (tree.truncated) throw new ApiError(0, "판단 기록 파일 목록이 너무 커 일부가 생략됐습니다. 기록을 분할해야 합니다.");
     this.files.clear();
-    this.boardTree = null;
     for (const e of tree.tree) if (e.type === "blob") this.files.set(e.path, { sha: e.sha, size: e.size });
     return head;
   }
@@ -150,11 +149,10 @@ export class Repo {
   }
 
   blob(sha) {
-    const key = sha;
-    if (this.inflight.has(key)) return this.inflight.get(key);
+    if (this.inflight.has(sha)) return this.inflight.get(sha);
     const p = this.limit(() => this.req(`/repos/${this.owner}/${this.repo}/git/blobs/${sha}`, "application/vnd.github.raw+json"))
-      .finally(() => this.inflight.delete(key));
-    this.inflight.set(key, p);
+      .finally(() => this.inflight.delete(sha));
+    this.inflight.set(sha, p);
     return p;
   }
 

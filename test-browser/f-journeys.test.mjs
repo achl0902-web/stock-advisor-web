@@ -1,11 +1,11 @@
-// 09_INDEPENDENT_USER_JOURNEYS.md: exact J01–J20 and R21–R30 IDs.
+// 09_INDEPENDENT_USER_JOURNEYS.md: J01–J20 and R21–R30 IDs (J18 and R28 are covered by J19, J20 and R26).
 // Tests run against production pages with synthetic network data. Assertions are
 // deliberately narrow; a passing automated assertion is not a human UX test.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
-import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {launchBrowser,serveDemo,root,openSettings} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {attachJourneyMetrics} from "./helpers/journey-metrics.mjs";
 import {dates} from "../test/fixtures/f-design.mjs";
@@ -18,13 +18,6 @@ const checkRate = async(p,value)=>assert.match(await perf(p).innerText(),new Reg
 const openAsset = async(p,origin)=>{
   await p.goto(origin+"/log.html#/assets");
   await p.locator(".period-dock .slider").waitFor();
-};
-// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
-const openSettings = async p=>{
-  if(await p.locator(".period-dock-settings").isHidden()){
-    await p.locator("[data-dock-more]").click();
-    await p.locator(".period-dock-settings").waitFor({state:"visible"});
-  }
 };
 // 설정 패널이 열린 채로는 하단 도크가 본문을 덮으므로, 본문 조작 전에는 닫는다.
 const closeSettings = async p=>{
@@ -105,7 +98,6 @@ const cases=[
     await single(p,"pension");await checkRate(p,"5.00");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),date);
     const disclosure=p.locator("[data-asset-compare]");
-    if(target==="before")return "PARTIAL: 원본 순차 비교; 동시 비교 미제공";
     await disclosure.locator("summary").click();
     const table=disclosure.locator("table");await table.waitFor();
     assert.match(await table.locator("tr").filter({hasText:"주 계좌"}).innerText(),/20[.,]00%/);
@@ -129,7 +121,6 @@ const cases=[
     await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     await checkRate(p,"20.00");assert.equal(await amount(p),120);
     assert.match(await p.locator(".gift-scenario-label").innerText(),/가상 시나리오/);
-    if(target==="before")return "PARTIAL: 원본은 실제 평가액을 가상 색으로 표시";
     const hero=p.locator("[data-virtual-total]");
     assert.ok(await hero.isVisible());
     assert.equal(Number(await hero.getAttribute("data-scenario-end")),240);
@@ -252,10 +243,6 @@ const cases=[
     await p.locator("#run-results").waitFor();assert.equal(await p.locator(".account").count(),0);
     await quiet();
   }},
-  {id:"J18",title:"승인된 공유 데이터 제공",limit:"BLOCKED_PRODUCT: 승인 데이터셋 없음; fail-closed만 검증",run:async({p,o,m})=>{
-    await p.goto(o+"/log.html?view=family#/assets");await shareNotice(p).waitFor();
-    assert.equal(m.seen.length,0);assert.equal(await p.locator(".account").count(),0);
-  }},
   {id:"J19",title:"공유 상태 개인 접근 차단",run:async({p,o,m})=>{
     for(const path of ["/log.html?view=family#/settings","/log.html?view=all#/log","/index.html?view=family#market"]){
       await p.goto(o+path);await shareNotice(p).waitFor();
@@ -294,7 +281,7 @@ const cases=[
     await p.locator('#tabbar a[data-tab=sise]').click();await p.locator(".stage").waitFor();
     await p.locator('#tabbar a[data-tab=assets]').click();await p.locator(".period-dock .slider").waitFor();
     assert.equal(await virtual(p).getAttribute("aria-pressed"),"true");assert.equal(await p.locator("[data-unit=USD]").getAttribute("aria-pressed"),"true");
-    assert.equal(await p.locator("[data-period='7']").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("[data-dock-period='7']").getAttribute("aria-pressed"),"true");
     assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
     await p.reload();await p.locator(".period-dock .slider").waitFor();assert.equal(await actual(p).getAttribute("aria-pressed"),"true");
   }},
@@ -318,46 +305,33 @@ const cases=[
     await p.waitForTimeout(100);assert.equal(await fromThumb(p).getAttribute("aria-valuetext"),d);
     assert.equal(await fromThumb(p).evaluate(el=>el===document.activeElement),true);await noOverflow(p);
   }},
-  {id:"R28",title:"키보드 및 aria-valuetext",width:768,height:640,limit:"PARTIAL: VoiceOver 발화는 실기기 검증 필요",run:async({p,o})=>{
-    await openAsset(p,o);const before=await fromThumb(p).getAttribute("aria-valuetext");
-    await fromThumb(p).focus();await p.keyboard.press("ArrowRight");
-    assert.notEqual(await fromThumb(p).getAttribute("aria-valuetext"),before);
-    assert.equal(await fromThumb(p).getAttribute("aria-label"),"기간 시작일");
-  }},
   {id:"R29",title:"수집 완료 후에도 지연 경고 유지",width:768,options:{stale:true},limit:"PARTIAL: 실제 외부 수집 미실행",run:async({p,o,m})=>{
     await market(p,o);assert.match(await p.locator("#sync").innerText(),/시세 1건 지연/);
-    const old=await p.locator("#sync").innerText();
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).click();
     await p.getByRole("button",{name:"갱신 중",exact:true}).waitFor({timeout:5000});
     await p.getByRole("button",{name:"새로 불러오기",exact:true}).waitFor({timeout:15000});
     assert.match(await p.locator("#sync").innerText(),/시세 1건 지연/);
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));
-    assert.ok(old.includes("지연"));
   }},
   {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},run:async({p,o,target})=>{
     await openAsset(p,o);await single(p,"main");const before=await amount(p);
     await closeSettings(p); // 설정이 열린 채로는 도크가 본문을 덮어 비교 요약을 누를 수 없다
     const disclosure=p.locator("[data-asset-compare]");
     let real;
-    if(target!=="before"){
       await disclosure.locator("summary").click();await disclosure.locator("table").waitFor();
       real=await disclosure.locator("tbody").innerText();
       assert.match(real,/50[.,]00%/);
-    }
     await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     assert.equal(await amount(p),before);assert.equal(await p.locator(".donut").count(),1);
-    if(target!=="before"){
       assert.ok(await p.locator("[data-virtual-total]").isVisible());
       assert.equal(await p.locator("[data-total]").innerText(),"240원");
-    }
     assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
     if(target!=="before")assert.equal(await disclosure.locator("tbody").innerText(),real);
     await actual(p).click();assert.equal(await p.locator(".gift-scenario-label").count(),0);
-    if(target==="before")return "PARTIAL: 원본 별도 계좌 비교 미제공";
   }}
 ];
 
-test("F audit: 30 distinct journey IDs, evidence and cost counters", {timeout:600000},async t=>{
+test("F audit: 28 distinct journey IDs, evidence and cost counters", {timeout:600000},async t=>{
   const server=await serveDemo(),o=new URL(server.url).origin;
   const browser=await launchBrowser();
   const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";

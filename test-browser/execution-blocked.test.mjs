@@ -4,7 +4,7 @@ import { palettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, launchBrowser } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 const ID_A = "20261202-1200-SYN-A"; // brief 차단(fx_missing) + plan 주문/관심가/세션/축소 구간
@@ -43,11 +43,7 @@ function blockedRunFiles() {
 }
 
 async function withPage(run) {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
-    const origin = new URL(server.url).origin;
+  await withSite(async (browser, origin) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     try {
       await mockProduction(context, origin, { expanded: true, fullRoutes: true, extraRaw: blockedRunFiles() });
@@ -57,7 +53,7 @@ async function withPage(run) {
       await run(page, origin);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
-  } finally { await browser?.close(); await server.close(); }
+  });
 }
 
 test("R1·R2: 차단 회차 상세에서 주문은 숨기고 참고 가격은 유지하며 주문 시점 안내는 없다", { timeout: 120000 }, async () => {
@@ -100,11 +96,7 @@ test("R1·R2: brief·plan 차단 불일치 시 차단 쪽이 우선되고 구버
 });
 
 test("R3: 기간 프리셋 선택은 모든 팔레트에서 색 외에도 구분된다", { timeout: 180000 }, async () => {
-  const server = await serveDemo();
-  let browser;
-  try {
-    browser = await launchBrowser();
-    const origin = new URL(server.url).origin;
+  await withSite(async (browser, origin) => {
     for (const palette of palettes) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       try {
@@ -135,7 +127,7 @@ test("R3: 기간 프리셋 선택은 모든 팔레트에서 색 외에도 구분
         assert.deepEqual(errors, []);
       } finally { await context.close(); }
     }
-  } finally { await browser?.close(); await server.close(); }
+  });
 });
 
 test("선택 검사 대조군은 텍스트 밑줄과 체크를 허용하고 색만 바뀌면 실패한다", async () => {

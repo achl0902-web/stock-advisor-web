@@ -228,12 +228,6 @@ export function quoteStatus(model, now = new Date()) {
     level: errors.length || stale.length ? "error" : ageMinutes == null ? "missing" : ageMinutes >= 30 ? "old" : "ok" };
 }
 
-export function assetQuotesComplete(accounts, quotes, fx) {
-  return Object.values(accounts || {}).filter(a => Array.isArray(a?.holdings)).every(a =>
-    (!a.cash_usd || !!fx) && a.holdings.every(h => !h.qty ||
-      (quotes?.[h.symbol]?.price != null && !quotes[h.symbol].invalid && (h.currency !== "USD" || !!fx))));
-}
-
 export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE) {
   const head = await repo.index();
   const ids = [...new Set(repo.list("runs/").map(p => p.split("/")[1]))].filter(id => id && !/test/i.test(id)).sort().reverse();
@@ -652,11 +646,10 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
   if (lead < 0) return empty;
   rows = rows.slice(lead);
   // 최신 계좌 평가액이 하나라도 누락되면 과거 총액과 섞지 않는다.
-  const activeKeys = keys.filter(k => first[k] >= 0);
   let liveEnd = false; // Existing endpoint uses current quotes, even if it has today's dated slot.
-  if (verifiedLive && now && end >= worth.t.at(-1) && activeKeys.length &&
-      activeKeys.every(k => Number.isFinite(now[k]))) {
-    const by = Object.fromEntries(activeKeys.map(k => [k, now[k]]));
+  if (verifiedLive && now && end >= worth.t.at(-1) && keys.length &&
+      keys.every(k => Number.isFinite(now[k]))) {
+    const by = Object.fromEntries(keys.map(k => [k, now[k]]));
     if (rows.at(-1).t === today) rows.at(-1).by = { ...rows.at(-1).by, ...by };
     else rows.push({ t: "지금", by, fl: {} });
     liveEnd = true;

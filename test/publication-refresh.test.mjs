@@ -144,7 +144,8 @@ test("같은 게시는 연결마다 한 번만 받고, 동시에 물으면 함�
 });
 
 test("읽다가 끊긴 게시는 남기지 않고 다음에 다시 받는다", async () => {
-  const gh = github(), online = globalThis.fetch;
+  github();
+  const online = globalThis.fetch;
   globalThis.localStorage = { getItem: () => JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token: "link-c" }) };
   globalThis.fetch = (url, options) => url.includes("/git/blobs/") ? Promise.reject(Error("끊김")) : online(url, options);
   await assert.rejects(readBoardPair("link-c"));

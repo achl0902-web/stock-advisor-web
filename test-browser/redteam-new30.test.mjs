@@ -1,23 +1,17 @@
 // Independent diagnostic cases. Only synthetic fixtures, no production writes.
-// PASS is limited to the assertion. BLOCKED_FIXTURE is never a pass.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
-import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {launchBrowser,serveDemo,root,openSettings} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {attachJourneyMetrics,measuredBack,initialTarget,rangeTarget} from "./helpers/journey-metrics.mjs";
 import {installChartProbe,verifySymbol,verifyPast,verifyZoom,verifyLatest} from "./helpers/chart-oracle.mjs";
 const paths={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".period-dock .slider"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
-// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
-const openSettings = async p=>{if(await p.locator(".period-dock-settings").isHidden()){await p.locator("[data-dock-more]").click();await p.locator(".period-dock-settings").waitFor({state:"visible"});}};
 const text=async(p,s)=>(await p.locator(s).first().innerText()).trim();
 const attr=(p,s,k)=>p.locator(s).first().getAttribute(k);
 const total=p=>attr(p,".account [data-total] [data-krw]","data-krw");
 const thumb=p=>attr(p,".slider input[data-end=from]","aria-valuetext");
-const blocked=reason=>({status:"BLOCKED_FIXTURE",reason});
-const partial=reason=>({status:"PARTIAL",reason});
-const visibleInViewport=async l=>l.evaluate(e=>{const r=e.getBoundingClientRect(),d=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,d?.top??innerHeight)&&r.width>0});
 const cases=[
 ["A01","today","고밀도 오늘 자산 진입",{f3Orders:true},async p=>{assert.ok(await p.locator(".today-order-action").count()>=3,"고밀도 fixture 미표시");/* F안: 자산은 첫 탭·기본 화면. 고밀도 오늘에서도 자산 진입은 도크의 자산 탭으로 첫 화면에서 바로 닿아야 한다 */assert.equal((await initialTarget(p.locator('#tabbar a[data-tab="assets"]'))).hit,true);assert.equal(await p.locator(".today-wealth a").count(),1,"오늘 하단의 자산 바로가기 유지")}],
 ["A02","today","미도달 관심가를 대응 조건으로 표시하지 않음",{},async p=>{const a=p.locator('.today-actions a[href="#/market/levels/SYN-A"]');const t=await a.innerText();assert.match(t,/Synthetic A/);assert.match(t,/8\.3% 위/);assert.doesNotMatch(t,/합성 관심가/);assert.doesNotMatch(t,/조건 도달/);assert.match(await text(p,".today-reference"),/미도달/)}],

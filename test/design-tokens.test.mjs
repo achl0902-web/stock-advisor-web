@@ -8,21 +8,14 @@ import { CSS_FILES, runChecks } from "../scripts/check-design-tokens.mjs";
 
 const repoRoot = new URL("..", import.meta.url).pathname;
 
-const BASE_TOKENS = `:root { --accent: #fff; --accent-ink: #000; --ink: #fff; --bg: #000; --panel: #111; --r-panel: 10px; }
-:root[data-palette="graphite"] { --bg: #000; --ink: #fff; }
-:root[data-palette="midnight"] { --bg: #001; --ink: #fff; }
-:root[data-palette="stone"] { --bg: #002; --ink: #fff; }
-:root[data-palette="porcelain"] { --bg: #fff; --ink: #000; }
-:root[data-palette="editorial"] { --bg: #fff; --ink: #000; }
-`;
-function fixture({ tokens = BASE_TOKENS, app = "", strategy = "", shared = "" } = {}) {
+const BASE_TOKENS = ":root { --accent: #fff; --accent-ink: #000; --ink: #fff; --bg: #000; --panel: #111; --r-panel: 10px; }";
+function fixture({ tokens = BASE_TOKENS, app = "", shared = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ds-tokens-"));
   mkdirSync(join(dir, "assets"), { recursive: true });
   mkdirSync(join(dir, "scripts"), { recursive: true });
   for (const file of CSS_FILES) writeFileSync(join(dir, file), "");
   writeFileSync(join(dir, "assets/tokens.css"), tokens);
   writeFileSync(join(dir, "assets/app.css"), app);
-  writeFileSync(join(dir, "assets/strategy.css"), strategy);
   writeFileSync(join(dir, "assets/shared.css"), shared);
   const allowlist = { runtimeCustomProperties: ["--a", "--b"] };
   writeFileSync(join(dir, "scripts/design-tokens-allowlist.json"), JSON.stringify(allowlist));

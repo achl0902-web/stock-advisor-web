@@ -23,7 +23,7 @@ test("390px 시장: 목록·가격선·상세·관심가 간격에 같은 시세
           connected:true,fixedTime,configureBoard(board){
             const snap=board["market--snapshot.json"], a=snap.watch[0];
             Object.assign(a,{market:"US",date:"2026-12-16",last:100,chg_pct:1,
-              source:"합성 정규장",quote_asof:"2026-12-16T21:00:00Z",
+              source:"합성 정규장",
               extended:{last:102,session:"post",close_date:"2026-12-16",asof:"2026-12-16T21:05:00Z",
                 source:"합성 연장장",vs_close_pct:2,...scenario.extended},
               lines:[{price:105,label:"합성 관심가",op:">="}],...scenario.watch});

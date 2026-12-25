@@ -1,79 +1,8 @@
-// 기록 탭 위쪽(최신 판단과 주문, 걸어 둔 주문, 다가오는 날짜, 성적 요약)과 시세판 홈 패널(가까운 관심가, QLD 전략 상태).
-import { DEC, state, shownRuns, accountLabel, accountShort, levelItems, levelLabel, levelNote, nearest, upcoming, scoreSummary, todayKST } from "./store.js";
-import { view, esc, money, nf, pp, tone, dateLabel, dday, distText, seal, confidence, ticket, ticketWatch, runRow, head, moreLink, icon, executionBlockedBadge } from "./ui.js";
+// 시세판 홈 패널: 참고용 QLD 전략 상태와 앞날 예측.
+import { state } from "./store.js";
+import { esc, nf, head, icon } from "./ui.js";
 
 const QLD_PAGE = "https://achl0902-web.github.io/back-testing/qld/";
-
-function hero(r) {
-  if (!r) return `<section class="panel"><p class="none">아직 끝난 판단이 없습니다. Claude에게 종목 분석을 요청하면 여기에 나타납니다.</p></section>`;
-  const d = DEC[r.dec.decision];
-  const href = `#/run/${encodeURIComponent(r.id)}`;
-  return `<section class="hero hero-${d?.tone || "flat"}">
-    <a class="hero-top" href="${href}">
-      ${seal(r.dec.decision)}
-      <span class="hero-id">
-        <span class="hero-when"><span>${dateLabel(r.at)}</span><span>${esc(accountLabel(r.accountKey))}</span></span>
-        <h1>${esc(r.name)}</h1>
-        <span class="hero-meta"><b class="tone-${d?.tone || "flat"}">${esc(d?.label || r.dec.decision)}</b><span class="fig">${money(r.price, r.currency)}</span>${confidence(r.dec.confidence)}</span>
-      </span>
-    </a>
-    ${executionBlockedBadge(r.executionBlocked)}
-    ${r.dec.gist ? `<p class="gist">${esc(r.dec.gist)}</p>` : ""}
-    ${r.executionBlocked ? ticketWatch(r.plan) : ticket(r.plan)}
-    ${moreLink(href, "근거와 점검 보기")}
-  </section>`;
-}
-
-// 넣었지만 체결을 확인하기 전인 주문 (config/open_orders.json)
-function ordersPanel() {
-  const m = state.model;
-  if (!m.openOrders.length) return "";
-  const today = todayKST();
-  return `<section class="panel panel-accent">
-    ${head("걸어 둔 주문", `<span class="hint">체결 확인 전 ${m.openOrders.length}건</span>`)}
-    <ul class="ticket">${m.openOrders.map(o => {
-      const cur = o.market === "US" ? "USD" : "KRW";
-      const sell = o.side === "sell";
-      return `<li class="tk">
-        <span class="mark mark-${sell ? "down" : "up"}">${sell ? "매도" : "매수"}</span>
-        <span class="tk-leg">${esc(m.names[o.code] || o.name || o.code)}<small>${esc(o.account || "")}${o.expires ? `, ${dday(o.expires, today)} 만료` : ""}</small></span>
-        <span class="tk-price"><b class="fig">${money(o.limit, cur)}</b><small>지정가</small></span>
-        <span class="tk-amt"><b class="fig">${nf(0).format(o.qty)}주</b></span>
-      </li>`;
-    }).join("")}</ul>
-  </section>`;
-}
-
-// 현재가에서 가장 가까운 관심가. 막대는 20% 밖이면 비고 닿을수록 찬다. pre: 판단 일지 밖(시세판)에서 그릴 때 주소 앞에 붙인다.
-export function nearPanel(items, pre = "") {
-  // 종목마다 가장 가까운 선 하나만
-  const seen = new Set();
-  const rows = nearest(items, state.model.quotes, 99).filter(r => !seen.has(r.item) && seen.add(r.item)).slice(0, 5);
-  if (!rows.length) return "";
-  return `<section class="panel">
-    ${head("가까운 관심가", moreLink(pre + "#/market/levels", "전체"))}
-    <ul class="near">${rows.map(({ item, level, quote, dist, reached }) => `<li>
-      <a href="${pre}#/market/levels">
-        <span class="near-main"><b>${esc(item.name)}</b><small><span>${esc(levelLabel(level.msg))}</span><span>${esc(accountShort(item.account))}</span></small></span>
-        <span class="near-side"><b class="fig">${money(level.price, item.currency)}</b><small class="${reached ? "tone-warn" : ""}">${reached ? "닿음, 확인 필요" : `지금 ${money(quote.price, item.currency)}에서 ${distText(dist)}`}</small></span>
-        <span class="meter ${level.op === "<=" ? "meter-down" : "meter-up"}" aria-hidden="true"><i style="width:${reached ? 100 : Math.max(4, 100 - Math.abs(dist) * 5).toFixed(0)}%"></i></span>
-      </a>
-    </li>`).join("")}</ul>
-  </section>`;
-}
-
-function datesPanel(items) {
-  const rows = upcoming(items, 3);
-  if (!rows.length) return "";
-  const today = todayKST();
-  return `<section class="panel">
-    ${head("다가오는 날짜")}
-    <ul class="dates">${rows.map(d => `<li class="${d.date <= today ? "due" : ""}">
-      <span class="dday fig">${dday(d.date, today)}</span>
-      <span class="dates-main"><b>${esc(d.item.name)}</b><small>${esc(d.date.slice(5).replace("-", "/"))} ${esc(levelLabel(d.msg))}</small><p>${esc(levelNote(d.msg))}</p></span>
-    </li>`).join("")}</ul>
-  </section>`;
-}
 
 export function strategyPanel() {
   const s = state.strategy;
@@ -209,22 +138,4 @@ export function forecastBlock(f, date, status = {}) {
   const validityDetail = validity?.label === "diagnostic" || validity?.label === "predictive" ? `<div class="fc-verify"><div class="fc-heading"><h4>병목 과거 검증</h4><span>${validity.label === "diagnostic" ? "모형 진단" : "예측 검증"}</span></div>${Number.isFinite(validity.top1?.hit) && Number.isFinite(validity.top1?.base) ? `<div class="fc-meta"><span>반사실 1순위 / 기준</span><span class="fig">${pc(validity.top1.hit)} / ${pc(validity.top1.base)}</span></div>` : ""}${Number.isFinite(validity.lastGate?.hit) && Number.isFinite(validity.lastGate?.base) ? `<div class="fc-meta"><span>마지막 해소 / 기준</span><span class="fig">${pc(validity.lastGate.hit)} / ${pc(validity.lastGate.base)}</span></div>` : ""}${Number.isInteger(validity.episodes) ? `<div class="fc-meta"><span>이탈 사건</span><span class="fig">${validity.episodes}개</span></div>` : ""}<p class="fc-note">${validity.evaluatedModel ? `검증 모델: ${esc(validity.evaluatedModel)}${Number.isInteger(validity.nmc) ? " · 시점당 "+validity.nmc+"경로" : ""}` : "기존 모델 과거 검증"}${isM3 && validity.evaluatedModel !== f.model ? " · M3 혼합 병목 별도 미검증" : ""}. 실제 마지막 해소 조건을 확정하는 정보가 아닙니다.</p></div>` : bott ? '<p class="fc-note">병목 과거 검증 상세는 데이터 제공 후 표시됩니다.</p>' : "";
   const details = `<details class="fc-details"><summary>예측 상세 정보</summary><div class="fc-detail-body">${rg&&!suppress?`${bottMain}<div class="fc-heading"><h4>거래일별 전망</h4><span>최초 전환 확률</span></div><div class="fc-tiles">${[5,10,20].map(tile).join("")}</div>${bott?`<p class="fc-note">모형 진단이며 실제 해소 시 확률을 보장하지 않습니다. 매매 규칙은 그대로입니다.</p>`:""}`:""}${rg && !suppress ? `<div class="fc-meta"><span>40 / 60거래일</span><b class="fig">${pc(at(rg,40))} / ${pc(at(rg,60))}</b></div>${rg.candLabel ? `<div class="fc-meta"><span>${isM3 ? "혼합 모델" : "선택 모델"}</span><span>${esc(rg.candLabel)}</span></div>` : ""}${typeof rg.mae === "number" ? `<div class="fc-meta"><span>평균 날짜 오차</span><span class="fig">${rg.mae.toFixed(1)}거래일</span></div>` : ""}${Number.isInteger(rg.skillN) ? `<div class="fc-meta"><span>검증 격자 수 (독립 아님)</span><span class="fig">${rg.skillN}</span></div>` : ""}` : ""}${typeof f.vxn === "number" ? `<div class="fc-meta"><span>VXN</span><span class="fig">${f.vxn.toFixed(1)}</span></div>` : ""}${typeof status.rv20 === "number" && Number.isFinite(status.rv20) ? `<div class="fc-meta"><span>20일 실현 변동성</span><span class="fig">${(status.rv20 * 100).toFixed(1)}%</span></div>` : ""}${Number.isInteger(f.nmc) ? `<div class="fc-meta"><span>시뮬레이션</span><span class="fig">${f.nmc}경로</span></div>` : ""}${rg && !suppress ? verifyDetail(rg) : ""}${validityDetail}${axes.length ? `<div class="fc-heading"><h4>위험 신호별 확률·검증</h4><span>20거래일</span></div><ul class="fc-list">${axes.map(axisRow).join("")}</ul>` : ""}${ev ? `<div class="fc-heading"><h4>주요 일정</h4></div><ul class="fc-events">${ev}</ul>` : ""}<p class="fc-note">확률은 최초 신호 전환 기준이며 해당 시점의 보유 상태를 뜻하지 않습니다. * 100%는 시뮬레이션 표본 기준입니다.</p></div></details>`;
   return `<div class="st-fc">${primary}${gateRows}${thr}${technical.length?`<div class="fc-heading"><h3>위험 축별 해소 전망</h3><span>${active.length}/4 발생</span></div><ul class="fc-list fc-risk-list">${[...active,...inactive].map(riskRow).join("")}</ul>`:""}${inflation}${details}<p class="fc-note">미국 종가 기준 · 참고용 예측</p></div>`;
-}
-
-function scorePanel() {
-  const ss = scoreSummary();
-  if (!ss.n) return "";
-  return `<section class="panel">
-    ${head("판단별 관찰", moreLink("#/log/score", "자세히"))}
-    <p class="hint">${ss.n}개 기록 중 ${ss.comparable}개에 동일 시점 비교가 있습니다. 실제 투자 성과로 합산하지 않습니다.</p>
-  </section>`;
-}
-
-export function logTop() {
-  return `<div class="log-top">
-    ${hero(shownRuns()[0])}
-    ${ordersPanel()}
-    ${datesPanel(levelItems())}
-    ${scorePanel()}
-  </div>`;
 }

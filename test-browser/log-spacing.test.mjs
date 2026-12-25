@@ -1,15 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 test("기록 범위 조작부와 설명이 겹치지 않고 날짜와 첫 기록을 읽을 수 있다", {timeout: 120000}, async () => {
-  const server = await serveDemo();
-  let browser, ctx;
-  try {
-    browser = await launchBrowser();
-    ctx = await browser.newContext({ viewport: {width:390,height:844} });
-    const origin = new URL(server.url).origin;
+  await withSite(async (browser, origin) => {
+    const ctx = await browser.newContext({ viewport: {width:390,height:844} });
     await mockProduction(ctx, origin, {fullRoutes: true});
     const page = await ctx.newPage();
     await page.goto(origin + "/log.html#/assets");
@@ -41,5 +37,5 @@ test("기록 범위 조작부와 설명이 겹치지 않고 날짜와 첫 기록
     assert.equal(await page.locator('[data-scope="asset"]').getAttribute("aria-pressed"),"true");
     await page.locator('[data-scope="all"]').click();
     assert.equal(await page.locator('[data-scope="all"]').getAttribute("aria-pressed"),"true");
-  } finally { await ctx?.close(); await browser?.close(); await server.close(); }
+  });
 });
