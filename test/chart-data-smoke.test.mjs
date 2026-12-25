@@ -49,7 +49,7 @@ test("복구한 시세판이 가짜 시세 데이터로 종목·차트·관심�
     window.fetchedPaths.push(path);
     let body;
     if (path.endsWith("/branches/board-data")) body = { commit: { sha: "1111111111111111111111111111111111111111" } };
-    else if (path.endsWith("/git/trees/1111111111111111111111111111111111111111")) body = { tree: [
+    else if (/\/git\/trees\/(?:board-data|1{40})$/.test(path)) body = { sha: "1111111111111111111111111111111111111111", tree: [
       { type: "blob", path: "market--snapshot.json", sha: "2222222222222222222222222222222222222222" },
       { type: "blob", path: "networth--history.json", sha: "3333333333333333333333333333333333333333" },
       { type: "blob", path: "bars--QLD.json", sha: "4444444444444444444444444444444444444444" },
