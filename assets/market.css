@@ -460,6 +460,9 @@ body > header.top { order: -1; }
 .tick-row { flex-wrap: wrap; }
 .tick-last { white-space: normal; overflow-wrap: anywhere; }
 .selected-quote { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:baseline; gap:8px 16px; padding:12px 14px; border-bottom:1px solid var(--line); }
+.selected-quote.is-swipeable { position:relative; touch-action:pan-y pinch-zoom; }
+.quote-place { position:absolute; left:14px; right:14px; bottom:-1px; height:2px; pointer-events:none; }
+.quote-place::before { content:""; position:absolute; inset:0 auto 0 0; width:calc(100% / var(--n)); translate:calc(var(--i) * 100%) 0; background:var(--accent); transition:translate .28s var(--glide); }
 .selected-identity, .selected-price { min-width:0; overflow-wrap:anywhere; }
 .selected-identity h2 { font-size:clamp(18px,3vw,24px); line-height:1.25; }
 .selected-identity .sub { font-variant-numeric: tabular-nums; }
@@ -524,3 +527,6 @@ body > header.top { order: -1; }
   to { transform: translateY(calc(-50% + var(--rung-offset))); }
 }
 @keyframes selected-extended-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+/* 누른 줄에서 새 제목으로 옮겨 가는 글자 */
+.text-flight { position: fixed; z-index: 65; left: 0; top: 0; white-space: nowrap; transform-origin: 0 0; pointer-events: none; }

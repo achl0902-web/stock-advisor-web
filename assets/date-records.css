@@ -26,6 +26,19 @@
 :root[data-palette="editorial"] :is(.day-month b, .day-panel h3) { font-family: var(--font-fig); }
 :root[data-palette="editorial"] .day-kind { border: 0; border-radius: 0; padding-inline: 0; }
 .day-grid button i { position: absolute; width: 4px; height: 4px; border-radius: 50%; bottom: 4px; background: var(--sub); }
+/* 그날 손익: 빨강·파랑의 옅은 바탕과 부호 붙은 숫자를 함께 써서 색만으로 읽게 하지 않는다 */
+.day-panel { overflow-x: clip; }
+.day-grid { touch-action: pan-y pinch-zoom; gap: 2px; }
+.day-grid button { align-content: center; line-height: 1.25; }
+.day-grid button small { font: 500 11px/1.2 var(--font-fig); color: var(--ink); }
+.day-grid [data-gain="up"] { background: color-mix(in srgb, var(--up) var(--gain), transparent); }
+.day-grid [data-gain="down"] { background: color-mix(in srgb, var(--down) var(--gain), transparent); }
+.day-grid button[data-gain][aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.day-grid button[data-gain="up"][aria-pressed="true"] { background: color-mix(in srgb, var(--up) var(--gain), transparent); }
+.day-grid button[data-gain="down"][aria-pressed="true"] { background: color-mix(in srgb, var(--down) var(--gain), transparent); }
+.day-grid button[data-gain] i { bottom: auto; top: 5px; right: 5px; }
+.day-gain { margin: 14px 0 4px; }
+.day-gain small { display: block; color: var(--sub); font-size: 12px; }
 .day-rows { padding: 0; margin: 0; list-style: none; }
 .day-rows li + li { border-top: 1px solid var(--line); }
 .day-rows .rr { border-top: 0; }
