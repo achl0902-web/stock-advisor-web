@@ -88,8 +88,8 @@ export async function mockProduction(context, origin, options = {}) {
     }
     if (path === "commits") return reply(200,[{sha:MAIN_HEAD,commit:{committer:{date:dates[1]+"T00:00:00Z"},message:"synthetic"}}]);
     if (path === "branches/board-data") return reply(200,{commit:{sha:boardHead}});
+    if (path === "git/trees/"+MAIN_HEAD || path === "git/trees/HEAD") return reply(200,{sha:MAIN_HEAD,tree:mainTree}); // GitHub는 HEAD로 물어도 커밋 sha를 돌려준다
     if (path === "git/trees/board-data") return reply(200,{sha:boardHead,tree:boardTree}); // GitHub는 브랜치 이름으로 물으면 그 커밋 sha를 돌려준다
-    if (path === "git/trees/"+MAIN_HEAD) return reply(200,{tree:mainTree});
     if (path.startsWith("git/trees/") && boardTrees.has(path.slice(10))) return reply(200,{tree:boardTrees.get(path.slice(10))});
     if (path === "branches/market-heatmap") return heatTree.length ? reply(200,{commit:{sha:HEAT_HEAD}}) : reply(404,{message:"Not Found"});
     if (path === "git/trees/"+HEAT_HEAD) return reply(200,{tree:heatTree});

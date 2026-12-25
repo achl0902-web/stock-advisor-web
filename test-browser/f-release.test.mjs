@@ -50,7 +50,7 @@ test("F5 M15: actual records, decision detail, scorecard, ETF and legacy route a
     await p.goto(o+"/log.html#/accounts");
     await p.locator(".asset-header").waitFor();
     assert.equal(await p.locator(".slider").count(),1);
-    assert.ok(m.seen.some(x=>x.path==="git/trees/main-head"));
+    assert.ok(m.seen.some(x=>x.path==="git/trees/HEAD"));
   });
 });
 test("F5 M17: negative cash is explicit and no misleading positive-only donut", {timeout:45000},async()=>{
