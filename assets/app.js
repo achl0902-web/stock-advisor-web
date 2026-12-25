@@ -408,8 +408,6 @@ function completeModel() {
   return completing;
 }
 
-/* ---------- 새 버전 확인 ---------- */
-
 bindNavigation(currentPath);
 if (!FAMILY) bindPeek(completeModel);
 window.addEventListener("hashchange", () => state.model || currentPath() === "market" || currentPath() === "settings" ? route() : boot());

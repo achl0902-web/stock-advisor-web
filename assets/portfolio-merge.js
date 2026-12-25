@@ -40,7 +40,6 @@ export function mergedView(views) {
     snap: null, on: views.find(v => v.on)?.on,
     historyMissing: views.some(v=>v.historyMissing),
     fxDate: views.find(v=>v.on)?.fxDate ?? null,
-    fxSlotDate: views.find(v=>v.on)?.fxSlotDate ?? null,
     fx: !mixedBasis && (basisViews.length ? basisViews : views).every(v=>v.fx===(basisViews[0] || views[0])?.fx) ? (basisViews[0] || views[0])?.fx ?? null : null,
     lifecycleSource: views.every(v=>v.lifecycleSource===views[0]?.lifecycleSource) ? views[0]?.lifecycleSource : null,
     fallbackWorthDate: views.find(v => v.fallbackWorthDate)?.fallbackWorthDate,

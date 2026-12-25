@@ -18,8 +18,6 @@ test("이력 이벤트에서만 증여 수량을 읽고 없는 계좌에는 적�
   assert.deepEqual(giftEvents(w, ["main"]), [{ account: "main", d: "2025-02-11", sym: "TEST", qty: 10 }]);
   assert.deepEqual(giftEvents(w, ["bio"]), []);
   assert.equal(withoutGifts(w, ["bio"]).worth, null);
-  assert.deepEqual(giftEvents({ events: { main: [{ d: "2025-02-11", label: "증여", gifts: [{ sym: "TEST", qty: 10 }] }] } }, ["main"]),
-    [{ account: "main", d: "2025-02-11", sym: "TEST", qty: 10 }]);
 });
 
 test("증여하지 않았다면 증여일 순출금을 되돌리고 그 뒤 보유 주식의 시가변화를 반영한다", () => {

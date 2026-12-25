@@ -2,27 +2,20 @@
 // 판단 일지(app.js)와 직접 연 시장(index.html)이 같은 문구·같은 순서로 그린다. 데이터를 읽거나 계산하지 않는다.
 import { bindPull, stageLine } from "./pull-refresh.js";
 import { slide } from "./slide.js";
+import { esc } from "./md.js";
 
 const SETTLE = 8000; // 모두 새로 받았으면 잠시 뒤 완료 문구를 수집 시각으로 바꾼다
-const safe = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export function stampText(at) {
   const d = new Date(at);
   if (at == null || !Number.isFinite(+d)) return "";
   const part = Object.fromEntries(new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value]));
   return `${part.month}/${part.day} ${part.hour}:${part.minute}`;
 }
-// 이력의 완료는 늦어도 원본 시세는 더 오래됐을 수 있다. 구 버전에는 완료시각만 있다.
-export function historyIsPrevious(snapshot) {
-  const asof = Date.parse(snapshot.asof);
-  return Object.hasOwn(snapshot, "history_source_asof")
-    ? Date.parse(snapshot.history_source_asof) !== asof
-    : !(Date.parse(snapshot.history_asof) >= asof);
-}
 // 시세와 자산 이력은 따로 끝나므로 두 완료시각을 따로 적는다.
 export const collectedRows = snapshot => !snapshot?.asof ? [] : [
   `시세 수집 ${stampText(snapshot.asof)}`,
   Number.isFinite(Date.parse(snapshot.history_asof))
-    ? `자산 이력 ${stampText(snapshot.history_asof)}${historyIsPrevious(snapshot) ? " · 이전 수집분" : ""}`
+    ? `자산 이력 ${stampText(snapshot.history_asof)}`
     : "자산 이력 갱신 대기",
 ];
 
@@ -44,12 +37,12 @@ export function createTop({ header, start, ready }) {
   let stage = "idle", settled = false, timer = 0, last = null, held = null, painted = "";
 
   function text(words, dot = "", timed = false) {
-    const next = `<i class="${dot}"></i><span>${safe(words)}${timed ? '<span data-elapsed aria-hidden="true"></span>' : ""}</span>`;
+    const next = `<i class="${dot}"></i><span>${esc(words)}${timed ? '<span data-elapsed aria-hidden="true"></span>' : ""}</span>`;
     if (next !== painted || held != null) sync.innerHTML = painted = next; // 같은 문구를 다시 써서 낭독을 되풀이하지 않는다
     held = null;
   }
   function rows(list) {
-    const html = list.filter(Boolean).map(x => `<li>${safe(x)}</li>`).join("");
+    const html = list.filter(Boolean).map(x => `<li>${esc(x)}</li>`).join("");
     if (detail.innerHTML !== html) detail.innerHTML = html;
     opener.disabled = !html;
     if (!html) fold(false);

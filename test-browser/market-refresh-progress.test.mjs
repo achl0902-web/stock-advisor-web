@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
 import test from "node:test";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { marketWires } from "../test/fixtures/market-heatmap.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
@@ -18,8 +17,7 @@ const makeGate = () => {
 };
 
 async function stage({width, reducedMotion, complete}, body) {
-  const server = await serveDemo(), origin = new URL(server.url).origin, browser = await launchBrowser();
-  try {
+  await withSite(async (browser, origin) => {
     const ctx = await browser.newContext({ viewport:{width,height:844}, isMobile:true, hasTouch:true, reducedMotion });
     const old = marketWires({kr:{tradeDate:"2026-12-17",session:"open",collectedAt:"2026-12-17T00:59:14Z"}});
     const io = await mockProduction(ctx, origin, { expanded:true, fullRoutes:true, f3Orders:true, f3History:true, fixedTime:NOW,
@@ -30,8 +28,7 @@ async function stage({width, reducedMotion, complete}, body) {
         if (complete) snap.plan_lines = {"SYN-A":[]}; // Gate the source read before the new view paints.
       },
     });
-    const p = await ctx.newPage(), errors = [];
-    p.on("pageerror", e=>errors.push(e.message));
+    const p = await ctx.newPage(), errors = pageErrors(p);
     p.setDefaultTimeout(10_000);
     await p.clock.setFixedTime(new Date(NOW));
     await p.goto(origin+"/log.html#/market");
@@ -41,7 +38,7 @@ async function stage({width, reducedMotion, complete}, body) {
     await body({p,ctx,io,origin});
     assert.deepEqual(io.unexpected,[]);
     assert.deepEqual(errors,[]);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 
 function installUpdatedHeat(ctx, origin, published) {
@@ -117,9 +114,6 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       assert.doesNotMatch(await sync(p).textContent(),/실행 중|\d+%|예상|완료/);
       assert.ok((await times(p)).includes(oldTimes));
       assert.equal(await price.innerText(),oldPrice);
-      if (process.env.REFRESH_CAPTURE_DIR) {
-        await p.locator("header.top").screenshot({path:resolve(process.env.REFRESH_CAPTURE_DIR,"market-waiting-390.png")});
-      }
       await stageIs(p,"applying");
       assert.match(await sync(p).textContent(),/화면에 반영 중/);
       assert.match(await p.locator("#sync-detail").textContent(),/시세판·평가손익 게시 확인 · 화면 반영 중/);
@@ -133,7 +127,6 @@ test("시장 버튼: 요청, 게시 대기, 실제 화면 반영, 완료와 시�
       assert.match(await sync(p).textContent(),/갱신 완료/);
       assert.match(await p.locator("#sync-detail").textContent(),/국내 히트맵 갱신 완료.*미국 히트맵 갱신 완료/);
       await preserveHeader(p, beforeSizes);
-    await preserveHeader(p, beforeSizes);
       assert.equal(requested,1);
       assert.equal(counters(io),1);
       assert.deepEqual(io.dispatched,[requestBody]);

@@ -29,7 +29,6 @@ test("F baseline: both real loaders use the same complete fixture and scope", as
   }
 });
 
-// RT01 and RT02 are now mandatory release-blocking regressions.
 test("RT01 P0: missing selected account must not produce an unlabeled total return", async () => {
   const m = await loadAssetModel(fixture({ missing: true }));
   const series = worthSeries(m.worth, ["main", "pension"], {}, null, dates[1]);

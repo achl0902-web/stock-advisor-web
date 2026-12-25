@@ -39,8 +39,6 @@ let unitOn = false; // 지금 화면이 원/달러 고르기를 쓰는지(계좌
 let trends = []; // 지금 화면에 그린 성과 칸들 [{key, now, label}]: 기간을 바꾸면 이것만 다시 그린다
 let activeRangeEnd = "to"; // 손잡이가 겹쳐도 어느 날짜를 조정할지 명시적으로 고를 수 있다
 let rangeStepDays = 7;
-let applyPeriodPreset = null; // bindRange가 정하는 프리셋 상태 변경 함수. 도크 버튼도 같은 함수를 부른다.
-let applyAssetPreset = null; // 자산 화면의 것. 보관해 둔 화면을 다시 붙일 때 되돌린다(그사이 ETF 화면이 위 값을 바꾼다).
 let giftMode = "actual"; // 재방문·공유 보기에서 항상 실제 증여 반영으로 시작
 let historicalIncluded = false; // 명시적으로 포함할 때만 반영
 const archiveKeys = () => historicalScopeKeys(state.model?.worth, historicalIncluded, !!window.saFamily);
@@ -75,8 +73,8 @@ function handlePicker() {
 }
 
 let rangeUnitSeg = "";
-function rangeBox({ units = false } = {}) {
-  unitOn = units && !!inUsd(state.model.worth);
+function rangeBox() {
+  unitOn = !!inUsd(state.model.worth);
   unit = unitOn ? wantedUnit : "KRW";
   const t = state.model.worth?.t;
   if (!t?.length) return "";
@@ -84,16 +82,15 @@ function rangeBox({ units = false } = {}) {
   rangeUnitSeg = unitSeg;
   return rangeControls(t, win, { extra: giftSettings() });
 }
-function rangeControls(t, selection, { extra = "", accounts = true } = {}) {
-  const span = (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
+const spanDays = t => (Date.parse(t.at(-1)) - Date.parse(t[0])) / 86400000;
+function rangeControls(t, selection, { extra = "" } = {}) {
+  const span = spanDays(t);
   if (selection.preset && selection.preset!=="all" && +selection.preset>span+7) selection.preset="all";
   const w = presetWindow(t, selection);
-  // 상단 조작 패널은 두지 않는다. .range-top은 숨긴 채로 도크 프리셋의 단일
-  // 상태 원본으로만 두고, 슬라이더는 periodDock()이 하단 기간 도크로 옮긴 뒤
+  // 상단 조작 패널은 두지 않는다. 슬라이더는 periodDock()이 하단 기간 도크로 옮긴 뒤
   // 빈 껍데기는 제거한다. 손잡이 선택(시작일·종료일) 버튼은 기본 도크에 두지 않고
   // 정밀 조정 안에 둔다. 날짜는 성과 본문과 정밀 조정에서 확인한다.
   return `<section class="range" aria-label="기간">
-    <div class="range-top" hidden><div class="seg seg-fill" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div></div>
     <div class="range-portable">
       ${sliderBox(t, w)}
     </div>
@@ -200,8 +197,6 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     view.querySelectorAll('[data-date="to"]').forEach(x => { x.value = t[b]; });
     view.querySelectorAll('[data-date-value="from"]').forEach(x => { x.textContent = t[a].replaceAll("-", "."); });
     view.querySelectorAll('[data-date-value="to"]').forEach(x => { x.textContent = t[b].replaceAll("-", "."); });
-    view.querySelectorAll('[data-label="from"]').forEach(x => { x.textContent = rangeDate(t[a]); });
-    view.querySelectorAll('[data-label="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
     view.querySelectorAll('[data-handle-date="from"]').forEach(x => { x.textContent = rangeDate(t[a]); });
     view.querySelectorAll('[data-handle-date="to"]').forEach(x => { x.textContent = rangeDate(t[b]); });
   };
@@ -218,7 +213,7 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     if (selection === win) finishAmountRolls(view);
     Object.assign(selection, { preset: null, from: t[a], to: t[b] });
     show(a, b);
-    view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
+    view.querySelectorAll("[data-dock-period]").forEach(x => x.setAttribute("aria-pressed", "false"));
   };
   let raf = 0, draft, rangePending = false;
   const slider = view.querySelector(".slider");
@@ -334,19 +329,14 @@ function bindRange({ dates = state.model.worth?.t, selection = win, redraw = dra
     redraw();
     rollAmounts(view, before);
   }));
-  // 프리셋 상태 변경은 한 함수에서만 한다. 숨긴 원본 버튼과 도크 버튼이
-  // 같은 함수를 부르므로, 도크 버튼이 원본 버튼을 대신 눌러 줄 필요가 없다.
-  // 원본 버튼은 syncPeriodDock()이 읽는 눌림 상태 원본으로만 남는다.
   const applyPreset = value => commit(() => {
     if (selection === win) moving = "window";
     selection.preset = value;
     const w = presetWindow(t, selection);
     show(t.indexOf(w.from), t.indexOf(w.to));
-    view.querySelectorAll("[data-period]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.period === value)));
+    view.querySelectorAll("[data-dock-period]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.dockPeriod === value)));
   });
-  applyPeriodPreset = applyPreset;
-  if (accounts) applyAssetPreset = applyPreset;
-  view.querySelectorAll("[data-period]").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.period)));
+  view.querySelectorAll("[data-dock-period]").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.dockPeriod)));
 }
 
 // 다시 그리면 성과 칸 높이가 기간마다 달라진다(표시, 매도 목록 등). 보던 내용이 화면에서
@@ -580,7 +570,6 @@ function paintTrends(m, t) {
   moving = null;
   bindLines(view, readDay);
   paintComparison();
-  syncPeriodDock();
   syncMini(view);
   view.dispatchEvent(new window.CustomEvent("sa:assets-drawn")); // 옆에 열린 종목 시트도 같은 날짜로 맞춘다
 }
@@ -620,7 +609,6 @@ const holdMetric = n => Number.isFinite(n) ? n : -Infinity;
 const holdingRank = (order, a, b) => order === "configured" ? a.i - b.i : (holdMetric(b[order]) - holdMetric(a[order]) || a.i - b.i);
 function reorderHoldings(select) {
   const next = select.value;
-  if (!holdingOrders.some(([value]) => value === next)) return;
   const list = select.closest(".split").querySelector(".holds");
   const rows = Array.from(list.querySelectorAll("[data-hold-index]"), node => {
     const d = node.dataset;
@@ -796,9 +784,6 @@ function paintComparison(opening = false) {
 `;
 }
 
-// 한 화면에서 계좌를 조합해 합계·성과·보유 내역을 확인한다.
-export const renderAccounts = () => renderGroup();
-
 // 자산 화면에서 고른 계좌·기간을 다른 화면(기록)이 그대로 쓰도록 내보낸다(F안: 한 번 고른 범위를 화면 사이에서 공유).
 // 자산 화면을 아직 열지 않았다면 기본 선택(주 계좌·바이오, 주 계좌 기록 시작일부터 최신 기록일)을 같은 규칙으로 계산한다. 새 상태 저장소를 만들지 않는다.
 export function assetScope() {
@@ -874,22 +859,15 @@ function selectedKeys() {
 }
 
 // 추이를 무엇으로 계산했는지: 거래내역이 있는 계좌는 그 기간, 나머지는 계좌 설정 변경 기록부터
-const topic = w => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? "은" : "는"); // 받침에 따라 은·는
-
 function worthNote(keys) {
   const w = state.model.worth;
   if (!w?.t?.length) return "";
-  const md = d => d.slice(2).replaceAll("-", ".");
-  const traded = keys.filter(k => w.trades?.[k]);
-  const first = k => w.t[(w.v?.[k] || []).findIndex(Number.isFinite)];
-  const rest = keys.filter(k => !traded.includes(k) && first(k));
-  const lifeNote = keys.map(k=>{const l=accountLifecycle(w,k); if(!l || l.invalid || l.first<0)return null;return `${esc(accountShort(k))}: ${esc(w.t[l.first])}~${esc(w.t[l.last])}`;}).filter(Boolean);
   const est = keys.filter(k => w.estimated?.[k]).map(k => `${esc(accountShort(k))} ${esc(w.estimated[k])}`);
   return `<p class="hint foot">증권사 거래내역과 종가로 날마다 다시 계산합니다. 수익률 = 투자손익 ÷ (기초 + 순입출금).${est.length ? ` 추정: ${est.join(" · ")}.` : ""}</p>`;
 }
 
 // 가족 보기는 주 계좌와 코인만 한 화면에(바이오·퇴직연금은 보이지 않게)
-function renderGroup() {
+export function renderAccounts() {
   const before = snapshotAmounts(view);
   const fam = !!window.saFamily;
   const options = activeKeys();
@@ -904,7 +882,7 @@ function renderGroup() {
   const views = () => viewsAt(keys);
   const selectedView = (vs = views()) => keys.length === 1 ? vs[0] : mergedView(vs);
   // Build controls once: account switching must not replace focused controls or the slider.
-  const range=rangeBox({units:true});
+  const range=rangeBox();
   const controls=`
     <div class="account-filter" role="group" aria-label="합계와 추이에 포함할 계좌">
       <span class="account-filter-title">포함할 계좌</span>
@@ -1007,7 +985,6 @@ export function clearPeriodDock() {
 export function resumePeriodDock() {
   const dock = view.querySelector(".period-dock");
   if (!dock) return;
-  applyPeriodPreset = applyAssetPreset;
   if (!dock.querySelector("[data-dock-settings]").hidden) dock.querySelector("[data-dock-more]").click(); // 설정은 닫힌 채로 돌아온다
   dock.classList.remove("is-tucked");
   watchDock(dock);
@@ -1038,14 +1015,12 @@ addEventListener("scroll", () => {
 
 // 하단 기간 컨트롤(F안): 기간 조작을 한 곳으로 모은다. 스크롤 위치와
 // 관계없이 하단에서 기간을 바로 조작한다. 새 상태를 만들지 않고 본문의
-// [data-period]·기간 조작부를 그대로 옮겨 쓴다(복제 금지).
+// 기간 조작부를 그대로 옮겨 쓴다(복제 금지).
 // 구조: 설정(계좌·손잡이 선택·날짜 직접 입력·미세 조정·상세 설정, ⚙로 열고 닫음)
 // / 슬라이더(기본 펼침) / 프리셋 + ⚙.
-// 기본 도크에는 별도 날짜 줄이나 시작일·종료일 버튼을 두지 않는다. 상단 조작 패널은 존재하지 않는다.
-function periodDock({ accounts = true } = {}) {
-  if (!view.querySelector(".range-top")) return;
-  view.querySelector(".period-dock")?.remove();
-  const src = [...view.querySelectorAll(".range-top [data-period]")];
+function periodDock({ t = state.model.worth?.t, selection = win, accounts = true } = {}) {
+  if (!view.querySelector(".range")) return;
+  const span = spanDays(t);
   const dock = document.createElement("nav");
   dock.className = "period-dock";
   dock.setAttribute("aria-label", "기간");
@@ -1053,38 +1028,25 @@ function periodDock({ accounts = true } = {}) {
     <div class="period-dock-settings" id="period-dock-settings" data-dock-settings role="group" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}" hidden></div>
     <div class="period-dock-slider" data-dock-slider></div>
     <div class="period-dock-row">
-      <div class="period-dock-presets${accounts ? " asset-period-presets" : ""}" role="group" aria-label="기간 빠르게 고르기">${src.map(b => `<button type="button" data-dock-period="${b.dataset.period}" aria-pressed="${b.getAttribute("aria-pressed")}" ${b.disabled ? "disabled" : ""}>${esc(b.textContent)}</button>`).join("")}</div>
+      <div class="period-dock-presets${accounts ? " asset-period-presets" : ""}" role="group" aria-label="기간 빠르게 고르기">${PERIODS.map(([v, l]) => `<button type="button" data-dock-period="${v}" aria-pressed="${selection.preset === v}" ${v !== "all" && +v > span + 7 ? "disabled" : ""}>${l}</button>`).join("")}</div>
       <button type="button" class="period-dock-more" data-dock-more aria-expanded="false" aria-controls="period-dock-settings" aria-label="${accounts ? "계좌 선택 · 날짜 직접 입력 · 상세 설정" : "날짜 직접 입력"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
     </div>`;
-  // 단일 DOM을 옮긴다. 포커스가 옮기는 노드 안에 있으면 함께 따라간다.
-  const movePreservingFocus = (node, target) => {
-    const active = node.contains(document.activeElement) ? document.activeElement : null;
-    target.append(node);
-    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
-  };
+  // 단일 DOM을 옮긴다.
   const settings = dock.querySelector("[data-dock-settings]");
   const filter = accounts ? view.querySelector(".account-filter") : null;
-  if (filter) movePreservingFocus(filter, settings);
+  if (filter) settings.append(filter);
   const fine = view.querySelector(".range-fine");
-  if (fine) movePreservingFocus(fine, settings);
+  if (fine) settings.append(fine);
   const gift = view.querySelector(".gift-settings");
-  if (gift) movePreservingFocus(gift, settings);
+  if (gift) settings.append(gift);
   const portable = view.querySelector(".range-portable");
-  if (portable) movePreservingFocus(portable, dock.querySelector("[data-dock-slider]"));
-  // 숨긴 프리셋 원본도 도크 안에 둔다. 원본 버튼과 도크 버튼은
-  // applyPeriodPreset() 하나로 상태를 바꾸고, syncPeriodDock()도 이 원본을 읽는다.
-  const top = view.querySelector(".range-top");
-  if (top) dock.append(top);
+  if (portable) dock.querySelector("[data-dock-slider]").append(portable);
   // 비게 된 상단 껍데기는 남기지 않는다. CSS로 숨기는 임시 조치가 아니다.
   view.querySelectorAll(".range").forEach(sec => { if (!sec.querySelector("*")) sec.remove(); });
   view.querySelectorAll(".asset-controls").forEach(box => { if (!box.querySelector("*")) box.remove(); });
   view.append(dock);
   watchDock(dock);
   dock.addEventListener("focusin", () => dock.classList.remove("is-tucked"));
-  dock.querySelectorAll("[data-dock-period]").forEach(b => b.addEventListener("click", () => {
-    if (applyPeriodPreset) applyPeriodPreset(b.dataset.dockPeriod);
-    else view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`)?.click();
-  }));
   const more = dock.querySelector("[data-dock-more]");
   // 설정 안의 details(날짜 범위·증여)를 열거나 닫으면 도크 높이가 바뀌므로
   // ResizeObserver의 다음 프레임만 기다리지 않고 바로 여백을 맞춘다.
@@ -1143,14 +1105,6 @@ function periodDock({ accounts = true } = {}) {
     }
   });
 }
-// 본문 프리셋·슬라이더가 바뀌면 칩 줄의 눌림 상태를 맞춘다.
-function syncPeriodDock() {
-  view.querySelectorAll("[data-dock-period]").forEach(b => {
-    const src = view.querySelector(`.range-top [data-period="${b.dataset.dockPeriod}"]`);
-    b.setAttribute("aria-pressed", src?.getAttribute("aria-pressed") || "false");
-  });
-}
-
 /* ---------- 관심가: 종목마다 가격선을 높은 값부터 세우고 그 사이에 현재가를 끼운다 ---------- */
 let levelAcct = "all";
 
@@ -1302,7 +1256,7 @@ function etfComparison(report) {
   return `<section class="panel" data-etf-comparison>
     ${head("패시브 ETF 대비 성과")}
     <div data-etf-result></div>
-    <div class="asset-controls">${rangeControls(t,etfPeriod,{accounts:false})}</div>
+    <div class="asset-controls">${rangeControls(t,etfPeriod)}</div>
     <details class="asset-comparison"><summary>성과 지표 및 산출 기준</summary><div data-etf-details></div>
       <p class="hint">원화 수정주가 · Yahoo Finance · ${esc(t.at(-1))} 기준. 시장가격 비교이며 공식 NAV·기초지수 수익률과 다릅니다. 분배금·분할은 제공자 수정주가 반영 범위에 따릅니다.</p>
     </details>
@@ -1314,7 +1268,6 @@ function bindEtfComparison(report) {
   const t=rows.map(r=>r[0]),result=root.querySelector("[data-etf-result]"),details=root.querySelector("[data-etf-details]");
   let settledKey = null, effectiveKey = null;
   const render=()=>{
-    syncPeriodDock();
     const w=presetWindow(t,etfPeriod);
     const p=etfReturnPeriod(rows,w.from,w.to);
     effectiveKey = p ? p.first + "/" + p.last : null;
@@ -1335,7 +1288,7 @@ function bindEtfComparison(report) {
       <dl class="facts perf-facts"><div><dt>상대 누적수익</dt><dd class="fig">${num(p.relative)}</dd></div><div><dt>정보비율</dt><dd class="fig">${num(p.ir,"")}</dd></div><div><dt>하락일 포착률</dt><dd class="fig">${num(p.downside)}</dd></div></dl>
       <p class="hint">정보비율은 공통 관측 수익률 차이의 평균/표준편차 × √252. 하락일 포착률은 TIGER 하락일 수익률 합 대비 TIME의 합. 짧은 기간·자료 누락 시 해석 주의.</p>`;
   };
-  periodDock({ accounts: false });
+  periodDock({ t, selection: etfPeriod, accounts: false });
   const settled = animate => {
     const changed = !!effectiveKey && !!settledKey && effectiveKey !== settledKey;
     settledKey = effectiveKey;

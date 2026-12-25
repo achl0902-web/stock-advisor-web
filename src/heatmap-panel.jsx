@@ -1,7 +1,7 @@
 import * as React from "react";
 import { heatChange } from "./heatmap.js";
 import { indexChart, indexNames } from "./index-heat.js";
-import { indexArea, industriesOf, nestedLayout } from "./index-nested.js";
+import { industriesOf, nestedLayout } from "./index-nested.js";
 import { freshness, marketPoint, stamp } from "./market-heatmap.js";
 import { useMarketHeatmap } from "./use-market-heatmap.js";
 
@@ -88,9 +88,8 @@ const money = (value, market) => {
   return value >= 1e12 ? "$" + (value / 1e12).toFixed(2) + "T" : "$" + (value / 1e9).toFixed(1) + "B";
 };
 
-function TileMeaning({ point, area }) {
-  const hasCap = point.members.some(row => row.capKnown);
-  const isCap = area === "cap" && hasCap;
+function TileMeaning({ point }) {
+  const isCap = point.members.some(row => row.capKnown);
   const hasMissingCap = point.members.some(row => !row.capKnown);
   return <div className="heat-tile-meaning">
     <div className="heat-meaning-item" data-meaning="area">
@@ -108,13 +107,13 @@ function TileMeaning({ point, area }) {
   </div>;
 }
 
-function DataBasis({ point, area }) {
+function DataBasis({ point }) {
   const zone = point.market === "KR" ? "KST" : "ET";
   const c = point.classification;
   const hasCap = point.members.some(row => row.capKnown);
   const hasImputedWeights = hasCap && point.rows.some(row => !row.capKnown);
   return <>
-    <TileMeaning point={point} area={area} />
+    <TileMeaning point={point} />
     <dl className="heat-source-lines">
       <dt>시세 기준</dt><dd>
         <span>{point.provider} · {point.priceBasis}</span>
@@ -143,7 +142,7 @@ function BasisLink({ value, children }) {
   return <a href={value} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-function MarketBasis({ point, area, note }) {
+function MarketBasis({ point, note }) {
   const infoId = React.useId();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef(null);
@@ -164,7 +163,7 @@ function MarketBasis({ point, area, note }) {
       </button>
     </div>
     <section id={infoId} className="heat-index-basis" aria-label="히트맵 데이터 기준과 출처" hidden={!open}>
-      {point && open ? <DataBasis point={point} area={area} />
+      {point && open ? <DataBasis point={point} />
         : open && <p>수집된 지수 자료가 있을 때 출처와 기준을 표시합니다. 대표 종목으로 대체하지 않습니다.</p>}
     </section>
     {note && <p className={note.state === "delayed" ? "heat-caption heat-warning" : "heat-caption"} role="status">{note.text}</p>}
@@ -191,8 +190,7 @@ function IndexMemberList({ rows, country, registry, chartFiles, pick, active, ro
   const [query, changeQuery] = React.useState("");
   const [limit, extend] = React.useState(24);
   const key = query.trim().toLowerCase();
-  const matches = key ? rows.filter(row => [row.name, row.sym, ...(roster ? [row.sector, row.broad, row.investment?.industry, row.investment?.group,
-    row.official?.name, row.official?.code, row.official?.provider] : [])]
+  const matches = key ? rows.filter(row => [row.name, row.sym, ...(roster ? [row.sector, row.broad, row.investment?.industry, row.investment?.group] : [])]
     .some(value => value?.toLowerCase().includes(key))) : rows;
   return <div className="heat-members">
     <label className="heat-index-search">
@@ -210,9 +208,7 @@ function IndexMemberList({ rows, country, registry, chartFiles, pick, active, ro
             <button type="button" disabled={!chart} data-chart={chart} aria-current={active === chart ? "true" : undefined}
               onClick={event => pick(chart, event.currentTarget)}>
               <span>{row.name}<small className="heat-code">{row.sym}{roster && " · " + (row.investment?.industry ?? row.sector)}{!chart ? " · 차트 미확인"
-                : row.change === null ? " · 기존 차트" : ""}</small>
-                {row.official && <small className="heat-code">공식 업종: {row.official.name}
-                  {row.official.code && " (" + row.official.code + ")"} · {row.official.provider}</small>}</span>
+                : row.change === null ? " · 기존 차트" : ""}</small></span>
               <b className={row.change === null ? "heat-missing" : tone(row.change)}>{row.change === null ? "시세 없음" : heatChange(row.change)}</b>
               {chart && <span className="heat-arrow" aria-hidden="true">›</span>}
             </button>
@@ -228,11 +224,9 @@ function IndexMemberList({ rows, country, registry, chartFiles, pick, active, ro
 }
 
 // The reference weight belongs to the rectangle, never to the return.
-// All displayed means, including deliberately withheld means, come from
-// indexPoint/cohortPoint. Do not infer a zero from a missing observation.
 const rectStyle = rect => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function NestedMap({ label, groups, area, level, open, country, registry, chartFiles, pick, active }) {
+function NestedMap({ label, groups, level, open, country, registry, chartFiles, pick, active }) {
   const host = React.useRef(null), lastFocus = React.useRef(null);
   const [notice, setNotice] = React.useState(null);
   const [size, measure] = React.useState({ width: 0, height: 0 });
@@ -249,8 +243,8 @@ function NestedMap({ label, groups, area, level, open, country, registry, chartF
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
-  const boxes = React.useMemo(() => nestedLayout(groups, size.width, size.height, area).boxes,
-    [groups, size, area]);
+  const boxes = React.useMemo(() => nestedLayout(groups, size.width, size.height),
+    [groups, size]);
 
   React.useLayoutEffect(() => {
     const old = lastFocus.current;
@@ -282,7 +276,7 @@ function NestedMap({ label, groups, area, level, open, country, registry, chartF
     return () => observer.disconnect();
   }, [boxes, level]);
 
-  return <><div ref={host} className="heat-map heat-nested" role="group" aria-label={label} data-area={area}>
+  return <><div ref={host} className="heat-map heat-nested" role="group" aria-label={label}>
     {boxes.map(box => {
       const { group } = box, industry = level === "industry";
       const value = industry ? group.total + "종목" : heatChange(group.change);
@@ -341,7 +335,7 @@ function IndustryChoices({ items, open }) {
 }
 
 
-function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
+function IndexViewport({ point, id, showMap, phase, ...stock }) {
   const [path, navigate] = React.useState([]);
   const host = React.useRef(null), back = React.useRef(null), restore = React.useRef(null);
   const portal = React.useRef(null);
@@ -352,7 +346,6 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
   const level = !sector ? "sector" : !industry && industries.length > 1 ? "industry" : "stock";
   const groups = React.useMemo(() => !point ? [] : level === "sector" ? point.sectors
     : level === "industry" ? industries : [scope], [level, point?.sectors, industries, scope]);
-  const grouping = "섹터";
   const label = indexNames[id][0];
   const scopeLabel = label + (sector ? " " + scope.name : "");
 
@@ -387,14 +380,14 @@ function IndexViewport({ point, id, area, showMap, phase, ...stock }) {
     if (!event.defaultPrevented && sector && event.key === "Escape") { event.preventDefault(); pop(); }
   }}>
     {sector && <div className="heat-detail">
-      <button ref={back} type="button" onClick={pop}>‹ {industry ? sector.name : "전체 " + grouping}</button>
+      <button ref={back} type="button" onClick={pop}>‹ {industry ? sector.name : "전체 섹터"}</button>
       <h3>{scope.name} {!industry && <b className={sector.change === null ? "heat-missing" : tone(sector.change)}>{heatChange(sector.change)}</b>}</h3>
     </div>}
     {sector && <Breadth label={scopeLabel} counts={showMap ? scope.counts : null} scope />}
     <div className="heat-body nested-body">
       <div className="heat-index-canvas" data-state={phase}>
         {showMap
-          ? <NestedMap groups={groups} area={area} level={level} open={open} country={point.market} {...stock}
+          ? <NestedMap groups={groups} level={level} open={open} country={point.market} {...stock}
               label={scopeLabel + " 구성종목 지도"} />
           : <MapUnavailable label={label} phase={phase} />}
       </div>
@@ -433,14 +426,13 @@ export function HeatmapPanel({ indexBoard, snap: _snap, ownerDocs, ...stock }) {
   const phase = point ? "ready" : phases[market] ?? "loading";
   const note = point ? freshness(wire, Date.now()) : null;
   const chartFiles = indexBoard?.files instanceof Map ? indexBoard.files : null;
-  const area = React.useMemo(() => point ? indexArea(point.sectors, "reference_cap") : "equal", [point]);
   return <section className="heat heat-benchmarks" aria-labelledby="heat-h">
     <header className="heat-head">
       <h2 id="heat-h" className="panel-h heat-title">시장 히트맵</h2>
     </header>
     <MarketSelector id={id} choose={choose} />
     <Breadth label={indexNames[id][0]} counts={point ? point.counts : null} />
-    <MarketBasis point={point} area={area} note={note} />
-    <IndexViewport key={id} point={point} id={id} area={area} showMap={!!point} phase={phase} chartFiles={chartFiles} {...stock} />
+    <MarketBasis point={point} note={note} />
+    <IndexViewport key={id} point={point} id={id} showMap={!!point} phase={phase} chartFiles={chartFiles} {...stock} />
   </section>;
 }

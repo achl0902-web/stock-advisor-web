@@ -1,21 +1,19 @@
 // 자리를 잇는 움직임 다섯 가지: 관심종목 줄에서 차트로, 시세 카드 넘김, 주문가 거리, 달력의 그날 손익, 도넛 조각.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { dates } from "../test/fixtures/f-design.mjs";
 
 async function stage(tab, run, { reduced = "no-preference", width = 390, options = {} } = {}) {
-  const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin;
-  try {
+  await withSite(async (browser, origin) => {
     const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: reduced });
     const mock = await mockProduction(ctx, origin, { expanded: true, long: true, fullRoutes: true, ...options });
-    const p = await ctx.newPage(), errors = [];
-    p.on("pageerror", e => errors.push(String(e)));
+    const p = await ctx.newPage(), errors = pageErrors(p);
     await p.goto(origin + "/log.html#/" + tab);
     await run(p, { mock });
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 // WebKit에는 CDP가 없어 PointerEvent를 만들어 보낸다. 실제 손가락의 스크롤 판정은 실물 기기에서 확인한다.
 const push = (p, selector, dx, dy = 0) => p.evaluate(async ([selector, dx, dy]) => {

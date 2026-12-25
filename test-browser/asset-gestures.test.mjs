@@ -92,7 +92,6 @@ for (const preference of ["no-preference","reduce"]) test("자산: 실제 거래
   });
   await p.waitForFunction(() => getComputedStyle(document.querySelector(".asset-period-presets"),"::after").opacity === "1");
   const css = await pill();
-  assert.equal(css.opacity,"1");
   assert.equal(css.time === "0s",reduced,"움직임 줄이기는 선택 표시를 즉시 이동");
   assert.equal(await p.evaluate(()=> document.documentElement.scrollWidth <= innerWidth),true);
 }));

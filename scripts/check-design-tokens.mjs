@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/strategy.css", "assets/shared.css", "assets/header.css",
+export const CSS_FILES = ["assets/tokens.css", "assets/app.css", "assets/shared.css", "assets/header.css",
   "assets/market.css", "assets/continuity.css", "assets/craft.css", "assets/date-records.css"];
 const VAR_RE = /var\(\s*(--[\w-]+)\s*(,)?/gi;
 const DECL_RE = /([\w-]+)\s*:\s*([^;]+)(?:;|$)/g;
@@ -140,33 +140,22 @@ export function runChecks(root, allowlist) {
     violations,
     warnings,
     stats: {
-      files: CSS_FILES.length,
       rules: allRules.length,
       definedCustomProperties: definedProps.size,
     },
   };
 }
 
-function printUsage() {
-  console.log("사용법: node scripts/check-design-tokens.mjs [--root <dir>] [--allowlist <path>]");
-}
-
 export function main(argv) {
   let root = resolve(join(fileURLToPath(import.meta.url), "..", ".."));
-  let allowlistPath;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--root" && argv[i + 1]) root = resolve(argv[++i]);
-    else if (argv[i] === "--allowlist" && argv[i + 1]) allowlistPath = resolve(argv[++i]);
-    else if (argv[i] === "--help" || argv[i] === "-h") {
-      printUsage();
-      return 0;
-    } else {
+    else {
       console.error(`알 수 없는 인자: ${argv[i]}`);
-      printUsage();
       return 2;
     }
   }
-  allowlistPath ??= join(root, "scripts/design-tokens-allowlist.json");
+  const allowlistPath = join(root, "scripts/design-tokens-allowlist.json");
   let allowlist;
   try {
     allowlist = JSON.parse(readFileSync(allowlistPath, "utf8"));

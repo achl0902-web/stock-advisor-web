@@ -2,10 +2,8 @@
 // advisor/networth.py: KR and FX observation day; US close on the next KST day.
 // Never combine two US closes by replacing a KST historical row with a later one.
 import { todayKST, worthSeries, livePositionsMatch } from "./store.js";
+import { isDay, shiftDay } from "./calendar-day.js";
 
-const isDay = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-  Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d;
-const nextDay = d => new Date(Date.parse(d) + 86400000).toISOString().slice(0,10);
 const currentObservation = (d, expected, today) =>
   isDay(d) && d <= today && (expected == null ? d === today : isDay(expected) && d >= expected);
 
@@ -27,7 +25,7 @@ export function dailyPnl(model, keys, views, today = todayKST()) {
       if (!q?.verified || q.invalid || !currentObservation(q.barDate,q.expectedDate,today)) return null;
       const usd = h.currency === "USD";
       needsFx ||= usd;
-      const date = usd ? nextDay(q.barDate) : q.barDate;
+      const date = usd ? shiftDay(q.barDate, 1) : q.barDate;
       if (date > today) return null;
       include(date);
     }
@@ -68,8 +66,8 @@ export function dailyPnl(model, keys, views, today = todayKST()) {
     ? {from:last,to:basis,date:basis,base:previous.end,end,flows:0,principal:previous.end,pnl,rate} : null;
 }
 
-const md = d => `${+d.slice(5,7)}/${+d.slice(8,10)}`;
+export const md = d => `${+d.slice(5,7)}/${+d.slice(8,10)}`;
 export function dailyPnlLabel(daily) {
-  return nextDay(daily.from) === daily.date
+  return shiftDay(daily.from, 1) === daily.date
     ? `${md(daily.date)} 평가손익` : `${md(daily.from)}~${md(daily.date)} 평가손익`;
 }

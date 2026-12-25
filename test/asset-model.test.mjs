@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assetQuotesComplete, accountView, loadAssetModel, pickBoard, quoteStatus, state, valueAccount, viewOn } from "../assets/store.js";
+import { accountView, loadAssetModel, pickBoard, quoteStatus, state, valueAccount, viewOn } from "../assets/store.js";
 
 test("loadAssetModel: 판단 기록 트리/실행 파일 없이 계좌와 시세만 읽는다", async () => {
   const calls = [];
@@ -50,13 +50,6 @@ test("최신 수집 시각이어도 종목별 종가가 낡았으면 시세 지�
   assert.equal(quoteStatus({ ...model, boardErrors: [] }, new Date("2026-11-28T10:58:00+09:00")).level, "error");
 });
 
-test("assetQuotesComplete: 누락된 가격·환율이 있으면 예전 분석값 대체 경로를 유지", () => {
-  const accounts = { main: { cash_usd: 50, holdings: [{ symbol: "QLD", qty: 2, currency: "USD" }] } };
-  assert.equal(assetQuotesComplete(accounts, { QLD: { price: 70 } }, 1400), true);
-  assert.equal(assetQuotesComplete(accounts, {}, 1400), false);
-  assert.equal(assetQuotesComplete(accounts, { QLD: { price: 70 } }, null), false);
-});
-
 test("미장 종가가 오래되면 현재 평가액·수익률 계산에 사용하지 않는다", () => {
   const accounts = { main: { cash_usd: 10, holdings: [{ symbol: "NEW", qty: 10, avg_price: 100, currency: "USD" }] } };
   const board = pickBoard({ asof: "2026-11-28T10:00:00+09:00", watch: [
@@ -65,7 +58,6 @@ test("미장 종가가 오래되면 현재 평가액·수익률 계산에 사용
     errors: ["NEW"], stale_quotes: [{ sym: "NEW", date: "2026-11-24", expected: "2026-11-27" }] });
   const quotes = { ...board.quotes };
   assert.equal(quotes.NEW.invalid, true);
-  assert.equal(assetQuotesComplete(accounts, quotes, 1400), false);
   const account = valueAccount(accounts.main, quotes, 1400, { total_krw: 500000 }, { requireVerified: true });
   assert.equal(account.total, 500000);
   assert.equal(account.live, false);

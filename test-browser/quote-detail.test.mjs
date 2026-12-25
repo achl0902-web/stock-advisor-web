@@ -13,7 +13,7 @@ test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준�
       const io=await mockProduction(context,origin,{expanded:true,fullRoutes:true,f3Orders:true,f3History:true,
         connected:true,fixedTime,configureBoard(board){
           const a=board["market--snapshot.json"].watch[0];
-          Object.assign(a,{market:"US",date:"2026-12-16",last:100,source:"합성 정규장",quote_asof:"2026-12-16T21:00:00Z",
+          Object.assign(a,{market:"US",date:"2026-12-16",last:100,source:"합성 정규장",
             extended:{last:102,session:"post",close_date:"2026-12-16",asof:"2026-12-16T21:05:00Z",
               source:"합성 연장장",vs_close_pct:2},
             lines:[{price:100,label:"같은 눈금 A",op:">="},{price:100,label:"같은 눈금 B",op:"<="},

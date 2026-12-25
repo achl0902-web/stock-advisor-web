@@ -1,25 +1,12 @@
 // 화면이 실제 자료와 어긋났던 경로: 일봉 읽기, 섞인 평가 기준, 계좌 키, 가족 보기 종목, 멈춘 알림.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { JSDOM } from "jsdom";
+import { withBrowser } from "./fixtures/dom.mjs";
 
 const HEAD = "a".repeat(40), SNAP = "b".repeat(40), WORTH = "c".repeat(40), BARS = "d".repeat(40);
 const asof = "2026-12-24T01:00:00Z";
 const snapshot = { asof, history_asof: asof, history_source_asof: asof, quality: "ok", errors: [], stale_quotes: [] };
 const worth = { asof, missing: [], t: ["2026-12-23", "2026-12-24"], v: { main: [90, 100] } };
-
-function withBrowser(run) {
-  const dom = new JSDOM("<!doctype html><main id='view'></main>", { url: "https://example.test/log.html#/today", pretendToBeVisual: true });
-  const keys = ["window", "document", "location", "localStorage", "addEventListener", "removeEventListener", "fetch"];
-  const old = Object.fromEntries(keys.map(k => [k, globalThis[k]]));
-  Object.assign(globalThis, { window: dom.window, document: dom.window.document, location: dom.window.location, localStorage: dom.window.localStorage,
-    addEventListener: dom.window.addEventListener.bind(dom.window), removeEventListener: dom.window.removeEventListener.bind(dom.window) });
-  dom.window.saFamily = false;
-  return Promise.resolve(run(dom)).finally(() => {
-    for (const [k, v] of Object.entries(old)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
-    dom.window.close();
-  });
-}
 
 test("시세판 커밋의 일봉 파일을 읽고, 읽기 실패는 '없음'과 구별한다", () => withBrowser(async () => {
   const { Repo } = await import("../assets/data.js");
@@ -83,7 +70,7 @@ test("한 계좌의 시세만 지연되면 모든 계좌를 같은 날 이력으
   assert.equal(mergedView(alignedViews(["main", "bio"])).total, 177, "모두 최신이면 현재 값을 쓴다");
 }));
 
-test("관심가는 계좌 키로도 제 계좌에 놓이고, 빈 카드와 멈춘 알림 약속을 보이지 않는다", () => withBrowser(async dom => {
+test("관심가는 계좌 키로도 제 계좌에 놓이고, 빈 카드와 멈춘 알림 약속을 보이지 않는다", () => withBrowser(async window => {
   const { state, levelItems, accountName } = await import("../assets/store.js");
   const { renderLevels, alertNote } = await import("../assets/view-assets.js");
   state.model = model();
@@ -91,7 +78,7 @@ test("관심가는 계좌 키로도 제 계좌에 놓이고, 빈 카드와 멈�
   assert.equal(accountName("bio"), "바이오 전용 계좌");
   assert.equal(accountName("바이오 계좌"), "바이오 계좌");
   renderLevels();
-  const text = dom.window.document.querySelector("#view").textContent;
+  const text = window.document.querySelector("#view").textContent;
   assert.match(text, /바이오 전용 계좌/);
   assert.doesNotMatch(text, /보유만 적힌 종목/);
   assert.match(text, /알림이 오지 않을 수 있습니다/);

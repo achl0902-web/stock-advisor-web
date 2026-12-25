@@ -574,7 +574,6 @@ test("처음 열 때는 멈춰 있고 바뀐 보유 금액만 보일 때 한 번
 }, {reducedMotion: "no-preference"}));
 
 
-// New values use the existing signed/currency format, not a parallel financial calculation.
 test("모바일 자산 탭: 손익·수익률, 차트 평가액·원금과 성과 상세가 기존 숫자로 읽힌다", {timeout:45000}, () => stage({}, async ({page:p,origin}) => {
   await p.addInitScript(() => {
     window.motionEvidence = {};

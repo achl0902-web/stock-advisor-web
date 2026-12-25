@@ -1,22 +1,20 @@
 // 같은 판단을 여러 탭에서 읽어도 각 방문의 출발점과 키보드 흐름을 지킨다.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { serveDemo, launchBrowser } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(width, exercise) {
-  const server = await serveDemo(), origin = new URL(server.url).origin, browser = await launchBrowser();
-  try {
+  await withSite(async (browser, origin) => {
     const context = await browser.newContext({ viewport: { width, height: 700 }, isMobile: width < 800, hasTouch: width < 800, reducedMotion: "reduce" });
     await mockProduction(context, origin, { expanded: true, fullRoutes: true, f3Records: true, f3Orders: true, long: true });
-    const p = await context.newPage(), errors = [];
-    p.on("pageerror", err => errors.push(err.message));
+    const p = await context.newPage(), errors = pageErrors(p);
     await p.goto(origin + "/log.html#/assets");
     const row = p.locator(".hold-open", { hasText: "Synthetic A" });
     await row.evaluate(el => el.scrollIntoView({ block: "center" }));
     await exercise(p, row);
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 
 const tab = (p, id) => p.locator(`#tabbar [data-tab="${id}"]`).click();

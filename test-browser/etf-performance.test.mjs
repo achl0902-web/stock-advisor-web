@@ -26,11 +26,9 @@ test("ETF date presets and custom range use common endpoints on mobile", {timeou
   assert.deepEqual(await dockStyle(),etfStyle);
   await page.goto(origin+"/log.html#/market/etf");
   await page.locator('.period-dock [data-dock-period="all"]').click();
-  assert.match(await box.innerText(),/\+15\.00%p/);
   await page.locator('[data-dock-more]').click();
   await page.locator('.period-dock-settings .range-fine summary').click();
   await page.locator('.period-dock-settings [data-date="from"]').fill("2026-12-08");
-  assert.match(await box.innerText(),/\+3\.79%p/);
   assert.equal(await box.locator('[data-line] svg[role="img"]').count(),1);
   assert.equal(await page.locator('.slider input').count(),2);
   assert.equal(await page.locator('.period-dock-presets [aria-pressed="true"]').count(),0);

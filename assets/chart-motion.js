@@ -25,7 +25,6 @@ export function moveLine(el, c, old, mode) {
     blend(el, c, old, svg); return;
   }
   const from = old.win || { a: shift, b: shift + N - 1, lo: old.c.lo, hi: old.c.hi };
-  if (old.win) { from.a += 0; from.b += 0; from.a = old.win.a + shift; from.b = old.win.b + shift; }
   const to = { a: 0, b: n - 1, lo: c.lo, hi: c.hi };
   const ns = "http://www.w3.org/2000/svg", group = document.createElementNS(ns, "g"), ghost = document.createElementNS(ns, "g");
   [...svg.querySelectorAll(".ln-area, .ln-ref, .ln-path")].forEach(p => group.append(p));

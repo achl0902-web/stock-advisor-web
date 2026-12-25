@@ -1,22 +1,20 @@
 // 자산·오늘의 이어지는 조작: 마지막으로 본 뒤, 붙는 총액, 구간 재기, 시트 연결·넘김, 비중 막대, 당겨서 갱신, 접근 레일, 접힘, 모양 전환.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
-async function stage(run, { reduced = "no-preference", options = {}, seen, script = false, path = "/log.html#/assets" } = {}) {
-  const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin;
-  try {
+async function stage(run, { reduced = "no-preference", options = {}, seen, script = false } = {}) {
+  await withSite(async (browser, origin) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: reduced });
     const mock = await mockProduction(ctx, origin, { expanded: true, long: true, fullRoutes: true, f3Orders: true, ...options });
-    const p = await ctx.newPage(), errors = [];
-    p.on("pageerror", e => errors.push(String(e)));
+    const p = await ctx.newPage(), errors = pageErrors(p);
     if (script) await p.addInitScript(() => { const native = CSS.supports.bind(CSS); CSS.supports = (...a) => /animation-timeline/.test(a[0]) ? false : native(...a); });
     if (seen) await p.addInitScript(v => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("sa:seen", JSON.stringify(v)); } }, seen);
-    await p.goto(origin + path);
+    await p.goto(origin + "/log.html#/assets");
     await run(p, { mock, ctx, origin });
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 // WebKit에는 CDP가 없어 실제 TouchEvent를 만들어 보낸다. 브라우저 스크롤 판정은 실물 기기에서 확인한다.
 const drag = (p, selector, points) => p.evaluate(async ([selector, points]) => {

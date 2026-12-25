@@ -21,6 +21,5 @@ test("F3 metrics retain known click, keyboard, scroll and navigation costs",{tim
    assert.equal(cost.clicks,2);assert.equal(cost.keys,1);
    assert.ok(cost.scrollPx>=700,"cross-document scroll must not reset");
    assert.ok(cost.documents>=2);assert.equal(cost.transitions,2);assert.equal(cost.backForwards,1);
-   console.log("F3_METRIC_CONTROL",JSON.stringify(cost));
  }finally{await ctx.close();await b.close();await server.close()}
 });

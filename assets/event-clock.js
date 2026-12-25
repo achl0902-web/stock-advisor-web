@@ -2,8 +2,6 @@ import { isDay } from "./calendar-day.js";
 import { esc } from "./md.js";
 
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const SOURCE_INSTANT = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
-const IANA = /^[A-Za-z][A-Za-z_+\-0-9]*(?:\/[A-Za-z_+\-0-9]+)+$/;
 export const eventKstClock = x => typeof x?.time === "string" && CLOCK.test(x.time) ? x.time : null;
 
 function sourceUrl(x) {
@@ -44,16 +42,8 @@ export function eventLocalClock(x) {
   const url = sourceUrl(x);
   if (!url) return null;
   const at = new Date(`${x.date}T${kst}:00+09:00`);
-  const expected = blsSchedule(url) ? "America/New_York" : null;
-  let zone = expected;
-  if (x.source_timezone != null || x.source_at != null) {
-    const absolute = typeof x.source_at === "string" && SOURCE_INSTANT.exec(x.source_at);
-    if (!absolute || !isDay(absolute[1]) || typeof x.source_timezone !== "string" || !IANA.test(x.source_timezone) ||
-        (expected && expected !== x.source_timezone) ||
-        Math.floor(Date.parse(x.source_at) / 60_000) * 60_000 !== +at) return null;
-    zone = x.source_timezone;
-  }
-  if (!zone || zone === "Asia/Seoul") return null;
+  if (!blsSchedule(url)) return null;
+  const zone = "America/New_York";
   const label = localClock(at, zone);
   return label ? { label, zone, url: url.href } : null;
 }

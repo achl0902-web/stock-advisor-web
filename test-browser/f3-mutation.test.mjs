@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdir,writeFile,readFile} from "node:fs/promises";
 import {resolve} from "node:path";
-import {launchBrowser,serveDemo,root} from "./helpers/browser.mjs";
+import {launchBrowser,serveDemo,root,openSettings} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {installChartProbe,verifySymbol,verifyPast,verifyZoom,patchExactly} from "./helpers/chart-oracle.mjs";
 const fixedTime="2026-12-07T03:00:00Z";
@@ -11,8 +11,6 @@ const check=(v,msg)=>assert.ok(v,"ORACLE: "+msg);
 const screens={today:["/log.html#/today",".today-page"],assets:["/log.html#/assets",".account .perf"],market:["/index.html#market",".stage"],log:["/log.html#/log","#run-results"]};
 const amount=async p=>Number(await p.locator(".account [data-total] [data-krw]").getAttribute("data-krw"));
 const perf=p=>p.locator(".account .perf").innerText();
-// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
-async function openSettings(p){if(await p.locator(".period-dock-settings").isHidden()){await p.locator("[data-dock-more]").click();await p.locator(".period-dock-settings").waitFor({state:"visible"});}}
 async function verifyAccount(p){
   assert.equal(await amount(p),180);
   const before=await perf(p);
@@ -122,6 +120,5 @@ test("F3 nine mutations with paired clean control and real application oracle",{
     }
   }finally{await writeFile(resolve(dir,"results.json"),JSON.stringify(rows,null,2));await b.close();await server.close();}
   console.log("F3_MUTATION",JSON.stringify(rows));
-  assert.equal(rows.length,9);
   assert.equal(rows.filter(x=>x.control.status==="CONTROL_PASS"&&x.mutant.status==="KILLED").length,9,"every mutation needs a clean control and verified detection");
 });

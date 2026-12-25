@@ -56,8 +56,6 @@
     catch (e) { done(); change(); }
   }
   function mount(el) {
-    if (!el || el.dataset.mounted) return;
-    el.dataset.mounted = "1";
     var cur = byId(read());
     var btn = document.createElement("button");
     btn.type = "button";

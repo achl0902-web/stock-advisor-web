@@ -10,7 +10,6 @@ export function priceGap(item, quote) {
     !best || Math.abs(x.price - last) < Math.abs(best.price - last) ? x : best, null);
   if (!target) return null;
   const distance = (target.price / last - 1) * 100;
-  if (!Number.isFinite(distance)) return null;
   return {sym: item.sym, date, last, label: target.label, price: target.price, op: target.op, distance};
 }
 

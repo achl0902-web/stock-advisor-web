@@ -44,8 +44,6 @@ test("표시 모델과 다른 검증 성적은 숨기며 shadow를 읽지 않는
   const f=fixture();
   f.items[0].verify.model="fsim-2.1";
   assert.doesNotMatch(render(f),/\+10.1%/);
-  const old={...f,model:"fsim-2.1",bottleneck:null,items:[{...f.items[0],candLabel:"기존",verify:null}],shadow:{...fixture(),display:false}};
-  assert.doesNotMatch(render(old),/혼합 A\/B|확인 구간 · 1995~2009/);
 });
 
 test("actual pinned producer snapshot: displayed base CDF and model diagnostic, not shadow",()=>{

@@ -1,20 +1,19 @@
 // 네 탭이 같은 카드 자리·제목·펼침 표시를 쓰는지, 넓은 화면에서 머리글과 본문 왼쪽 끝이 탭을 옮겨도 그대로인지 잰다.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { serveDemo, launchBrowser } from "./helpers/browser.mjs";
+import { withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(width, run) {
-  const server = await serveDemo(), browser = await launchBrowser(), origin = new URL(server.url).origin, touch = width < 800;
-  try {
+  await withSite(async (browser, origin) => {
+    const touch = width < 800;
     const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: touch, hasTouch: touch, reducedMotion: "reduce" });
     await mockProduction(ctx, origin, { gift: true, expanded: true, long: true, fullRoutes: true, f3Records: true, f3Orders: true });
-    const page = await ctx.newPage(), errors = [];
-    page.on("pageerror", e => errors.push(String(e)));
+    const page = await ctx.newPage(), errors = pageErrors(page);
     const go = async (route, ready) => { await page.goto(`${origin}/log.html#/${route}`); await page.locator(ready).first().waitFor(); };
     await run(page, go);
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await server.close(); }
+  });
 }
 const box = (p, sel) => p.locator(sel).first().evaluate(el => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; });
 const type = (p, sel) => p.locator(sel).first().evaluate(el => { const c = getComputedStyle(el); return [c.fontSize, c.fontWeight, c.lineHeight, c.letterSpacing].join(" "); });

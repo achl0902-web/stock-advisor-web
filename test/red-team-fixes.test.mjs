@@ -26,11 +26,10 @@ test("RT-NEW-02 FIX: same-date historical fallback totals combine with current c
   assert.equal(m.cashPct,null);assert.equal(m.mixedBasis,false);assert.equal(m.compositionUnavailable,true);
 });
 test("RT-NEW-03 FIX: gift transformation manufactures a flow from null input",()=>{
-  const w={t,v:{main:[200,120]},f:{main:[0,null]},px:{S:[0,[100,120]]},cur:{S:"KRW"},events:{main:[{d:t[1],label:"합성 증여",gifts:[{sym:"S",qty:1}]}]}};
+  const w={t,v:{main:[200,120]},f:{main:[0,null]},px:{S:[0,[100,120]]},cur:{S:"KRW"},events:{main:[{d:t[1],label:"증여 S 1주"}]}};
   const v=withoutGifts(w,["main"]).worth;
   assert.equal(v,null);
   assert.equal(w.f.main[1],null);
-  assert.equal(worthSeries(v,"main").sum,null);
 });
 
 

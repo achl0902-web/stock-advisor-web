@@ -1,7 +1,7 @@
 // 시장 히트맵 데이터: stock-advisor-data 저장소 market-heatmap 브랜치의 heatmap-kr.json·heatmap-us.json.
 // 개인·가족 보기 모두 같은 파일을 읽는다. 만료 시각은 없다: 마지막으로 정상 수집한 데이터를
 // 수집 시각·장 상태와 함께 계속 보여 주고, 최신 시세인지 여부만 문구로 구분한다.
-import { indexNames } from "./index-heat.js";
+import { indexNames, sign, zero } from "./index-heat.js";
 
 export { HEAT_FILES as MARKET_FILES } from "../assets/publication.js";
 export const MARKET_SCHEMA = 3;
@@ -23,7 +23,7 @@ export function readWire(text) {
   } catch { return null; }
 }
 
-function clock(now, market) {
+export function clock(now, market) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONES[market], weekday: "short",
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const get = type => parts.find(p => p.type === type)?.value;
@@ -71,8 +71,6 @@ export function shouldRequest(wire, now = Date.now()) {
   return marketOpen(wire.market, now) && now - Date.parse(wire.collected_at) > STALE_AFTER;
 }
 
-const zero = () => ({ down: 0, flat: 0, up: 0 });
-const sign = (counts, change) => counts[change < 0 ? "down" : change > 0 ? "up" : "flat"]++;
 const bySize = (a, b) => b.cap - a.cap || korean.compare(a.name, b.name);
 
 // 시가총액 가중 등락률. 시세 없는 종목은 빼고 계산한다.
@@ -96,8 +94,8 @@ export function marketPoint(wire, id) {
     const chart = market === "US" ? sym : null;
     const localChart = market === "KR" && /^[0-9A-Z]{6}$/.test(sym) ? sym + (id === "kosdaq150" ? ".KQ" : ".KS") : null;
     const sector = plain(s.sector, 60) || "미분류", industry = plain(s.industry, 90) || sector;
-    members.push({ id: sid, name, sym, en: plain(s.en, 120), listing: plain(s.listing, 12), chart, localChart,
-      change: quoted ? s.chg : null, price: finite(s.price) ? s.price : null,
+    members.push({ id: sid, name, sym, chart, localChart,
+      change: quoted ? s.chg : null,
       cap: finite(s.cap) && s.cap > 0 ? s.cap : null, sector, investment: { group: sector, industry } });
   }
   if (!members.length) return null;

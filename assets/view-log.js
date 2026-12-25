@@ -15,15 +15,14 @@ function matchedRuns() {
   const sc = scoped ? state.assetScope?.() : null;
   return shownRuns().filter(r => {
     if (acct !== "all" && r.accountKey !== acct) return false;
+    const day = r.at?.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) || "";
     if (sc) {
       if (!sc.keys.includes(r.accountKey)) return false;
-      const day = r.at?.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) || "";
       if (sc.from && day < sc.from) return false;
       if (sc.to && day > sc.to) return false;
     }
     if (!q) return true;
     const decision = DEC[r.dec?.decision]?.label || "";
-    const day = r.at?.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) || "";
     return [r.name, r.symbol, accountLabel(r.accountKey), day,
       day.slice(5).replace("-", "/"), day.slice(5).replace("-", "."), dateLabel(r.at, false), decision]
       .join(" ").toLocaleLowerCase("ko").includes(q);
@@ -40,13 +39,12 @@ function renderRunResults() {
   }
   const target = view.querySelector("#run-results");
   if (!target) return;
-  target.innerHTML = [...days].map(([d, rs]) => `<section class="day"><h2>${esc(d)}</h2><div class="panel rows">${rs.map(r => runRow(r, { time: true })).join("")}</div></section>`).join("")
+  target.innerHTML = [...days].map(([d, rs]) => `<section class="day"><h2>${esc(d)}</h2><div class="panel rows">${rs.map(r => runRow(r)).join("")}</div></section>`).join("")
     || `<p class="none">${query.trim() ? "불러온 판단에서 검색 결과가 없습니다. 검색어를 바꾸거나 이전 판단을 더 불러오세요." : "불러온 판단 중에는 이 계좌의 판단이 없습니다."}</p>`;
   view.querySelector("#run-search-summary").textContent = `전체 ${state.model.doneIds.length}건 · 불러온 ${shownRuns().length}건 중 ${matches.length}건 표시${moreLeft() ? " · 이전 판단은 아래에서 추가로 불러올 수 있습니다." : ""}`;
 }
 
 function logSentence() {
-  if (!Array.isArray(state.model?.scorecard)) return "";
   const ss = scoreSummary();
   if (!ss.n) return "";
   return `<p class="log-sentence">판단 ${ss.n}건 중 ${ss.comparable}건에 동일 시점 관찰 데이터가 있습니다.</p>

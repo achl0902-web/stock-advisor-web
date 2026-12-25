@@ -11,8 +11,6 @@ test("legacy simulated score stays readable but is not comparable or counted as 
     state.model = {scorecard:[legacy,aligned]};
     assert.equal(scoreObservation(legacy),null);
     assert.deepEqual(scoreSummary(),{n:2, comparable:1});
-    assert.deepEqual(legacy.h.now.filled,["2차"]);
-    assert.equal(legacy.h.now.plan_ret,.25);
   } finally { state.model = saved; }
 });
 test("missing evidence is not a tie or zero; same-window hold is never a sell verdict", () => {

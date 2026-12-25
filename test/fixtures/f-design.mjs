@@ -17,7 +17,7 @@ export function fixtureFiles({ missing = false, gap = false, gift = false, expan
     worth.v.main = [200,120];
     worth.f.main = [0,-120];
     worth.pos.main = [[0,{"SYN-A":2},0,0,{"SYN-A":80}],[1,{"SYN-A":1},0,0,{"SYN-A":80}]];
-    worth.events = {main:[{d:dates[1],label:"합성 증여",gifts:[{sym:"SYN-A",qty:1}]}]};
+    worth.events = {main:[{d:dates[1],label:"증여 SYN-A 1주"}]};
   }
   if (expanded) {
     accounts.bio = {label:"Synthetic C",holdings:holdings("SYN-C"),cash_krw:0,cash_usd:0};

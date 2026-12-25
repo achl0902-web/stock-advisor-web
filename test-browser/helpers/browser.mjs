@@ -44,3 +44,26 @@ export async function serveDemo() {
   };
 }
 
+// 합성 사이트 서버와 브라우저를 열고 run이 끝나면 닫는다.
+export async function withSite(run) {
+  const server = await serveDemo();
+  let browser;
+  try {
+    browser = await launchBrowser();
+    return await run(browser, new URL(server.url).origin, server.url);
+  } finally { await browser?.close(); await server.close(); }
+}
+
+export function pageErrors(page) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  return errors;
+}
+
+// 계좌·날짜·상세 설정은 도크 설정(⚙) 안에 있다. 숨겨져 있으면 먼저 연다.
+export async function openSettings(page) {
+  if (await page.locator(".period-dock-settings").isHidden()) {
+    await page.locator("[data-dock-more]").click();
+    await page.locator(".period-dock-settings").waitFor({ state: "visible" });
+  }
+}

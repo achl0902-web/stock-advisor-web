@@ -6,7 +6,6 @@ test("양쪽 슬라이더 손잡이와 선택 구간은 언제나 동일한 전�
   assert.equal(rangePercent(0, 450), 0);
   assert.equal(rangePercent(449, 450), 100);
   assert.equal(rangePercent(80, 450), 80 / 449 * 100);
-  assert.equal(rangePercent(80, 450), rangePercent(80, 450), "날짜 인덱스 위치는 반대쪽 손잡이 값과 무관하다");
   assert.equal(rangePercent(0, 1), 0);
   assert.equal(rangePercent(-10, 450), 0);
   assert.equal(rangePercent(999, 450), 100);
