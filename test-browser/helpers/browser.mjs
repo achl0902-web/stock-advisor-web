@@ -67,3 +67,6 @@ export async function openSettings(page) {
     await page.locator(".period-dock-settings").waitFor({ state: "visible" });
   }
 }
+
+// 터치 영역 하한 44px. 움직이는 요소를 재면 엔진이 44px를 43.9999…로 돌려줄 때가 있어(좌표 반올림) 그 오차만 봐준다.
+export const TOUCH_MIN = 43.99;

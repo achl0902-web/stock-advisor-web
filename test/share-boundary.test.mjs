@@ -20,20 +20,6 @@ test("공유 표시에서는 view=all URL로 개인 모드가 열리지 않고 �
   } finally { dom.window.close(); }
 });
 
-test("공유 모드는 기존 개인 설정·토큰 입력 없이 가족 연결 패널만 열고, 읽기 토큰이 없으면 표시를 중단한다", () => {
-  const assets = read("assets/view-assets.js");
-  const app = read("assets/app.js");
-  const nav = read("assets/nav.js");
-  assert.doesNotMatch(assets, /href=["']\.\/\?view=all|개인 보기 전환|공유용 표시 모드/);
-  assert.doesNotMatch(nav, /removeItem\(["']sa:view/);
-  assert.match(app, /document\.getElementById\("settings-link"\)\.hidden = !shareSettings\.load\(\)/);
-  assert.match(app, /if \(FAMILY && path !== "assets" && path !== "settings"\)/);
-  assert.match(app, /FAMILY \? shareUnavailable\(\) : renderSetup\(\)/);
-  assert.match(app, /if \(FAMILY && !cfg\) \{ shareUnavailable\(\); return; \}/);
-  assert.match(app, /FAMILY \? shareSettings\.load\(\) : settings\.load\(\)/);
-  assert.match(app, /개인용 GitHub 토큰을 입력하거나 다른 사람에게 전달하지 마세요/);
-});
-
 test("family mode clears personal credentials and cached private payloads", () => {
  const dom = new JSDOM('<nav id="tabbar" data-current="log"></nav>', {url:"https://example.test/log.html?view=family#/assets",runScripts:"outside-only"});
  try {

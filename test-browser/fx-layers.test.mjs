@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withSite, pageErrors } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { fixtureFiles } from "../test/fixtures/f-design.mjs";
 
@@ -34,9 +34,9 @@ for (const reducedMotion of ["no-preference","reduce"]) {
       await p.waitForFunction(() => {
         const runs=document.querySelector(".sheet [data-runs]");
         const target=document.querySelector(".sheet [data-peek-fx] summary");
-        return runs && !runs.textContent.includes("읽는 중") && target?.getBoundingClientRect().height >= 44;
+        return runs && !runs.textContent.includes("읽는 중") && target?.getBoundingClientRect().height >= 43.99;
       });
-      assert.ok((await summary.boundingBox()).height>=44);
+      assert.ok((await summary.boundingBox()).height>=TOUCH_MIN);
       assert.equal(await values.isVisible(),false);
       await summary.focus(); await summary.press("Enter");
       await values.waitFor();
@@ -56,7 +56,7 @@ for (const reducedMotion of ["no-preference","reduce"]) {
       for(const [bar,ratio] of [[rate,.5],[cross,.01],[krw,.49]]) assert.ok(Math.abs(bar.h/usd.h-ratio)<1e-9);
       assert.equal(await fx.locator('[data-fx-bar="cross"] .pk-fx-end').count(),1);
       const dollar=fx.getByRole("button",{name:"달러",exact:true}), won=fx.getByRole("button",{name:"원화",exact:true});
-      assert.ok((await dollar.boundingBox()).height>=44 && (await won.boundingBox()).height>=44);
+      assert.ok((await dollar.boundingBox()).height>=TOUCH_MIN && (await won.boundingBox()).height>=TOUCH_MIN);
       assert.equal(await dollar.getAttribute("aria-pressed"),"true");
       assert.equal(await fx.locator("[data-fx-value]").innerText(),"+2.00%");
       await won.focus(); await won.press("Enter");

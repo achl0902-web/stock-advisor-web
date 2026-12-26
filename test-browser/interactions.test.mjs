@@ -1,7 +1,7 @@
 // 자산·오늘의 이어지는 조작: 마지막으로 본 뒤, 붙는 총액, 구간 재기, 시트 연결·넘김, 비중 막대, 당겨서 갱신, 접근 레일, 접힘, 모양 전환.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withSite, pageErrors } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(run, { reduced = "no-preference", options = {}, seen, script = false } = {}) {
@@ -146,7 +146,7 @@ for (const reduced of ["no-preference", "reduce"]) test(`시트는 누른 종목
 for (const reduced of ["no-preference", "reduce"]) test(`비중 막대는 도넛과 같은 비율이고 도넛·정렬·목록을 그대로 둔다 (${reduced})`, { timeout: 45000 }, () => stage(async p => {
   const toggle = p.locator("[data-weight-toggle]"), bars = p.locator("[data-weight-bar]");
   await toggle.waitFor();
-  assert.ok((await toggle.boundingBox()).height >= 44);
+  assert.ok((await toggle.boundingBox()).height >= TOUCH_MIN);
   assert.equal(await bars.first().isVisible(), false);
   const text = await p.locator(".holds").innerText();
   await toggle.click();

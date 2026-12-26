@@ -1,7 +1,7 @@
 import { palettes } from "../test/fixtures/palettes.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withSite, pageErrors } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function stage(w,h,work,fixture={}) {
@@ -87,7 +87,7 @@ test("좁은 폭과 낮은 화면에서 화면 모양 메뉴·달력 선택과 �
     const box=await menu.boundingBox();
     assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,JSON.stringify(box));
     assert.deepEqual(await items.evaluateAll(els=>els.map(el=>el.dataset.palette)),palettes);
-    assert.ok((await items.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height))).every(h=>h>=44));
+    assert.ok((await items.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height))).every(h=>h>=TOUCH_MIN));
     const y=await p.evaluate(()=>window.scrollY);
     await p.keyboard.press("ArrowUp");
     const focused=menu.locator(":focus");
@@ -102,7 +102,7 @@ test("좁은 폭과 낮은 화면에서 화면 모양 메뉴·달력 선택과 �
   const ds=p.locator("[data-date-calendar] summary");
   await ds.waitFor();
   assert.equal(await p.locator("#date-records-style").count(),0);
-  assert.ok((await ds.boundingBox()).height>=44);
+  assert.ok((await ds.boundingBox()).height>=TOUCH_MIN);
   await ds.click();await p.locator('.day-row').first().waitFor();
   const x=await p.locator('.day-row > div').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().left));
   assert.ok(x.length>=2&&x.every(y=>y===x[0]),"서로 다른 상태의 제목 시작선이 같다");

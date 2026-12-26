@@ -132,6 +132,9 @@ test("가족 보기: 공유 토큰이 있으면 자산이 열리고, 시트·배
   assert.equal(await p.locator("#root *").count(), 0);
   await p.evaluate(() => { location.hash = "#/market"; }); await p.waitForURL(/#\/assets$/);
   assert.ok(await p.locator(".asset-header .total").isVisible());
+  // 설정 주소로 직접 들어가도 개인 토큰 입력 대신 가족용 연결 화면만 나온다.
+  await p.evaluate(() => { location.hash = "#/settings"; }); await p.locator("#share-form").waitFor();
+  assert.equal(await p.locator("#setup-form").count(), 0, "가족 보기에 개인 토큰 입력이 있으면 안 된다");
 }));
 
 test("과거 날짜에서 연 시트는 그날 보유를 날짜와 함께 보여 주고, 시세·주문·관심가는 현재라고 밝힌다", { timeout: 60000 }, () => stage({ gift: true, long: false }, async ({ page: p, origin }) => {

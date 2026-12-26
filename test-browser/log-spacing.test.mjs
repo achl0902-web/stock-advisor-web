@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withSite } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 test("기록 범위 조작부와 설명이 겹치지 않고 날짜와 첫 기록을 읽을 수 있다", {timeout: 120000}, async () => {
@@ -28,7 +28,7 @@ test("기록 범위 조작부와 설명이 겹치지 않고 날짜와 첫 기록
       for (const r of [a, b, g.detail, g.heading, g.row]) {
         assert.ok(r.left >= -1 && r.right <= width + 1 && r.height > 0 && r.width > 0, JSON.stringify(g));
       }
-      assert.ok(a.height >= 44 && b.height >= 44);
+      assert.ok(a.height >= TOUCH_MIN && b.height >= TOUCH_MIN);
       assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
       assert.ok(g.detail.top >= Math.max(a.bottom, b.bottom));
       assert.ok(g.heading.bottom <= g.row.top && g.detail.bottom <= g.heading.top);

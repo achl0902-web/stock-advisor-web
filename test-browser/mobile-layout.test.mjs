@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { withSite, root } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, root } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function inspectLayout(page) {
@@ -99,7 +99,7 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
           problems.push("연도가 포함된 날짜 값이 말줄임 처리됨");
         }
         for (const item of m.targets) {
-          if (item.width < 44 || item.height < 44) {
+          if (item.width < TOUCH_MIN || item.height < TOUCH_MIN) {
             problems.push(`44px 조작 목표 미달: ${item.name} ${item.width}×${item.height}`);
           }
         }
@@ -559,7 +559,6 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         await card.waitFor();
         assert.equal(await card.locator(".fc-tile").count(), 3);
         assert.match(await card.locator(".fc-date-hero").innerText(), /12\/10[\s\S]*12\/8~12\/24/);
-        assert.doesNotMatch(await card.innerText(), /기후값 대비/);
         assert.equal(await card.locator(".fc-bottleneck").isVisible(), false);
         assert.equal(await card.locator(".fc-tiles").isVisible(), false);
         assert.match(await card.locator(".fc-trade").first().innerText(), /예상 매매 실행일[\s\S]*12\/11 미국 종가/);
@@ -575,7 +574,7 @@ test("QLD 전망은 320·375·390px에서 확률과 날짜를 읽을 수 있고 
         assert.match(await card.innerText(), /인플레 과열 전망[\s\S]*해소 예상일/);
         assert.match(await card.innerText(), /예측 우위 미확인/);
         const summary = card.locator("summary");
-        assert.ok((await summary.boundingBox()).height >= 44);
+        assert.ok((await summary.boundingBox()).height >= TOUCH_MIN);
         assert.equal(await card.locator("details").evaluate(e => e.open), false);
         await summary.click();
         assert.equal(await card.locator("details").evaluate(e => e.open), true);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { TOUCH_MIN, launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { fixtureFiles } from "../test/fixtures/f-design.mjs";
 
@@ -66,7 +66,7 @@ for (const preference of ["no-preference","reduce"]) test("자산: 실제 거래
 
   const sort = p.getByLabel("보유 종목 정렬");
   await sort.evaluate(el => el.scrollIntoView({block:"center"}));
-  assert.ok((await sort.boundingBox()).height >= 44);
+  assert.ok((await sort.boundingBox()).height >= TOUCH_MIN);
   const rows = p.locator(".holds [data-hold-index]");
   const readRows = () => rows.evaluateAll(nodes=>nodes.map(n=>[n.dataset.peek,n.textContent.trim()]));
   const before = await readRows();
@@ -152,7 +152,7 @@ test("종목명과 아랫줄이 같은 세로선에서 시작하고 그 왼쪽 �
     return { name: r.getBoundingClientRect().left, color: el.querySelector(".sw").getBoundingClientRect().left, sub: el.querySelector(".hold-sub").getBoundingClientRect().left, w: s.width, h: s.height };
   });
   assert.ok(Math.abs(at.name - at.sub) <= 1 && at.color < at.name - 8, JSON.stringify(at));
-  assert.ok(at.w >= 44 && at.h >= 44, JSON.stringify(at));
+  assert.ok(at.w >= TOUCH_MIN && at.h >= TOUCH_MIN, JSON.stringify(at));
 }));
 
 test("새로 읽는 도중 환율 이력이 잠깐 비어도 고른 달러 표시는 돌아온다", {timeout:30000}, () => stage("reduce", async p => {
