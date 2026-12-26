@@ -14,7 +14,7 @@ const originals = {
   "plan-sha": { price_now: 80, orders: [] },
 };
 const picked = {
-  "brief-sha~brief2": { meta: originals["brief-sha"].meta, price: 80, quote_at: "2026-12-01T09:59:00+09:00", fx: null, executionBlocked: null },
+  "brief-sha~brief2": { meta: originals["brief-sha"].meta, price: 80, quote_at: "2026-12-01T09:59:00+09:00", fx: null },
   "dec-sha~dec1": { decision: "hold", confidence: 0.6, gist: "첫 문장이다. 둘째 문장이다." },
   "plan-sha": originals["plan-sha"],
 };

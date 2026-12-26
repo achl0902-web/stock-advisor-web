@@ -97,7 +97,6 @@ body { position: relative; z-index: 0; }
 :is(#view, #root, .sheet, .period-dock) details:not(.rung, .purpose, .checks, .event-clock) > summary::-webkit-details-marker { display: none; }
 :is(#view, #root, .sheet, .period-dock) details:not(.rung, .purpose, .checks, .event-clock) > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 0 1px; border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 :is(#view, #root, .sheet, .period-dock) details:not(.rung, .purpose, .checks, .event-clock)[open] > summary::before { transform: rotate(45deg); }
-.fc-details > summary::after { content: none !important; }
 
 /* ---------- 묶음 카드: 오늘·시장·기록 ----------
    모서리는 원래 테마의 값을 쓴다. */

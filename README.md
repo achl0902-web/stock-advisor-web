@@ -43,7 +43,6 @@
 
 - 자료: stock-advisor-data 저장소 `market-calendar` 브랜치의 `events.json`(일정·출처별 상태)과 `manifest.json`(승인 코드·데이터 SHA, 게시 시각). Runner `calendar` 워크플로가 하루 두 번 게시합니다. 오늘 탭과 홈의 일정 패널이 개인 보기의 연결 토큰으로 읽습니다. 가족 보기는 일정 패널이 없고 이 브랜치를 요청하지 않습니다.
 - `manifest.json`의 `events_asof`가 `events.json`의 `asof`와 같고 승인 SHA가 있어야 씁니다. 게시가 36시간 넘게 멈추면 패널에 마지막 게시 시각과 함께 경고하고, 정상일 때는 따로 알리지 않습니다.
-- 전환 중에는 게시 일정을 읽지 못하면 stock-advisor `reports/events.json`을 대신 보여 주고 그렇다고 표시합니다.
 - 화면이 보이는 동안 1분마다 다시 읽습니다. 개인 보기에서 장중(평일 정규장 시간)인데 자료가 10분 넘게 지났으면 시세판과 같은 갱신(Runner `publish.yml`, target `refresh`)을 한 번 요청합니다(10분 간격 제한, 진행 중인 갱신이 있으면 합류).
 - 상단 하락·보합·상승은 지수 내 구성종목 수입니다. 시세가 없는 종목은 지도에서 사선으로 표시하고 집계에서 뺍니다.
 - 면적은 시가총액(현재가 × 상장주식수), 종목 색은 등락률(±4%에서 가장 진함), 섹터 등락률은 시가총액 가중 평균입니다. 시가총액을 모르는 종목은 그 지수의 가장 작은 시가총액으로 그립니다. 분류는 국내 KRX KRICS, 미국 GICS(S&P 500에 없는 나스닥 100 종목은 ICB 산업 대응)입니다. 수집 시각·호출 수·구성 출처·분류는 **히트맵 정보**에서 확인합니다.
@@ -63,7 +62,7 @@
 
 - `log.html`: 판단 일지 뼈대와 CSP
 - `assets/tokens.css`: 판단 일지·시세판 공용 색·글꼴 토큰과 아래 탭 모양
-- `assets/shared.css`: 판단 일지·시장 화면 공용 전략·예측 규칙과 반경 토큰(`--r-panel`/`--r-item`)의 단일 정의처
+- `assets/shared.css`: 판단 일지·시장 화면 공용 반경 토큰(`--r-panel`/`--r-item`)의 단일 정의처
 - `assets/nav.js`: 공용 탐색(자산·오늘·시장·기록)
 - `assets/theme.js`: 여덟 가지 화면 모양 고르기 및 이전 선택 복원
 - `assets/data.js`: GitHub REST 읽기, blob 캐시(큰 JSON은 화면에 쓰는 부분만 추려 저장)
@@ -84,13 +83,11 @@
 - `assets/update.js`: 새로 배포된 화면 파일이 있으면 한 번 다시 연다(판단 일지·홈 공용)
 - `assets/drawdown.js`: 고점 대비 하락 비교 계산(순수 함수, `test/drawdown.test.mjs`)
 - `assets/today-drawdown.js`: 오늘 화면의 하락 비교 칸(차트는 칸의 실제 폭으로 그려 PC·모바일 글자 크기를 같게)
-- `assets/home.js`: 예전 홈 패널(QLD 전략·가까운 관심가·주요 일정). 지금은 `preview-demo.html`과 테스트에서만 쓴다
-- `assets/board-sync.js`: 위 홈 패널과 함께 쓰던 것. 시세판 수집 완료 시 홈 패널만 갱신(추가 GitHub 폴링 없이 표시 변화 관찰)
 - `.github/workflows/check.yml`, `package.json`: PR 및 main 변경 시 Node 기반 구문·회귀 테스트와 Chromium·WebKit 모바일 렌더링 검사 자동 실행. 브라우저 검사는 `scripts/check-browser.mjs`가 파일을 묶음으로 나눠(`BROWSER_SHARD=1/4`) 엔진별로 동시에 돈다
 - `test-browser/mobile-layout.test.mjs`(운영 렌더링 근거는 `production-layout.test.mjs`): 가상 데이터 미리보기로 320·375·390·430px 날짜 입력 겹침·가로 넘침·하단 도크 가림·44px 조작부 및 계좌·기간 연동을 브라우저에서 검사. `npm run check:browser` 실행 전 `npx playwright install chromium` 필요. 실패 화면은 CI 아티팩트로 보관
-- `assets/view-home.js`, `view-log.js`, `view-assets.js`: 탭별 화면
+- `assets/view-today.js`, `view-log.js`, `view-assets.js`: 탭별 화면
 - `assets/md.js`: 리포트용 작은 마크다운 렌더러(모든 원문 이스케이프, http(s) 링크만)
-- `assets/app.css`: 판단 일지 스타일(전략·예측 공용 규칙은 `assets/shared.css`)
+- `assets/app.css`: 판단 일지 스타일
 - `src/board-datafeed.js`, `src/github-board.js`, `src/chart-app.jsx`: 시세판 데이터·GitHub 수집·React 화면의 유지보수용 소스
 - `scripts/build-chart.mjs`: `npm ci && npm run build:chart`로 `assets/sise.js`를 생성. 배포 번들을 직접 수정하지 않습니다.
 - `index.html`(홈), `assets/sise.js`: 시세판 배포 파일. `sise.html`은 예전 주소를 홈으로 넘기는 호환 페이지. Funnest Charts(Apache-2.0)를 사용하며 체결 ▲▼·수집 확인·테마가 소스에 반영되어 있습니다.
@@ -150,8 +147,7 @@
 
 - `npm run check`: 기존 단위·DOM 검증 및 금융 oracle. `npm run check:browser`: 실제 운영 HTML과 GitHub 요청 인터셉트 기반 합성 경로 검증.
 - `test-browser/f-journeys.test.mjs`: J01–J20, R21–R30 중 28개 독립 목적을 별도 assertion으로 실행. 결과 JSON은 PASS/PARTIAL/BLOCKED_PRODUCT/FAIL을 구분한다. 자동 클릭·키 입력·스크롤 거리와 화면 캡처를 보관한다. 자동화 통과는 실제 사용자의 목적 달성·미감 평가·WCAG 인증이 아니다.
-- `F_JOURNEY_WIDTH`로 화면 폭을 고정하고 `PLAYWRIGHT_BROWSER=webkit`으로 엔진을 바꾼다. `F_TARGET_ROOT`로 원본 소스 체크아웃 경로를 지정하면 동일한 합성 데이터와 검수 코드를 원본에도 실행한다.
-- 수동 실행 또는 `f-design/`·`f2-design/`으로 시작하는 PR의 추가 행렬은 기준 SHA `6778e75`와 후보를 7폭×2엔진으로 비교한다. 기준선 실패는 증거로 남기며 후보 실패를 무시하지 않는다.
+- `PLAYWRIGHT_BROWSER=webkit`으로 엔진을 바꾼다.
 - 실제 iOS Safari/VoiceOver, 실제 생산자 시세 수집, 새 탭·권한 격리의 한계, 생애주기 원천 데이터 의미와 누락된 기능 시나리오는 수동/별도 검증이 필요하다. P0/P1 미해결 또는 중대한 UNVERIFIED 상태에서는 출시하지 않는다.
 
 ### F3 evidence

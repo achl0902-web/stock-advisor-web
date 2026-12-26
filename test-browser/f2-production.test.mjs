@@ -12,7 +12,7 @@ test("F2 production: separate adversarial paths",{timeout:600000},async()=>{
  await mkdir(dir,{recursive:true});const rows=[];
  const cases=[
  ["N35","today",async p=>{const a=p.locator(".today-wealth a");/* F안: 자산이 첫 탭이자 기본 화면이라 오늘의 자산 바로가기는 맨 아래 한 줄. 첫 화면 노출 대신 도달·이동만 확인 */await a.evaluate(e=>e.scrollIntoView({block:"center"}));assert.ok(await a.evaluate(e=>{const r=e.getBoundingClientRect(),dock=document.querySelector("#tabbar")?.getBoundingClientRect();return r.top>=0&&r.bottom<=Math.min(innerHeight,dock?.top??innerHeight)}),"Today asset entry must be reachable above the dock");await a.click();await p.locator(".period-dock .slider").waitFor()}],
- ["N41","market",async p=>{const link=p.getByRole("link",{name:"ETF 구성 감시"});const first=await initialTarget(link);if(!process.env.F_TARGET_ROOT)assert.ok(first.inViewport&&first.hit,JSON.stringify(first));await link.click();await p.waitForURL(/market\/etf/);return {initialTarget:first}}],
+ ["N41","market",async p=>{const link=p.getByRole("link",{name:"ETF 구성 감시"});const first=await initialTarget(link);assert.ok(first.inViewport&&first.hit,JSON.stringify(first));await link.click();await p.waitForURL(/market\/etf/);return {initialTarget:first}}],
  ["N42","market",async p=>{await p.getByRole("tab",{name:"히트맵"}).click();await p.locator(".heat").waitFor()}],
  ["N45","log",async p=>{await p.locator(".rr").first().click();await p.locator(".run").waitFor();assert.match(await p.locator(".run").innerText(),/주문/)}],
  ];
