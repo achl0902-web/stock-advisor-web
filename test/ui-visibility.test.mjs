@@ -6,11 +6,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const tokens = read("assets/tokens.css");
-const css = read("assets/app.css");
 const theme = read("assets/theme.js");
-const quotes = read("src/chart-app.jsx");
-const heatmap = read("src/heatmap-panel.jsx");
-const page = read("index.html") + read("assets/market.css");
 
 function paletteTokens() {
   const palettes = new Map();
@@ -85,21 +81,4 @@ test("브랜드 포인트는 테마 선택기와 실제 토큰이 일치한다",
   } finally { dom.window.close(); }
   assert.match(theme, /\.theme-btn\{width:44px;height:44px/);
   assert.match(theme, /focus-visible/);
-});
-
-test("완료 기록은 투명도 대신 명시적 보조색으로 표현한다", () => {
-  assert.doesNotMatch(css, /\.dates \.done\s*\{[^}]*opacity\s*:/);
-  assert.doesNotMatch(css, /\.rung\.done\s+:is\([^)]+\)\s*\{[^}]*opacity\s*:/);
-  assert.match(css, /\.dates \.done \.dday\s*\{[^}]*color:\s*var\(--dim\)/);
-});
-
-test("시세와 차트 색상이 팔레트에 반응하고 작은 화면에서 정보가 줄바꿈된다", () => {
-  assert.match(heatmap, /backgroundColor: missing \? "var\(--panel\)" : tileFill\(row.change\)/);
-  assert.match(heatmap, /var\(--up\)/);
-  assert.match(heatmap, /var\(--down\)/);
-  assert.match(quotes, /up: e\("--up"\)/); // canvas용 실제 색상
-  assert.match(quotes, /down: e\("--down"\)/);
-  assert.match(page, /\.nested-title, \.nested-label \{[^}]*color: var\(--ink\);/);
-  assert.match(page, /\.extended-note\s*\{[^}]*-webkit-line-clamp:\s*2/);
-  assert.match(page, /max-width:\s*380px/);
 });

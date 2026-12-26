@@ -3,7 +3,7 @@ import { palettes } from "../test/fixtures/palettes.mjs";
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withSite, launchBrowser } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, launchBrowser } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 test("기간 프리셋 선택은 모든 팔레트에서 색 외에도 구분된다", { timeout: 180000 }, async () => {
@@ -24,7 +24,7 @@ test("기간 프리셋 선택은 모든 팔레트에서 색 외에도 구분된�
         await page.locator('.period-dock-presets button[aria-pressed="true"]').waitFor();
         assert.equal(await preset.getAttribute("aria-pressed"), "true");
         await assertSelection(page.locator(".period-dock-presets"), "button");
-        assert.ok((await preset.boundingBox()).height >= 44, "preset touch height " + palette);
+        assert.ok((await preset.boundingBox()).height >= TOUCH_MIN, "preset touch height " + palette);
         // 키보드 포커스: Tab 뒤 포커스한 프리셋에 포커스 링이 보인다
         await page.keyboard.press("Tab");
         await preset.focus();

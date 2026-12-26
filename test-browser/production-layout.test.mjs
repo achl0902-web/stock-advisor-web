@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
+import { TOUCH_MIN, launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
 
 // Real entry points, not preview-demo. This exercises auth, Repo, cache, loaders, routes and DOM.
 test("F0B production API harness: J01/J07/J11/J12/J20, independent oracle", { timeout: 120_000 }, async () => {
@@ -230,7 +230,6 @@ test("F3 M07: short viewport and 200% text-size stress evidence", {timeout:60000
   }finally{await browser?.close();await server.close();}
 });
 
-
 test("source v1: production asset route distinguishes raw observation dates, legacy and account gaps", {timeout:60000}, async()=>{
   const {mockProduction}=await import("./helpers/mock-production.mjs");
   const server=await serveDemo(); let browser;
@@ -266,7 +265,6 @@ test("source v1: production asset route distinguishes raw observation dates, leg
     }
   }finally{await browser?.close();await server.close();}
 });
-
 
 test("F4: first-viewport hierarchy and optional actual comparison with equal endpoints", {timeout:90000}, async()=>{
   const {mockProduction}=await import("./helpers/mock-production.mjs");
@@ -350,7 +348,7 @@ test("desktop account filter avoids overlap and distinguishes editorial selectio
           };
         });
         assert.ok(metrics.picks.length >= 3, "fixture must exercise three accounts");
-        for (const item of metrics.picks) assert.ok(item.height >= 44, "account touch target");
+        for (const item of metrics.picks) assert.ok(item.height >= TOUCH_MIN, "account touch target");
         assert.ok(metrics.picks.at(-1).right <= metrics.units.left, "currency must follow accounts without overlap");
         await assertSelection(page.locator(".period-dock-settings .account-filter"), ".compare-pick");
         if (width >= 1024) {

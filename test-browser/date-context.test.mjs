@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {serveDemo, launchBrowser} from "./helpers/browser.mjs";
+import {TOUCH_MIN,serveDemo, launchBrowser} from "./helpers/browser.mjs";
 import {mockProduction} from "./helpers/mock-production.mjs";
 import {fixtureFiles} from "../test/fixtures/f-design.mjs";
 const time = "2026-12-01T15:30:00Z";
@@ -160,7 +160,7 @@ test("발표의 KST 날짜를 유지하면서 검증된 현지 시각만 펼친�
   await trigger.waitFor();
   assert.match(await trigger.innerText(),/2026-12-02 04:30 KST/);
   assert.equal(await local.isVisible(),false);
-  assert.ok(await trigger.evaluate(el=>el.getBoundingClientRect().height>=44));
+  assert.ok(await trigger.evaluate(el=>el.getBoundingClientRect().height)>=TOUCH_MIN);
   await trigger.tap();
   assert.equal(await local.isVisible(),true);
   assert.match(await local.innerText(),/2026-12-01 14:30 GMT-5 · America\/New_York/);

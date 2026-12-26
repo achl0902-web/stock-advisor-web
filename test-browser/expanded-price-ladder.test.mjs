@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { TOUCH_MIN, launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 const up = "합성 관심선 A · 정책 변경 없이 남겨 둔 매우 긴 관심가 제목의 마지막 구절";
@@ -39,7 +39,7 @@ test("320px 가격선: 한 번 펼치면 긴 라벨·조건 전체가 보이고 
     const before = await geometry();
     const details = page.locator(".rung-details").filter({hasText:up});
     const button = page.getByRole("button",{name:/가까운 선 [0-9]+개 펼치기.*100/}).first();
-    assert.ok((await button.boundingBox()).height>=44);
+    assert.ok((await button.boundingBox()).height>=TOUCH_MIN);
     assert.equal(await button.getAttribute("aria-expanded"),"false");
     assert.equal(await details.isVisible(),false);
 

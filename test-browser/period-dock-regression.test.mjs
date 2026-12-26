@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
+import { TOUCH_MIN, launchBrowser, serveDemo, root } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 const approx = (actual, expected, tol, label) =>
@@ -112,9 +112,9 @@ test("간결한 슬라이더의 유효 가로축과 전체 기간 양끝 손잡�
       const pressed = page.locator('.period-dock-presets button[aria-pressed="true"]').first();
       await assertSelection(page.locator(".period-dock-presets"), "button");
       const h = await pressed.evaluate((el) => el.getBoundingClientRect().height);
-      assert.ok(h >= 44, `${palette}: 프리셋 터치 높이가 44px 미만 (${h})`);
+      assert.ok(h >= TOUCH_MIN, `${palette}: 프리셋 터치 높이가 44px 미만 (${h})`);
       const more = await page.locator(".period-dock-more").evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; });
-      assert.ok(more[0] >= 44 && more[1] >= 44, `${palette}: 설정 진입점 터치 영역이 44px 미만`);
+      assert.ok(more[0] >= TOUCH_MIN && more[1] >= TOUCH_MIN, `${palette}: 설정 진입점 터치 영역이 44px 미만`);
     }
   } finally {
     await browser?.close();

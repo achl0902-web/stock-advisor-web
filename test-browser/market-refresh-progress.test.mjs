@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { withSite, pageErrors } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, pageErrors } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 import { marketWires } from "../test/fixtures/market-heatmap.mjs";
 import { palettes } from "../test/fixtures/palettes.mjs";
@@ -159,7 +159,7 @@ test("320px·여덟 테마: 실패·기존 유지와 부분 갱신을 구분하�
           animations:top.getAnimations({subtree:true}).length, w:open.width, h:open.height, rw:box("#refresh").width, rh:box("#refresh").height,
           overflow:document.documentElement.scrollWidth-innerWidth};
       });
-      assert.ok(geometry.fit && Math.min(geometry.w,geometry.h,geometry.rw,geometry.rh)>=44 && geometry.overflow<=1,JSON.stringify({palette,geometry}));
+      assert.ok(geometry.fit && Math.min(geometry.w,geometry.h,geometry.rw,geometry.rh)>=TOUCH_MIN && geometry.overflow<=1,JSON.stringify({palette,geometry}));
       assert.equal(geometry.animations,0);
     }
     await refresh.tap();

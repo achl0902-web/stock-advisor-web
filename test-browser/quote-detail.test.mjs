@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { launchBrowser, serveDemo } from "./helpers/browser.mjs";
+import { TOUCH_MIN, launchBrowser, serveDemo } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준과 장후 관측 분리", {timeout:90_000}, async () => {
@@ -29,7 +29,7 @@ test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준�
       assert.match(before,/정규장 종가.*100.*합성 정규장/s);
       const extent=page.locator(".selected-extended"), summary=extent.locator("summary");
       assert.match(await summary.innerText(),/장후 관측.*102/s);
-      assert.ok((await summary.boundingBox()).height>=44);
+      assert.ok((await summary.boundingBox()).height>=TOUCH_MIN);
       await summary.focus();
       await page.keyboard.press("Enter");
       await extent.locator(".selected-extended-detail").waitFor();
@@ -42,7 +42,7 @@ test("모바일: 겹친 선만 터치·키보드로 펼치고 정규장 기준�
       const geometry=()=>page.locator(".rail").evaluate(rail=>[...rail.querySelectorAll(".rung")].map(e=>parseFloat(e.style.top)));
       const ticks=await geometry();
       const button=page.getByRole("button",{name:/가까운 선 [0-9]+개 펼치기.*100/}).first();
-      assert.ok((await button.boundingBox()).height>=44);
+      assert.ok((await button.boundingBox()).height>=TOUCH_MIN);
       assert.equal(await button.getAttribute("aria-expanded"),"false");
       assert.match(await page.locator(".rung-caption").filter({hasText:"같은 눈금 A"}).innerText(),/같은 눈금 A.*100/s);
       assert.equal(await page.locator(".rung-caption").filter({hasText:"같은 눈금 B"}).count(),0);

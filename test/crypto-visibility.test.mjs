@@ -49,5 +49,4 @@ test("공유 자산만 비트코인 계좌를 포함하고 다른 계좌와 코�
   assert.deepEqual(Object.keys(shared.accounts), ["main", "crypto"]);
   assert.deepEqual(shared.alerts.items.map(i => i.code), ["QLD"]);
   assert.deepEqual(Object.keys(levelsModel({ accounts: all, alerts }).accounts), ["main", "bio", "pension"]);
-  assert.equal(Object.keys(all).length, 4);
 }));

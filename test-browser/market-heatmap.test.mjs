@@ -48,6 +48,10 @@ test("네 지수 모두 수집 자료로 히트맵·등락 수·수집 시각을
       const ix = wires[region].indexes[id];
       await h.locator('.heat-index-canvas[data-state="ready"]').waitFor();
       assert.equal(await h.locator(".heat-nested .nested-stock").count(), ix.total);
+      // 오른 종목은 상승색, 내린 종목은 하락색으로 칠한다.
+      const tiles = await h.locator(".heat-nested .nested-stock").evaluateAll(els => els.map(el => [el.title, el.style.backgroundColor]));
+      const painted = (sign, color) => { const x = tiles.filter(([title]) => title.includes(" · " + sign)); return x.length > 0 && x.every(([, fill]) => fill.includes(color)); };
+      assert.ok(painted("+", "--up") && painted("−", "--down"), JSON.stringify(tiles.slice(0, 5)));
       const counts = await h.locator(".heat-breadth:not(.heat-scope-breadth) .heat-counts b").allTextContents();
       assert.deepEqual(counts.map(Number), [ix.counts.down, ix.counts.flat, ix.counts.up]);
       assert.match(await h.locator(".market-heat-summary").innerText(), new RegExp(`수집 ${ix.quoted}/${ix.total}종목`));

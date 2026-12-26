@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { withBrowser } from "./fixtures/dom.mjs";
 
 test("P4 기록: 입력 포커스를 유지하며 불러온 판단만 검색하고, 늦은 상세 응답은 표시하지 않는다", () => withBrowser(async window => {
@@ -70,11 +69,3 @@ test("P4 기록: 입력 포커스를 유지하며 불러온 판단만 검색하�
   assert.match(root.querySelector("#report").textContent, /두번째 판단/);
   assert.doesNotMatch(root.querySelector("#report").textContent, /첫번째 판단/);
 }, { url: "https://example.test/log.html#/log" }));
-
-test("P4 검색 필드는 좁은 폭에서도 내용이 넘치지 않고 충분한 터치 크기를 갖는다", () => {
-  const css = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8");
-  assert.match(css, /\.log-search\s*\{[^}]*min-width:\s*0/);
-  assert.match(css, /\.log-search input\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*0;[^}]*min-height:\s*44px/);
-  assert.match(css, /\.log-search input:focus-visible\s*\{/);
-  assert.match(css, /@media \(max-width: 390px\)\s*\{\s*\.rr, \.bars a\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/);
-});

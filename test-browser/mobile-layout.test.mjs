@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { withSite, root } from "./helpers/browser.mjs";
+import { TOUCH_MIN, withSite, root } from "./helpers/browser.mjs";
 import { mockProduction } from "./helpers/mock-production.mjs";
 
 async function inspectLayout(page) {
@@ -99,7 +99,7 @@ test("자산 페이지는 실제 모바일 렌더링에서 날짜·카드·도�
           problems.push("연도가 포함된 날짜 값이 말줄임 처리됨");
         }
         for (const item of m.targets) {
-          if (item.width < 44 || item.height < 44) {
+          if (item.width < TOUCH_MIN || item.height < TOUCH_MIN) {
             problems.push(`44px 조작 목표 미달: ${item.name} ${item.width}×${item.height}`);
           }
         }
