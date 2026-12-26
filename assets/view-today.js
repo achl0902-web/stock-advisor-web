@@ -4,7 +4,7 @@ import { mergedView } from "./portfolio-merge.js";
 import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
 import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
-import { marketEvents, calendarNotice } from "./publication.js";
+import { readCalendar, calendarNotice } from "./publication.js";
 import { eventClockDetails, eventKstClock } from "./event-clock.js";
 
 const marketLevels = "#/market/levels";
@@ -172,7 +172,7 @@ export function renderToday() {
   glideRails();
   const dd = fillDrawdown(view).catch(() => { const t = view.querySelector("[data-today-dd]"); if (t?.isConnected) t.innerHTML = `<p class="hint">나스닥100 일봉을 읽지 못했습니다.</p>`; });
   const target = view.querySelector("[data-today-events]");
-  const doc = marketEvents(state.repo.token, () => state.repo.raw("reports/events.json"), { kind: "owner" });
+  const doc = readCalendar(state.repo.token, { kind: "owner" });
   const calendar = view.querySelector("[data-date-calendar]");
   let opening = false;
   const openCalendar = async () => {

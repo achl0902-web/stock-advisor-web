@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readCalendar, marketEvents, calendarNotice, send, CALENDAR_STALE_MS } from "../assets/publication.js";
+import { readCalendar, calendarNotice, send, CALENDAR_STALE_MS } from "../assets/publication.js";
 
 // 합성 데이터만 쓴다. 토큰은 자격 증명이 아니다.
 const TOKEN = "synthetic-not-a-credential";
@@ -51,12 +51,9 @@ test("게시가 36시간 넘게 멈추면 경고하고, 그 전에는 조용하�
   assert.match(calendarNotice(old), /36시간 넘게 갱신되지 않았습니다 · 마지막 게시 12\. 18\. 19:15/);
 });
 
-test("manifest와 일정의 기준 시각이 다르면 거부하고, 이전 일정 파일로 대신한 사실을 알린다", async () => {
+test("manifest와 일정의 기준 시각이 다르면 거부한다", async () => {
   github({ "events.json": events, "manifest.json": { ...manifest, events_asof: "2026-12-17T07:12+09:00" } });
   await assert.rejects(readCalendar(TOKEN, { kind: "owner", now: NOW }), /형식이 올바르지 않아요/);
-  const doc = await marketEvents(TOKEN, async () => ({ items: [], errors: [] }), { kind: "owner", now: NOW });
-  assert.deepEqual(doc.publication, { fallback: true });
-  assert.match(calendarNotice(doc), /이전 일정 파일/);
 });
 
 test("manifest가 없거나 승인 SHA가 없으면 게시 일정으로 쓰지 않는다", async () => {

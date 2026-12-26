@@ -142,18 +142,9 @@ export async function readCalendar(token, { kind = viewKind(), now = Date.now() 
   if (!validCalendar(events, manifest)) throw fail("시장 일정 게시 형식이 올바르지 않아요.");
   return { ...events, publication: { published_at: manifest.published_at, stale: now - at(manifest.published_at) > CALENDAR_STALE_MS } };
 }
-// 전환 중에는 게시 일정을 못 읽으면 이전 일정 파일(stock-advisor reports/events.json)을 쓰고 그렇다고 알린다.
-export async function marketEvents(token, fallback, options) {
-  try { return await readCalendar(token, options); }
-  catch {
-    const doc = await fallback();
-    return doc && { ...doc, publication: { fallback: true } };
-  }
-}
 const kstTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 export function calendarNotice(doc) {
   const p = doc?.publication;
-  if (p?.fallback) return "게시된 시장 일정을 읽지 못해 이전 일정 파일을 보여 줍니다.";
   if (p?.stale) return `시장 일정이 36시간 넘게 갱신되지 않았습니다 · 마지막 게시 ${kstTime.format(new Date(p.published_at))}`;
   return "";
 }
