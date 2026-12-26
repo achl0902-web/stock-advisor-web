@@ -54,8 +54,7 @@ export function observeDeployedChart(source) {
 }
 // The clean oracle observes the checked-in deployment bundle itself; mutant builds use source.
 export async function installChartProbe(ctx,origin,mutation){
-  const site=process.env.F_TARGET_ROOT?resolve(process.env.F_TARGET_ROOT):root;
-  const original=mutation?null:await readFile(resolve(site,"assets/sise.js"),"utf8");
+  const original=mutation?null:await readFile(resolve(root,"assets/sise.js"),"utf8");
   const js=mutation?await bundle(mutation):observeDeployedChart(original);
   await ctx.addInitScript(()=>localStorage.setItem("board:last","SYN-A"));
   await ctx.route(url=>url.origin===origin&&url.pathname==="/assets/sise.js",r=>r.fulfill({status:200,contentType:"application/javascript",body:js}));
@@ -79,7 +78,7 @@ export async function verifySymbol(p){
   await until(p,()=>{const s=window.__f3Chart?.();return s?.symbol==="SYN-B"&&s.count>=100&&s.close===210},null,"symbol and actual loaded closing price must change");
   assert.equal(await p.locator(".quick-pick.is-active").count(),1);
   assert.match(await p.locator(".quick-pick.is-active").innerText(),/Synthetic B/);
-  if(!process.env.F_TARGET_ROOT){assert.match(await p.locator(".selected-quote").innerText(),/Synthetic B/);assert.match(await p.locator(".selected-price b").innerText(),/210/);}
+  assert.match(await p.locator(".selected-quote").innerText(),/Synthetic B/);assert.match(await p.locator(".selected-price b").innerText(),/210/);
   await p.getByRole("tab",{name:"가격선"}).click();
   await p.locator(".ladder-price b").waitFor();
   assert.match(await p.locator(".ladder-price b").innerText(),/210/);

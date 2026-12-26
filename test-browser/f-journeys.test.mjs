@@ -92,7 +92,7 @@ const cases=[
     assert.match(t,/복귀일/);
     assert.match(await p.locator(".today-qld a.more").getAttribute("href"),/back-testing\/qld/);
   }},
-  {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o,target})=>{
+  {id:"J07",title:"주계좌/DC 동일 기간 수익률 비교",run:async({p,o})=>{
     await openAsset(p,o);const date=await fromThumb(p).getAttribute("aria-valuetext");
     await single(p,"main");await checkRate(p,"20.00");
     await single(p,"pension");await checkRate(p,"5.00");
@@ -116,7 +116,7 @@ const cases=[
     assert.match(await p.locator(".gauge").innerText(),/100(?:[.,]0)?%\s*\/ 한도 70%/);
     assert.match(await p.locator(".gauge").innerText(),/30(?:[.,]0)?%p 넘었습니다/);
   }},
-  {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o,target})=>{
+  {id:"J10",title:"증여 제외 가상 투자성과",options:{gift:true},run:async({p,o})=>{
     await openAsset(p,o);await single(p,"main");await checkRate(p,"50.00");
     await openSettings(p);await p.locator(".gift-settings > summary").click();await virtual(p).click();
     await checkRate(p,"20.00");assert.equal(await amount(p),120);
@@ -313,7 +313,7 @@ const cases=[
     assert.match(await p.locator("#sync").innerText(),/시세 1건 지연/);
     assert.ok(m.seen.some(x=>x.method==="POST"&&x.path==="actions/workflows/publish.yml/dispatches"));
   }},
-  {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},run:async({p,o,target})=>{
+  {id:"R30",title:"증여 실제·가상 범위와 도넛",width:1440,height:390,options:{gift:true},run:async({p,o})=>{
     await openAsset(p,o);await single(p,"main");const before=await amount(p);
     await closeSettings(p); // 설정이 열린 채로는 도크가 본문을 덮어 비교 요약을 누를 수 없다
     const disclosure=p.locator("[data-asset-compare]");
@@ -326,7 +326,7 @@ const cases=[
       assert.ok(await p.locator("[data-virtual-total]").isVisible());
       assert.equal(await p.locator("[data-total]").innerText(),"240원");
     assert.match(await p.locator(".trend").innerText(),/가상 투자수익률/);
-    if(target!=="before")assert.equal(await disclosure.locator("tbody").innerText(),real);
+    assert.equal(await disclosure.locator("tbody").innerText(),real);
     await actual(p).click();assert.equal(await p.locator(".gift-scenario-label").count(),0);
   }}
 ];
@@ -335,16 +335,14 @@ test("F audit: 28 distinct journey IDs, evidence and cost counters", {timeout:60
   const server=await serveDemo(),o=new URL(server.url).origin;
   const browser=await launchBrowser();
   const engine=process.env.PLAYWRIGHT_BROWSER==="webkit"?"webkit":"chromium";
-  const override=Number(process.env.F_JOURNEY_WIDTH)||0;
-  const target=process.env.F_TARGET_ROOT?"before":"after";
-  const dir=resolve(root,"browser-artifacts","f-baseline",engine,target,"journeys"+(override?"-"+override:""));
+  const dir=resolve(root,"browser-artifacts","f-baseline",engine,"journeys");
   await mkdir(dir,{recursive:true});
   const results=[];
   try{
     for(const journey of cases) await t.test(journey.id+" "+journey.title,{timeout:45000},async()=>{
-      const width=override||journey.width||390,height=journey.height||844;
+      const width=journey.width||390,height=journey.height||844;
       const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,reducedMotion:"reduce"});
-      const row={id:journey.id,title:journey.title,width,height,engine,target,cost:null,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
+      const row={id:journey.id,title:journey.title,width,height,engine,cost:null,status:"UNVERIFIED",limit:journey.limit||null,errors:[]};
       results.push(row);
       try{
         const m=await mockProduction(context,o,{expanded:true,fixedTime:"2026-12-07T03:00:00Z",...journey.options});
@@ -354,7 +352,7 @@ test("F audit: 28 distinct journey IDs, evidence and cost counters", {timeout:60
         p.setDefaultTimeout(12000);
         p.on("pageerror",e=>row.errors.push(String(e.message)));
         try{
-          const limitation=await journey.run({p,o,m,target});
+          const limitation=await journey.run({p,o,m});
           Object.assign(row,await flush(p));
           assert.deepEqual(row.errors,[]);
           row.limit=limitation||row.limit;

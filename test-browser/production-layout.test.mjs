@@ -1,4 +1,4 @@
-// 운영 렌더링 근거(F baseline·F0B·F2·F3·F4). mobile-layout.test.mjs와 나눠 CI에서 동시에 돈다.
+// 운영 렌더링 근거(F0B·F2·F3·F4). mobile-layout.test.mjs와 나눠 CI에서 동시에 돈다.
 import { assertSelection } from "./helpers/selection.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
