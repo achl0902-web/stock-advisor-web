@@ -34,7 +34,7 @@ const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("
 const ALLOWED = [
   new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|git/trees/${BOARD_BRANCH}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH}|contents/etf_watch\\.json\\?ref=disclosure-watch)$`),
   new RegExp(`^${WORKFLOW}(?:/dispatches|/runs\\?per_page=10)?$`),
-  new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
+  new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+(?:/jobs)?$`),
 ];
 export async function send(token, path, { method = "GET", accept = "application/vnd.github+json", body, signal = AbortSignal.timeout(12_000), kind = viewKind() } = {}) {
   if (!ALLOWED.some(re => re.test(path))) throw fail("허용하지 않은 GitHub 경로예요.");
@@ -204,7 +204,9 @@ const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pendin
 
 // 새로 불러오기: 수집 요청 한 번(target=refresh) 뒤 시세판·국내·미국 게시를 각각 확인한다.
 // 다른 기기·GitHub 화면에서 시작한 refresh가 진행 중이면 새로 요청하지 않고 그 실행에 합류한다.
-// 작업 성공은 게시 증거가 아니며, 실패하거나 대기 중이어도 요청을 반복하지 않는다.
+// 작업 성공은 게시 증거가 아니며, 실패하거나 차례를 기다리는 중이어도 요청을 반복하지 않는다.
+// 예외: GitHub이 접수만 하고 작업을 하나도 만들지 않은 요청(평소 1초 안에 생긴다)은 시작되지 않으므로 다시 보낸다.
+const STUCK = 5, RESEND = 2; // 요청 뒤 다섯 번째 확인(약 12초)부터, 최대 두 번
 export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, kind = viewKind() } = {}) {
   const listeners = new Set();
   let pending = null, status = {}, docs = {}, phase = null;
@@ -241,10 +243,11 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
     const running = await send(token, WORKFLOW + "/runs?per_page=10", { kind, signal: AbortSignal.timeout(5000) })
       .then(list => list?.workflow_runs?.find(r => ACTIVE.has(r.status) && r.display_title === "publish refresh")?.id)
       .catch(() => null);
-    let id = running;
+    const request = async () => (await send(token, WORKFLOW + "/dispatches", { kind, method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "refresh" } }) }))?.workflow_run_id;
+    let id = running, sentAt = 0, resent = 0;
     if (!running) {
       try {
-        id = (await send(token, WORKFLOW + "/dispatches", { kind, method: "POST", body: JSON.stringify({ ref: "main", inputs: { target: "refresh" } }) }))?.workflow_run_id;
+        id = await request();
       } catch (error) {
         for (const k of next) emit(k, "failed", error.message);
         return;
@@ -254,10 +257,18 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
     // The next confirmed milestone is a newer, validated data publication.
     phase = "waiting";
     notify();
-    const runConclusion = async () => {
+    const runConclusion = async i => {
       if (!Number.isSafeInteger(id) || id <= 0) return null;
       try {
         const r = await send(token, `/repos/${RUNNER}/actions/runs/${id}`, { signal: AbortSignal.timeout(3000), kind });
+        if (r?.id === id && r.status === "queued" && resent < RESEND && i - sentAt >= STUCK) {
+          const jobs = await send(token, `/repos/${RUNNER}/actions/runs/${id}/jobs`, { signal: AbortSignal.timeout(3000), kind });
+          if (jobs?.total_count === 0) {
+            resent++; sentAt = i; // 응답을 못 받아도 센다: 요청이 끝없이 늘지 않는다
+            id = await request();
+          }
+          return null;
+        }
         return r?.id === id && r.status === "completed" ? r.conclusion : null;
       } catch { return null; }
     };
@@ -298,7 +309,7 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
       // 작업이 끝난 직후에도 한 번 더 게시를 확인한다.
       await Promise.allSettled([observe("board"), observe("heat")]);
       if (!next.size || conclusion) break;
-      if (i % 2 === 0 || i >= FAST) conclusion = await runConclusion();
+      if (i % 2 === 0 || i >= FAST) conclusion = await runConclusion(i);
     }
     for (const k of next) emit(k, "failed", error ?? (conclusion
       ? "수집이 끝났지만 이 항목의 새 게시는 없어요(장 마감 뒤 이미 게시됐거나 수집 보류)."
