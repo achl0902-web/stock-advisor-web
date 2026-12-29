@@ -23,7 +23,7 @@ function heat(market, collected_at) {
 const heatTree = (kr, us) => ({ "heatmap-kr.json": heat("KR", kr), "heatmap-us.json": heat("US", us) });
 
 // A fake GitHub holding the two data branches and the runner's runs.
-function github({ runs = [], failBlobOnce = null, receipt = 200 } = {}) {
+function github({ runs = [], failBlobOnce = null, receipt = 200, stuck = 0, jobs = 0 } = {}) {
   const blobs = new Map(), trees = new Map(), heads = {}, calls = [];
   const commit = (branch, files) => {
     const rows = Object.entries(files).map(([path, doc]) => {
@@ -36,7 +36,7 @@ function github({ runs = [], failBlobOnce = null, receipt = 200 } = {}) {
   };
   commit("board-data", board("2026-12-18T01:00:00Z"));
   commit("market-heatmap", heatTree("2026-12-18T01:00:00Z", "2026-12-17T21:00:00Z"));
-  let failing = failBlobOnce;
+  let failing = failBlobOnce, sent = 0;
   const publish = () => {
     commit("board-data", board("2026-12-18T01:05:00Z"));
     commit("market-heatmap", heatTree("2026-12-18T01:05:00Z", "2026-12-18T01:05:00Z"));
@@ -58,17 +58,21 @@ function github({ runs = [], failBlobOnce = null, receipt = 200 } = {}) {
       return new Response(blobs.get(id), { status: 200 });
     }
     if (path === WORKFLOW + "/runs?per_page=10") return json(200, { workflow_runs: runs });
-    if (path === WORKFLOW + "/dispatches") return json(receipt, { workflow_run_id: 7 });
-    if (/\/actions\/runs\/\d+$/.test(path)) return json(200, { id: +path.split("/").pop(), status: "in_progress" });
+    if (path === WORKFLOW + "/dispatches") return json(receipt, { workflow_run_id: 7 + sent++ });
+    if (/\/actions\/runs\/\d+\/jobs$/.test(path)) return json(200, { total_count: jobs });
+    if (/\/actions\/runs\/\d+$/.test(path)) {
+      const id = +path.split("/").pop();
+      return json(200, { id, status: id < 7 + stuck ? "queued" : "in_progress" });
+    }
     return json(404, {});
   };
   return { calls, publish };
 }
 
-async function refresh(gh) {
+async function refresh(gh, { publishAt = 2, attempts = 8 } = {}) {
   globalThis.localStorage = { getItem: () => JSON.stringify({ owner: "achl0902-web", repo: "stock-advisor", token: TOKEN }) };
   let ticks = 0;
-  const job = createPublicationRefresh({ sleep: async () => { if (++ticks === 2) gh.publish(); }, attempts: 8, kind: "owner" });
+  const job = createPublicationRefresh({ sleep: async () => { if (++ticks === publishAt) gh.publish(); }, attempts, kind: "owner" });
   let last = {};
   job.subscribe(status => { last = status; });
   await job.start({ token: TOKEN });
@@ -87,6 +91,25 @@ test("refresh가 아닌 실행(지수 구성 갱신)에는 합류하지 않고 �
   const gh = github({ runs: [{ id: 41, status: "in_progress", display_title: "publish universe" }] });
   assert.deepEqual(await refresh(gh), { board: "done", KR: "done", US: "done" });
   assert.equal(posts(gh), 1);
+});
+
+test("GitHub이 작업을 만들지 않은 요청은 다시 보내고 새 실행을 따라간다", async () => {
+  const gh = github({ stuck: 1 });
+  assert.deepEqual(await refresh(gh, { publishAt: 14, attempts: 20 }), { board: "done", KR: "done", US: "done" });
+  assert.equal(posts(gh), 2);
+  assert.ok(gh.calls.includes("GET /repos/achl0902-web/stock-advisor-runner/actions/runs/8"));
+});
+
+test("작업이 만들어져 차례를 기다리는 요청은 다시 보내지 않는다", async () => {
+  const gh = github({ stuck: 1, jobs: 1 });
+  await refresh(gh, { publishAt: 14, attempts: 20 });
+  assert.equal(posts(gh), 1);
+});
+
+test("계속 작업이 생기지 않아도 다시 보내기는 두 번까지다", async () => {
+  const gh = github({ stuck: 9 });
+  await refresh(gh, { publishAt: 99, attempts: 40 });
+  assert.equal(posts(gh), 3);
 });
 
 test("히트맵 파일을 한 번 못 읽어도 같은 게시 커밋을 다시 읽어 완료한다", async () => {
