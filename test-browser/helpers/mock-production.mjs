@@ -86,6 +86,7 @@ export async function mockProduction(context, origin, options = {}) {
     if (path.startsWith("git/trees/") && boardTrees.has(path.slice(10))) return reply(200,{tree:boardTrees.get(path.slice(10))});
     if (path === "branches/market-heatmap") return heatTree.length ? reply(200,{commit:{sha:HEAT_HEAD}}) : reply(404,{message:"Not Found"});
     if (path === "git/trees/"+HEAT_HEAD) return reply(200,{tree:heatTree});
+    if (path === "contents/etf_watch.json") return reply(200,raw["reports/etf_watch.json"] ?? {});
     if (path === "branches/market-calendar") return calendarTree.length ? reply(200,{commit:{sha:CALENDAR_HEAD}}) : reply(404,{message:"Not Found"});
     if (path === "git/trees/"+CALENDAR_HEAD) return reply(200,{tree:calendarTree});
     const marketFile = /^contents\/heatmap-(kr|us)\.json$/.exec(path);

@@ -1,4 +1,4 @@
-import { state, accountKeys, accountGroup, accountLabel, todayKST, DEC, levelItems, worthSeries } from "./store.js";
+import { state, accountKeys, accountGroup, accountLabel, todayKST, DEC, levelItems, worthSeries, analysisPath, loadRun } from "./store.js";
 import { cryptoHidden, cryptoSymbols } from "./crypto-visibility.js";
 import { esc, icon, mark, money, pct, tone } from "./ui.js";
 import { slideFrom, swipeable } from "./flow-motion.js";
@@ -71,6 +71,7 @@ async function inputs(keys) {
 }
 
 async function loadDayRun(repo, id) {
+  if (repo.has(analysisPath(id))) return loadRun(repo, id);
   const pre = `runs/${id}/`, get = (file, pick) => readPrivate(repo, pre + file + ".json", pick);
   const [meta, dec, account] = await Promise.all([
     get("brief", x => x.meta), get("final_decision", x => ({ decision: x.decision })), get("account", x => ({ id: x.id })),

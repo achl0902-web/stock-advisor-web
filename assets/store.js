@@ -3,6 +3,7 @@
 import { cryptoHidden, cryptoSymbols, withoutCryptoAccounts, isCryptoRun } from "./crypto-visibility.js";
 import { applyQuoteExpiry } from "./freshness.js";
 import { activePlanLines } from "./plan-lines.js";
+import { shiftDay } from "./calendar-day.js";
 
 export const DEC = {
   buy: { label: "매수", mark: "매수", seal: ["매", "수"], tone: "up", group: "buy" },
@@ -10,6 +11,7 @@ export const DEC = {
   hold: { label: "관망", mark: "관망", seal: ["관", "망"], tone: "flat", group: "hold" },
   trim: { label: "비중 축소", mark: "축소", seal: ["축", "소"], tone: "down", group: "sell" },
   sell: { label: "매도", mark: "매도", seal: ["매", "도"], tone: "down", group: "sell" },
+  note: { label: "분석", mark: "분석", seal: ["분", "석"], tone: "flat", group: "note" }, // 결론 칸 없이 저장한 분석
 };
 export const ACCOUNT_ORDER = ["main", "bio", "pension", "crypto"];
 const ACCOUNT_FALLBACK = { main: "주 계좌", bio: "바이오 계좌", pension: "퇴직연금", crypto: "크립토 계좌" };
@@ -48,6 +50,12 @@ const pickBrief = b => ({
 });
 const pickDecision = d => ({ decision: d.decision, confidence: d.confidence, gist: sentences(d.rationale, 2) });
 const pickAccount = a => ({ id: a.id, purpose: a.purpose, holdings: (a.holdings || []).map(h => ({ symbol: h.symbol })) });
+// 평소 하루 변동(%): 마지막 날을 뺀 최근 종가들의 하루 등락 크기 평균. 20일이 안 되면 말하지 않는다.
+export function usualMove(closes) {
+  const c = Array.isArray(closes) ? closes.slice(0, -1) : [];
+  if (c.length < 21 || !c.every(x => Number.isFinite(x) && x > 0)) return null;
+  return c.slice(1).reduce((sum, x, i) => sum + Math.abs(x / c[i] - 1), 0) / (c.length - 1) * 100;
+}
 export const pickBoard = s => {
   const required = s.required_quotes || {};
   const delayed = new Set((s.stale_quotes || []).map(x => x.sym));
@@ -57,7 +65,7 @@ export const pickBoard = s => {
   const invalid = (sym, date) => delayed.has(sym) || failed.has(sym) || !!(required[sym] && (!date || date < required[sym]));
   for (const w of s.watch || []) {
     const sym = w.yf || w.code;
-    quotes[w.code] = { price: w.last, chg: w.chg_pct, name: w.name, barDate: w.date || null,
+    quotes[w.code] = { price: w.last, chg: w.chg_pct, usual: usualMove(w.spark), name: w.name, barDate: w.date || null,
       expectedDate: required[sym] || null, invalid: invalid(sym, w.date) || failed.has(w.code),
       verified: true, source: fallbacks.has(sym) ? "KIS" : "board", currency: w.market === "US" ? "USD" : "KRW" };
   }
@@ -71,7 +79,7 @@ export const pickBoard = s => {
       fxExpectedDate = required[m.sym] || null;
     }
     if (m.sym === "BTC-KRW" && !quotes.BTC) quotes.BTC = {
-      price: m.last, chg: m.chg_pct, name: m.name, barDate: m.date || null,
+      price: m.last, chg: m.chg_pct, usual: usualMove(m.spark), name: m.name, barDate: m.date || null,
       expectedDate: required[m.sym] || null, invalid: invalid(m.sym, m.date),
       verified: true, source: "board", currency: "KRW" };
   }
@@ -109,7 +117,27 @@ function accountOf(run, accounts) {
 export const FIRST_PAGE = 20;
 export const MORE_PAGE = 50;
 
+// facts save가 analyses/에 남긴 분석. 첫 줄 주석에 결론이 있으면 판단으로, 없으면 분석 글로 읽는다.
+export const analysisPath = id => `analyses/${id}.md`;
+export function parseAnalysis(id, text) {
+  const m = /^<!-- (\{.*\}) -->\r?\n/.exec(text || "");
+  let x = {};
+  try { x = m ? JSON.parse(m[1]) : {}; } catch { /* 결론을 못 읽어도 글은 보여 준다 */ }
+  const at = x.at ? new Date(x.at) : parseRunTime(id);
+  const symbol = x.symbol || id.split("-").slice(2).join("-");
+  const market = x.market || (/^\d/.test(symbol) ? "KR" : "US");
+  return {
+    id, at, analysis: true, text: m ? text.slice(m[0].length) : text || "",
+    brief: null, dec: { decision: DEC[x.decision] ? x.decision : "note" }, plan: null, premortem: null,
+    account: x.account ? { id: x.account } : null,
+    symbol, name: null, currency: market === "US" ? "USD" : "KRW",
+    price: Number.isFinite(x.price) ? x.price : null, quoteAt: at,
+  };
+}
+const isAnalysis = (repo, id) => repo.has(analysisPath(id)) && !repo.has(`runs/${id}/final_decision.json`);
+
 export async function loadRun(repo, id) {
+  if (isAnalysis(repo, id)) return parseAnalysis(id, await repo.text(analysisPath(id)));
   const p = f => `runs/${id}/${f}`;
   const [brief, dec, plan, account, pm] = await Promise.all([
     repo.json(p("brief.json"), "brief2", pickBrief),
@@ -214,13 +242,15 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
   // 판단까지 간 실행만 목록에 둔다(데이터 수집만 한 실행, 궁금해서 돌린 참고용 판단은 뺀다). 파일 목록만 보면 알 수 있어 읽지 않는다.
   const finished = ids.filter(id => repo.has(`runs/${id}/final_decision.json`));
   const isRef = id => repo.has(`runs/${id}/reference.json`);
-  const [accounts, alerts, alertState, scorecard, notes, openOrders, board, worth] = await Promise.all([
+  const analyses = repo.list("analyses/").map(p => /^analyses\/(\d{8}-\d{4}-[^/]+)\.md$/.exec(p)?.[1]).filter(id => id && isAnalysis(repo, id));
+  const [accounts, alerts, alertState, scorecard, notes, openOrders, disclosureAt, board, worth] = await Promise.all([
     repo.json("config/accounts.json"),
     repo.json("config/price_alerts.json"),
     repo.json("reports/alerts_state.json"),
     repo.json("reports/scorecard.json"),
     repo.json("config/scorecard_notes.json"),
     repo.json("config/open_orders.json"),
+    repo.watchedAt?.() ?? null,
     repo.board("market--snapshot.json", pickBoard),
     repo.board("networth--history.json"),
     repo.usePack("reports/runs_pack.json"),
@@ -228,7 +258,8 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
   // 비트코인 숨김이면 코인 판단도 기록·성적에서 뺀다
   const syms = cryptoHidden() ? cryptoSymbols(accounts) : new Set();
   const hiddenRun = id => cryptoHidden() && isCryptoRun(id, syms);
-  const doneIds = finished.filter(id => !isRef(id) && !hiddenRun(id));
+  const runIds = finished.filter(id => !isRef(id) && !hiddenRun(id));
+  const doneIds = [...runIds, ...analyses.filter(id => !hiddenRun(id))].sort().reverse();
   const first = doneIds.slice(0, count);
   let loaded = 0;
   onProgress(0, first.length);
@@ -237,10 +268,11 @@ export async function loadModel(repo, onProgress = () => {}, count = FIRST_PAGE)
   const m = {
     ...levelsModel({ accounts, alerts, alertState, board }),
     boardError: repo.boardError || null,
-    head, doneIds, shown: first.length, collectOnly: ids.length - finished.length, refCount: finished.length - doneIds.length,
+    head, doneIds, shown: first.length, collectOnly: ids.length - finished.length, refCount: finished.length - runIds.length,
     runs: [], byId: new Map(),
     // 성적표가 아직 다시 채점되기 전이어도 참고용 판단은 성적에서 뺀다
     scorecard: (scorecard || []).filter(s => !isRef(s.run) && !hiddenRun(s.run)), byRun: Object.fromEntries((scorecard || []).map(s => [s.run, s])),
+    disclosureAt,
     notes: notes || {}, openOrders: (openOrders?.orders || []).filter(o => !(cryptoHidden() && (o.market === "CRYPTO" || syms.has(o.code)))), worth,
   };
   absorb(m, runs); // 최근 것부터 넣어 같은 종목이면 최근 판단의 이름이 남는다(시세는 시각으로 고른다)
@@ -294,7 +326,7 @@ export async function loadMoreRuns(n = MORE_PAGE) {
 export async function ensureRun(id) {
   const m = state.model, repo = state.repo;
   if (m.byId.has(id)) return m.byId.get(id);
-  if (!repo.has(`runs/${id}/final_decision.json`)) return null;
+  if (!repo.has(`runs/${id}/final_decision.json`) && !isAnalysis(repo, id)) return null;
   absorb(m, [{ ...await loadRun(repo, id), reference: repo.has(`runs/${id}/reference.json`) }]);
   return m.byId.get(id);
 }
@@ -679,6 +711,34 @@ export function worthSeries(worth, key, win = {}, now = null, today = todayKST()
     ...(coverage.length ? {coverage} : {}), ...(archiveGaps.size ? {archiveGaps:[...archiveGaps]} : {}) };
 }
 
+/* ---------- 감시가 살아 있는지 ---------- */
+// 주말과 연휴를 넘겨서도 점검이 없으면 멈춘 것으로 본다. 점검 시각을 모르면 멈췄다고 말하지 않는다.
+export const WATCH_STALE_MS = 4 * 24 * 60 * 60 * 1000;
+export function stoppedWatches(model, now = Date.now()) {
+  return [["가격·날짜 알림", model.alertState?.checked_at], ["공시 감시", model.disclosureAt]]
+    .map(([name, at]) => ({ name, at: at ? new Date(at) : null }))
+    .filter(x => x.at && now - x.at > WATCH_STALE_MS);
+}
+
+/* ---------- 크게 움직인 보유 종목 ---------- */
+// 평소 하루 변동의 2배를 넘었거나, 하루 손익이 전체 자산의 1% 이상인 보유 종목. 손익 큰 순.
+// 가격일이 어제보다 오래된 종목과 지연된 시세는 새 소식이 아니므로 뺀다. 손익은 환율 변화를 넣지 않은 값이다.
+export function bigMoves(model, views, today = todayKST()) {
+  const yesterday = shiftDay(today, -1);
+  const whole = views.length && views.every(v => v.live && Number.isFinite(v.total)) ? views.reduce((s, v) => s + v.total, 0) : null;
+  const held = new Map();
+  for (const r of views.filter(v => v.live).flatMap(v => v.rows)) {
+    const { q, h, value } = r;
+    if (!q || q.invalid || !q.verified || !Number.isFinite(q.chg) || q.chg <= -100 || !(value > 0) || !(q.barDate >= yesterday)) continue;
+    const x = held.get(h.symbol) || { code: h.symbol, chg: q.chg, usual: q.usual ?? null, date: q.barDate, price: q.price, currency: h.currency, effect: 0 };
+    x.effect += value * q.chg / (100 + q.chg);
+    held.set(h.symbol, x);
+  }
+  return [...held.values()]
+    .filter(x => x.usual && Math.abs(x.chg) > 2 * x.usual || whole > 0 && Math.abs(x.effect) >= whole * .01)
+    .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+}
+
 /* ---------- 관심가·일정 (config/price_alerts.json) ---------- */
 // 알림 문구에서 짧은 이름만 뽑는다: "2차 관심 $77.43 도달: 주문해 두었다면…" → "2차 관심"
 export function levelLabel(msg) {
@@ -752,6 +812,24 @@ export function scoreObservation(row, h = "now") {
 export function scoreSummary(h = "now") {
   const rows = state.model.scorecard.filter(s => s.h?.[h]);
   return { n: rows.length, comparable: rows.filter(row => scoreObservation(row, h)).length };
+}
+
+// 종목과 판단 방향으로 묶는다. 가장 나쁜 결과는 산 쪽은 지수보다 가장 뒤진 값, 판 쪽은 가장 앞선 값이다.
+// 관망은 맞고 틀림이 없으므로 나쁜 결과 대신 범위를 본다.
+export function scoreGroups(rows) {
+  const out = new Map();
+  for (const row of rows) {
+    const group = DEC[row.s.decision]?.group || "note", key = `${row.s.symbol}|${group}`;
+    if (!out.has(key)) out.set(key, { key, symbol: row.s.symbol, group, rows: [] });
+    out.get(key).rows.push(row);
+  }
+  return [...out.values()].map(g => {
+    const values = g.rows.map(r => r.x?.excess).filter(Number.isFinite);
+    const min = values.length ? Math.min(...values) : null, max = values.length ? Math.max(...values) : null;
+    return { ...g, n: g.rows.length, compared: values.length, min, max,
+      mean: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+      worst: g.group === "buy" ? min : g.group === "sell" ? max : null };
+  }).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
 }
 
 export function verdict(decision, x) {

@@ -1,20 +1,9 @@
 // 날짜를 비교하는 데만 쓰는 어댑터. 장부·투자판단·평가액은 변경하지 않는다.
-import { isDay, shiftDay } from "./calendar-day.js";
-export { isDay, shiftDay };
+import { isDay, shiftDay, shiftMonth } from "./calendar-day.js";
+export { isDay, shiftDay, shiftMonth };
 const kst = {timeZone: "Asia/Seoul"};
 export const kstDay = at => at instanceof Date && Number.isFinite(+at) ? at.toLocaleDateString("sv-SE", kst) : null;
 export const monthFirst = d => d.slice(0, 7) + "-01";
-export function shiftMonth(d, n) {
-  const t = new Date(monthFirst(d) + "T00:00:00Z");
-  t.setUTCMonth(t.getUTCMonth() + n);
-  const month = t.toISOString().slice(0, 7);
-  return month + "-" + String(Math.min(+d.slice(-2), +shiftDay(shiftMonthStart(t), -1).slice(-2))).padStart(2, "0");
-}
-function shiftMonthStart(t) {
-  const next = new Date(+t);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return next.toISOString().slice(0, 10);
-}
 export function monthDays(d) {
   const first = monthFirst(d), count = +shiftDay(shiftMonth(first, 1), -1).slice(-2);
   return { inset: new Date(first + "T00:00:00Z").getUTCDay(), days: Array.from({length: count}, (_, i) => shiftDay(first, i)) };

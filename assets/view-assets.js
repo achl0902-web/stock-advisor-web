@@ -1,6 +1,6 @@
 import { bindAllocation, bindWeights, weightStrip, animateGiftBasis, giftComparison, donutShares, turnDonut } from "./asset-basis-motion.js";
 // 자산: 계좌(보유·비중·손익), 관심가(가격선 사다리·날짜), ETF 구성 감시.
-import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS, alignedViews, noBoardText } from "./store.js";
+import { ACCOUNT_ORDER, state, accountKeys, accountLabel, accountShort, accountView, viewOn, inUsd, levelItems, levelLabel, levelNote, todayKST, worthSeries, quoteStatus, livePositionsMatch, accountLifecycle, historicalAccountKeys, historicalScopeKeys, HISTORICAL_BROKERS, alignedViews, noBoardText, WATCH_STALE_MS } from "./store.js";
 import { SERIES, CASH, donut, line, bindLines, lineData, dayText } from "./chart.js";
 import { snapshotAmounts, rollAmounts, finishAmountRolls, stopWatchingAmounts } from "./asset-motion.js";
 import { lastSeen, noteSeen, markChanged, noteLate, miniBar, syncMini } from "./asset-glance.js";
@@ -11,6 +11,7 @@ import { validRows as validEtfRows, period as etfReturnPeriod, signed as etfSign
 import { normalizeDateRange, rangePercent, shiftDateIndexByDays, mainHistoryWindow } from "./date-range.js";
 import { giftEvents, withoutGifts } from "./gift-scenario.js";
 import { mergedView } from "./portfolio-merge.js";
+import { incomeSection, bindIncome } from "./view-income.js";
 import { inline, markdown } from "./md.js";
 import { view, esc, money, nf, pct, tone, dateLabel, dday, distText, krwShort, usdShort, qtyText, head, subtabs, chips, bindChips, icon, MARKET_TABS } from "./ui.js";
 
@@ -893,7 +894,8 @@ export function renderAccounts() {
   const shownNow = selectedView();
   const seen = !usd() && comparableNow(shownNow) ? lastSeen(seenScope(keys)) : null;
   if (seen && !before.has("value")) before.set("value", krwShort(seen.v)); // 다시 열면 지난번 본 값에서 바뀐 자리만 굴린다
-  view.innerHTML=`${miniBar()}<div class="accounts">${accountPanel(shownNow,keys,liveView(),nowAll,controls)}</div>${worthNote(keys)}`;
+  view.innerHTML=`${miniBar()}<div class="accounts">${accountPanel(shownNow,keys,liveView(),nowAll,controls)}</div>${incomeSection()}${worthNote(keys)}`;
+  const refreshIncome = bindIncome(view, selectedKeys);
   const late = fam || asOfIdx() != null ? [] : keys.flatMap(k => state.model.accounts[k]?.holdings || []).map(h => h.symbol).filter(s => state.model.quotes[s]?.invalid && state.model.quotes[s].barDate);
   if (late.length) noteLate(late);
   else if (!shownNow.on) markChanged(view, before, state.model.boardAt);
@@ -923,6 +925,7 @@ export function renderAccounts() {
       const foot = view.querySelector(".foot");
       if (foot) foot.outerHTML = worthNote(keys);
       if (state.model.worth?.t?.length) paintTrends(state.model, state.model.worth.t);
+      refreshIncome();
     };
     // 도크 안에 있는 계좌 선택이 진행 중이면, 바뀐 요약·보유 높이에 맞춰
     // 페이지 스크롤을 보정하지 않는다.
@@ -1143,12 +1146,10 @@ export function levelBody(it, today) {
     ${!current?.price && it.prices.length ? `<p class="hint">${q?.invalid ? `시세 날짜가 지연되어 종가 ${esc(q.barDate || "미확인")} 기준의 관심가 거리는 숨겼습니다.` : "현재가가 없어 거리를 계산하지 못했습니다."} 새로 불러오기로 다시 확인해 주세요.</p>` : ""}`;
 }
 
-// 연휴를 넘겨서도 점검이 없으면 알림이 온다고 약속하지 않는다.
-const ALERT_STALE_MS = 4 * 24 * 60 * 60 * 1000;
 export function alertNote(checkedAt, now = Date.now()) {
   const at = checkedAt ? new Date(checkedAt) : null;
   if (!at || !Number.isFinite(+at)) return `<p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다.</p>`;
-  if (now - at <= ALERT_STALE_MS) return `<p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다. 마지막 점검 ${dateLabel(at)}.</p>`;
+  if (now - at <= WATCH_STALE_MS) return `<p class="lede">가격이나 날짜에 닿으면 GitHub 이슈로 알림이 옵니다. 마지막 점검 ${dateLabel(at)}.</p>`;
   return `<p class="lede tone-warn" role="status">가격·날짜 알림 점검이 ${dateLabel(at)} 뒤로 멈춰 있습니다. 조건에 닿아도 알림이 오지 않을 수 있습니다.</p>`;
 }
 

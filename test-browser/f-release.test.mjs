@@ -32,6 +32,7 @@ test("F5 M15: actual records, decision detail, scorecard, ETF and legacy route a
     await p.locator("#run-search").waitFor();
     assert.equal(await p.locator("#run-search").inputValue(),"SYN-A");
     await p.locator('a[href="#/log/score"]').click();
+    await p.locator(".score-group > summary").first().click();
     await p.locator(".bars li").first().waitFor();
     assert.match(await p.locator(".bars").innerText(),/Synthetic A/);
     assert.match(await p.locator(".bars").innerText(),/적중/);

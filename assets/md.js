@@ -19,6 +19,11 @@ export function inline(text) {
     const u = safeUrl(href.replace(/&amp;/g, "&"));
     return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
   });
+  // 주소만 적힌 출처도 누를 수 있게 한다. 위에서 만든 링크의 href는 따옴표 뒤라 걸리지 않는다.
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, lead, href) => {
+    const u = safeUrl(href.replace(/&amp;/g, "&"));
+    return u ? `${lead}<a class="md-url" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${href.replace(/^https?:\/\/(www\.)?/, "")}</a>` : m;
+  });
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
   return s;

@@ -211,9 +211,9 @@ test("목록·성적에서 연 판단은 들어온 곳과 자리로 돌아가고
   assert.equal(await y(p), 0);
   await p.locator(".back").click(); await p.locator("#run-results").waitFor();
   await p.waitForTimeout(80); assert.ok(Math.abs(await y(p) - at) <= 2, `${at} → ${await y(p)}`);
-  await p.locator(".log-intro a", { hasText: "성적" }).click(); await p.locator(".bars a").first().click(); await p.locator(".run").waitFor();
+  await p.locator(".log-intro a", { hasText: "성적" }).click(); await p.locator(".score-group > summary").first().click(); await p.locator(".bars a").first().click(); await p.locator(".run").waitFor();
   assert.match(await p.locator(".back").innerText(), /성적/);
-  await p.locator(".back").click(); await p.locator(".bars").waitFor();
+  await p.locator(".back").click(); await p.locator(".score-group[open] .bars").waitFor();
   await p.evaluate(() => { location.hash = "#/log/search/SYN-B"; }); await p.locator("#run-search").waitFor();
   assert.equal(await p.locator("#run-search").inputValue(), "SYN-B");
   await tab(p, "log"); await p.waitForURL(/#\/log$/); await p.waitForTimeout(80);

@@ -1,5 +1,5 @@
 // 기록: 판단 목록, 추천 성적표, 판단 상세.
-import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, scoreObservation, verdict, MORE_PAGE } from "./store.js";
+import { DEC, ACCOUNT_ORDER, state, shownRuns, moreLeft, loadMoreRuns, ensureRun, accountLabel, accountShort, scoreSummary, scoreObservation, scoreGroups, verdict, MORE_PAGE } from "./store.js";
 import { markdown } from "./md.js";
 import { view, esc, money, nf, pct, pp, tone, dateLabel, krwShort, qtyText, seal, mark, confidence, ticket, runRow, head, subtabs, chips, bindChips, note, icon, LOG_TABS as TABS } from "./ui.js";
 
@@ -114,8 +114,10 @@ export function renderRuns(initialQuery = null) {
 
 /* ---------- 성적표 ---------- */
 const HORIZONS = ["5", "21", "63", "126", "now"];
-const hLabel = h => (h === "now" ? "오늘까지" : `${h}거래일`);
+const H_LABEL = { 5: "1주", 21: "1개월", 63: "3개월", 126: "6개월", now: "오늘까지" };
+const GROUP = { buy: "매수", hold: "관망", sell: "매도·축소", note: "분석" };
 let horizon = "now";
+const openGroups = new Set(); // 판단을 보고 돌아와도 펼쳐 둔 묶음이 남는다
 export function renderScore() {
   const m = state.model, sc = m.scorecard;
   const avail = new Set(sc.flatMap(s => Object.keys(s.h || {})));
@@ -127,11 +129,15 @@ export function renderScore() {
   view.innerHTML = `
     <div class="log-intro"><h1>판단 성적</h1>${subtabs(TABS, "score")}</div>
     <p class="lede">첫 완결 거래일 시가부터 표시한 종가까지 개별 관찰입니다.${asof ? ` 마지막 비교 종가 ${esc(asof)}.` : ""} 실제 수익이나 체결로 합산하지 않습니다.</p>
-    <div class="seg seg-fill" role="group" aria-label="관찰 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${hLabel(h)}</button>`).join("")}</div>
+    <div class="seg seg-fill" role="group" aria-label="관찰 기간">${HORIZONS.map(h => `<button type="button" data-h="${h}" aria-pressed="${horizon === h}" ${avail.has(h) ? "" : "disabled"}>${H_LABEL[h]}</button>`).join("")}</div>
+    <p class="hint score-days">${horizon === "now" ? "판단 뒤 첫 거래일부터 마지막 비교 종가까지입니다." : `판단 뒤 ${horizon}거래일째 종가 기준입니다.`}</p>
     <section class="panel">
-      ${head("판단별 벤치마크 대비", `<span class="hint">비교 ${ss.comparable}/${ss.n}건</span>`)}
-      <p class="hint">관망은 매도처럼 채점하지 않습니다. 모의 접촉은 실제 주문·체결이 아닙니다.</p>
-      <ul class="bars">${rows.map(({ s, x }) => {
+      ${head("종목·판단별 벤치마크 대비", `<span class="hint">비교 ${ss.comparable}/${ss.n}건</span>`)}
+      <p class="hint">관망은 매도처럼 채점하지 않습니다. 모의 접촉은 실제 주문·체결이 아닙니다. 같은 종목의 판단은 관찰 기간이 많이 겹치므로, 건수가 적은 묶음의 평균을 실력으로 읽지 마세요.</p>
+      ${scoreGroups(rows).map(g => `<details class="score-group" data-score-group="${esc(g.key)}" ${openGroups.has(g.key) ? "open" : ""}>
+        <summary><span class="sg-name"><b>${esc(m.names[g.symbol] || g.rows[0].s.name || g.symbol)}</b><small>${GROUP[g.group]} ${g.n}건${g.compared < g.n ? ` · 비교 ${g.compared}건` : ""}</small></span>
+          <span class="sg-val"><b class="fig tone-${tone(g.mean)}">${g.mean === null ? "–" : pp(g.mean * 100)}</b><small>${g.compared > 1 ? g.worst === null ? `범위 ${pp(g.min * 100)} ~ ${pp(g.max * 100)}` : `가장 나쁜 결과 ${pp(g.worst * 100)}` : g.compared ? "1건뿐" : "비교 불가"}</small></span></summary>
+        <ul class="bars">${g.rows.map(({ s, x }) => {
         const ex = Number.isFinite(x?.excess) ? x.excess : null;
         const v = verdict(s.decision, x);
         const memo = m.notes[s.run];
@@ -151,8 +157,11 @@ export function renderScore() {
           ${notes.length ? `<p class="hint">${notes.join(", ")}</p>` : ""}
           ${memo ? `<p class="memo">${esc(memo)}</p>` : ""}
         </li>`;
-      }).join("") || `<li class="none">이 기간을 채운 판단이 아직 없습니다.</li>`}</ul>
+      }).join("")}</ul></details>`).join("") || `<p class="none">이 기간을 채운 판단이 아직 없습니다.</p>`}
     </section>`;
+  view.querySelectorAll("[data-score-group]").forEach(el => el.addEventListener("toggle", () => {
+    if (el.open) openGroups.add(el.dataset.scoreGroup); else openGroups.delete(el.dataset.scoreGroup);
+  }));
   view.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => { horizon = b.dataset.h; renderScore(); }));
 }
 
@@ -182,6 +191,8 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
   if (!r) { view.innerHTML = `<p class="none">이 판단을 찾지 못했습니다. <a href="#/log">기록으로 돌아가기</a></p>`; return; }
   const d = DEC[r.dec?.decision];
   const plan = r.plan || {};
+  // 새 방식의 분석은 글 하나가 전부다. 제목은 위 칸에 있으므로 본문 첫 제목은 부제로만 쓴다.
+  const title = r.analysis ? /^\s*# (.+)/.exec(r.text)?.[1] : null;
   const pm = r.premortem;
   const facts = [
     plan.weight_after_pct != null && ["주문 뒤 비중", `${nf(2).format(plan.weight_after_pct)}%`],
@@ -207,16 +218,17 @@ export async function renderRun(id, { to = "log", label = "기록" } = {}) {
           <p class="hint"><span class="record-symbol" data-record-symbol>${esc(r.symbol)}</span>${r.exchange ? `, ${esc(r.exchange)}` : ""}${r.reference ? ". 궁금해서 돌린 참고용 판단이라 판단 일지·성적표에서 빠져 있습니다." : ""}</p>
         </section>
         ${gradePanel(r)}
-        <section class="panel">
+        ${r.analysis ? "" : `<section class="panel">
           ${head("주문", plan.session ? `<span class="hint">${esc(plan.session)}</span>` : "")}
           ${ticket(plan)}
           ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${(plan.notes || []).map(n => note(n)).join("")}
-        </section>
-        <div id="checks"></div>
+        </section>`}
+        ${r.analysis ? "" : `<div id="checks"></div>`}
       </div>
-      <article class="panel report" id="report"><p class="none">리포트를 불러오는 중…</p></article>
+      <article class="panel report" id="report">${r.analysis ? `${title ? `<h2>${esc(title)}</h2>` : ""}${markdown(title ? r.text.replace(/^\s*# .+/, "") : r.text)}` : `<p class="none">리포트를 불러오는 중…</p>`}</article>
     </div>`;
+  if (r.analysis) return;
   const runShell = view.querySelector(".run");
   const rep = runShell.querySelector("#report");
   const checksNode = runShell.querySelector("#checks");

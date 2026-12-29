@@ -1,8 +1,8 @@
 // 오늘: 가격 확인 전에 '지금 확인할 일'을 먼저 보여 주는 일일 점검판.
-import { state, accountGroup, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST, accountName, alignedViews, noBoardText } from "./store.js";
+import { state, accountGroup, levelItems, levelLabel, nearest, upcoming, quoteStatus, todayKST, accountName, alignedViews, noBoardText, accountKeys, accountView, bigMoves, stoppedWatches } from "./store.js";
 import { mergedView } from "./portfolio-merge.js";
-import { dailyPnl, dailyPnlLabel } from "./today-pnl.js";
-import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon } from "./ui.js";
+import { dailyPnl, dailyPnlLabel, md } from "./today-pnl.js";
+import { esc, view, head, money, krwShort, pct, tone, dday, distText, icon, nf } from "./ui.js";
 import { drawdownSection, fillDrawdown } from "./today-drawdown.js";
 import { readCalendar, calendarNotice } from "./publication.js";
 import { eventClockDetails, eventKstClock } from "./event-clock.js";
@@ -29,6 +29,9 @@ function wealthSummary() {
     <a class="more" href="#/assets">자산 전체 보기${icon("next")}</a>
   </section>`;
 }
+
+// 받침에 맞는 이/가. "알림이", "감시가"
+const josa = word => (word.charCodeAt(word.length - 1) - 0xac00) % 28 ? "이" : "가";
 
 function actionPanel() {
   const m = state.model, today = todayKST();
@@ -71,16 +74,25 @@ function actionPanel() {
   };
   const orders = m.openOrders.filter(o => !o.expires || o.expires >= today)
     .sort((a, b) => (a.expires || "9999-12-31").localeCompare(b.expires || "9999-12-31"));
+  const moves = bigMoves(m, accountKeys(m.accounts).map(accountView), today), stopped = stoppedWatches(m);
+  const nameOf = x => m.names[x.code] || x.code;
+  const moved = moves.length > 1 ? `${nameOf(moves[0])} 외 ${moves.length - 1}종목이 크게 움직였어요` : moves.length ? `${nameOf(moves[0])} ${nf(1).format(Math.abs(moves[0].chg))}% ${moves[0].chg > 0 ? "올랐어요" : "내렸어요"}` : "";
+  const moveRows = `<ul class="today-list">${moves.map(x => `<li><a data-peek="${esc(x.code)}" href="${marketLevels}/${encodeURIComponent(x.code)}">
+      <span><b>${esc(nameOf(x))}</b><small>${esc(md(x.date))} 가격 ${money(x.price, x.currency)}${x.usual ? ` · 평소 하루 ${nf(1).format(x.usual)}%` : ""}</small></span>
+      <span class="today-result today-quote"><b class="fig tone-${tone(x.chg)}">${pct(x.chg)}</b><small>내 손익 ${x.effect > 0 ? "+" : "−"}${krwShort(Math.abs(x.effect))}</small></span>
+    </a></li>`).join("")}</ul>${moves.some(x => x.currency === "USD") ? `<p class="hint">달러 종목의 손익은 가격 변화만 잰 값이고 환율 변화는 뺐습니다.</p>` : ""}`;
   return `<section class="panel today-actions">
     <div class="today-action-intro">
-      <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : orders.length ? `체결을 기다리는 주문이 ${orders.length}건 있어요` : "오늘은 새로 할 일이 없어요"}</h2>
+      <h2 class="today-sentence">${reached.length ? `관심가에 도달한 조건이 ${reached.length}건 있어요` : unknown.length ? `시세를 확인하지 못한 조건이 ${unknown.length}건 있어요` : orders.length ? `체결을 기다리는 주문이 ${orders.length}건 있어요` : moved ? esc(moved) : stopped.length ? "확인된 새 할 일은 없어요" : "오늘은 새로 할 일이 없어요"}</h2>
+      ${stopped.length ? `<p class="today-stopped tone-warn" role="status">${icon("warn")}<span>${stopped.map(x => `${x.name}${josa(x.name)} ${md(x.at.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }))}`).join(", ")} 뒤로 멈춰 있어, 그 뒤 일은 알림이 오지 않았을 수 있어요.</span></p>` : ""}
     </div>
-    ${reached.length || orders.length || unknown.length ? `<div class="today-action-details">
+    ${reached.length || orders.length || unknown.length || moves.length ? `<div class="today-action-details">
     ${reached.length ? `<h3>조건 도달</h3>${reachedRows}` : ""}
     ${orders.length ? `<h3>체결 대기 주문</h3><ul class="today-list">${orders.map(o => `<li><a class="today-order-action" href="#/log/search/${encodeURIComponent(o.code)}" aria-label="${esc(o.name || m.names[o.code] || o.code)} 관련 판단 기록 찾기">
       <span><b>${esc(o.name || m.names[o.code] || o.code)}</b><small><span class="tone-${o.side === "sell" ? "down" : "up"}">${o.side === "sell" ? "매도" : "매수"}</span> · ${esc(accountName(o.account))} · 관련 판단 보기</small></span>
       <span class="today-result"><b class="fig">${money(o.limit, o.market === "US" ? "USD" : "KRW")}${icon("next")}</b>${o.expires ? `<small>${dday(o.expires, today)} 만료</small>` : ""}</span>${orderGap(o)}
     </a></li>`).join("")}</ul>` : ""}
+    ${moves.length ? `<h3>크게 움직인 보유 종목</h3><div>${moveRows}</div>` : ""}
     ${unknown.length ? `<h3>시세 미확인 · ${unknown.length}건</h3>${unknownRows(unknown)}` : ""}
     </div>` : ""}
   </section>`;
