@@ -1,4 +1,4 @@
-import { readBoardFile, readBoardPair, viewKind } from "./publication.js";
+import { readBoardFile, readBoardPair, readWatchedAt, viewKind } from "./publication.js";
 import { applyQuoteExpiry, statusForDisplay } from "./freshness.js";
 // 비공개 stock-advisor 저장소를 GitHub REST API로 읽는다. 시세판·평가 이력은 stock-advisor-data에서 읽는다(publication.js).
 // 토큰은 이 기기 브라우저(localStorage)에만 두고 api.github.com 말고는 어디에도 보내지 않는다.
@@ -224,6 +224,12 @@ export class Repo {
     // 일봉 같은 나머지 게시 파일은 같은 커밋의 목록에서 찾아 읽는다.
     try { return pick(await readBoardFile(this.token, this.boardPair, file, viewKind())); }
     catch { return null; }
+  }
+
+  // 공시 감시의 마지막 점검 시각. 옮기기 전 저장소에 상태 파일이 남아 있으면 그것을 읽는다.
+  async watchedAt() {
+    const old = await this.json("reports/etf_watch.json", "at", x => ({ checked_at: x?.checked_at }));
+    return old ? old.checked_at || null : this.blocked ? null : readWatchedAt(this.token);
   }
 }
 

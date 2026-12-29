@@ -8,6 +8,7 @@ export const BOARD_BRANCH = "board-data";
 export const HEAT_BRANCH = "market-heatmap";
 export const HEAT_FILES = { KR: "heatmap-kr.json", US: "heatmap-us.json" };
 export const CALENDAR_BRANCH = "market-calendar";
+const WATCH_FILE = "etf_watch.json?ref=disclosure-watch"; // 공시 감시 상태(stock-advisor-runner disclosures.yml)
 export const CALENDAR_STALE_MS = 36 * 3_600_000; // Runner는 하루 두 번 게시한다: 한 번 놓치고 지연돼도 넘지 않는 선
 const WORKFLOW = `/repos/${RUNNER}/actions/workflows/publish.yml`;
 const RAW = "application/vnd.github.raw+json";
@@ -31,7 +32,7 @@ const ensure = (token, kind) => { if (currentToken(kind) !== token) throw fail("
 
 // 데이터 저장소의 정해진 읽기 경로와 Runner 실행 조회·요청만 보낸다.
 const ALLOWED = [
-  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|git/trees/${BOARD_BRANCH}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH})$`),
+  new RegExp(`^/repos/${DATA}/(?:branches/(?:${BOARD_BRANCH}|${HEAT_BRANCH}|${CALENDAR_BRANCH})|git/(?:trees|blobs)/[0-9a-f]{40}|git/trees/${BOARD_BRANCH}|contents/heatmap-(?:kr|us)\\.json\\?ref=${HEAT_BRANCH}|contents/etf_watch\\.json\\?ref=disclosure-watch)$`),
   new RegExp(`^${WORKFLOW}(?:/dispatches|/runs\\?per_page=10)?$`),
   new RegExp(`^/repos/${RUNNER}/actions/runs/\\d+$`),
 ];
@@ -142,6 +143,12 @@ export async function readCalendar(token, { kind = viewKind(), now = Date.now() 
   if (!validCalendar(events, manifest)) throw fail("시장 일정 게시 형식이 올바르지 않아요.");
   return { ...events, publication: { published_at: manifest.published_at, stale: now - at(manifest.published_at) > CALENDAR_STALE_MS } };
 }
+// 공시 감시가 마지막으로 돈 시각. 못 읽으면 null이고, 화면은 멈췄다고도 돌고 있다고도 말하지 않는다.
+export async function readWatchedAt(token, kind = viewKind()) {
+  if (kind === "family") return null;
+  try { return JSON.parse(await reader(token, kind)(`/repos/${DATA}/contents/${WATCH_FILE}`, RAW))?.checked_at || null; }
+  catch { return null; }
+}
 const kstTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 export function calendarNotice(doc) {
   const p = doc?.publication;
@@ -178,6 +185,7 @@ export function familyBoardPair(pair) {
   const symbolsOnly = obj => Object.fromEntries(Object.entries(obj || {}).filter(([code]) => symbols.has(code)));
   if (record(worth.cur)) worth.cur = symbolsOnly(worth.cur);
   if (record(worth.px)) worth.px = symbolsOnly(worth.px);
+  if (record(worth.div)) worth.div = symbolsOnly(worth.div);
   if (record(worth.price_basis?.px)) worth.price_basis = { ...worth.price_basis, px: symbolsOnly(worth.price_basis.px) };
   return { ...pair, snapshot, worth };
 }
