@@ -189,9 +189,9 @@ function statusFor(key, state, detail) {
   return { state, text };
 }
 
-// Runner 작업 제한(35분)과 대기열을 넘길 때까지 확인한다: 처음 5분은 5초, 그 뒤는 15초 간격.
-const FAST = 60, SLOW = 130;
-const pause = i => i === 0 ? 1200 : i < FAST ? 5000 : 15_000;
+// 보통 1분 안에 끝난다. 처음 2분은 2.5초, 그 뒤 Runner 작업 제한(12분)과 대기열을 넘길 때까지 15초 간격으로 확인한다.
+const FAST = 48, SLOW = 100;
+const pause = i => i === 0 ? 1200 : i < FAST ? 2500 : 15_000;
 const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
 
 // 새로 불러오기: 수집 요청 한 번(target=refresh) 뒤 시세판·국내·미국 게시를 각각 확인한다.
@@ -290,7 +290,7 @@ export function createPublicationRefresh({ sleep = nap, attempts = FAST + SLOW, 
       // 작업이 끝난 직후에도 한 번 더 게시를 확인한다.
       await Promise.allSettled([observe("board"), observe("heat")]);
       if (!next.size || conclusion) break;
-      if (i % 3 === 0) conclusion = await runConclusion();
+      if (i % 2 === 0 || i >= FAST) conclusion = await runConclusion();
     }
     for (const k of next) emit(k, "failed", error ?? (conclusion
       ? "수집이 끝났지만 이 항목의 새 게시는 없어요(장 마감 뒤 이미 게시됐거나 수집 보류)."
