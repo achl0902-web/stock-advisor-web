@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { bindLines, line } from "../assets/chart.js";
 
-test("차트는 터치 외에도 44px 이상 버튼으로 날짜를 정확히 탐색하고 빈 날을 건너뛴다", () => {
+test("차트는 터치 외에도 44px 이상 버튼으로 날짜를 정확히 탐색하고 빈 날을 건너뛴다", t => {
+  // 올해 날짜는 11/24, 지난해 날짜는 26.11.24로 표시하므로 오늘을 고정한다.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T12:00:00+09:00") });
   const dom = new JSDOM("<!doctype html><main id='root'></main>", { pretendToBeVisual: true });
   const previous = globalThis.document;
   globalThis.document = dom.window.document;
@@ -55,6 +57,10 @@ test("차트는 터치 외에도 44px 이상 버튼으로 날짜를 정확히 �
     chart.querySelector("svg").getBoundingClientRect = () => ({ left: 0, width: 300 });
     chart.dispatchEvent(new dom.window.MouseEvent("pointerdown", { clientX: 0, bubbles: true }));
     assert.match(readout.textContent, /11\/24/);
+
+    t.mock.timers.setTime(Date.parse("2027-01-01T00:00:00+09:00"));
+    chart.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    assert.match(readout.textContent, /26\.11\.27/, "해가 바뀌면 지난해 날짜에 연도를 붙임");
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
